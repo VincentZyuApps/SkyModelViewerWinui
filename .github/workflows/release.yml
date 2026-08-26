@@ -2,6 +2,13 @@ name: Build and Release
 
 on:
   push:
+  workflow_dispatch:
+    inputs:
+      commit_message:
+        description: Commit-message trigger used when push events are unavailable
+        required: true
+        default: "[build-action]"
+        type: string
 
 permissions:
   contents: read
@@ -24,7 +31,7 @@ jobs:
         id: trigger
         shell: bash
         env:
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || inputs.commit_message }}
         run: |
           set -euo pipefail
           action="$(python scripts/ci/trigger.py --message "$COMMIT_MESSAGE")"
