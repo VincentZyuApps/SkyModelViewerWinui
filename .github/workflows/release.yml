@@ -4,16 +4,6 @@ on:
   push:
     branches:
       - "**"
-  workflow_dispatch:
-    inputs:
-      action:
-        description: Build an artifact or publish a Release
-        required: true
-        default: release
-        type: choice
-        options:
-          - artifact
-          - release
 
 permissions:
   contents: read
@@ -30,21 +20,16 @@ jobs:
       artifact_name: ${{ steps.version.outputs.artifact_name }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Classify commit trigger
         id: trigger
         shell: bash
         env:
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-          MANUAL_ACTION: ${{ inputs.action }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-            action="$MANUAL_ACTION"
-          else
-            action="$(python scripts/ci/trigger.py --message "$COMMIT_MESSAGE")"
-          fi
+          action="$(python scripts/ci/trigger.py --message "$COMMIT_MESSAGE")"
           echo "action=$action" >> "$GITHUB_OUTPUT"
           if [[ "$action" == "none" ]]; then
             echo "should_build=false" >> "$GITHUB_OUTPUT"
@@ -112,17 +97,17 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
             9.0.x
             10.0.x
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -166,7 +151,7 @@ jobs:
           "asset_name=$assetName" >> $env:GITHUB_OUTPUT
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.artifact_name }}
           path: |
@@ -184,7 +169,7 @@ jobs:
       contents: write
     steps:
       - name: Download verified build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ needs.prepare.outputs.artifact_name }}
           path: release-files
