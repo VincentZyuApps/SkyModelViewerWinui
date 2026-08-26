@@ -1,0 +1,127 @@
+import type { ObjectMaterial } from './object'
+import { ObjectScanner } from './scanner'
+
+export type MeshEntry = { path: string; handle: FileSystemFileHandle }
+export type ObjectEntry = { path: string; handle: FileSystemFileHandle }
+type MaterialInfo = {
+  source: 'OutfitDefs' | 'PlaceableDefs' | 'ImageDefs' | 'Objects.level.bin'
+  materialName: string
+  shader: string
+  diffuseTex: string
+  packageName?: string
+}
+export type ResolvedTexture = MaterialInfo & { imageSource: string; file: File; relativePath: string }
+export type ResolveProgress = { current: number; total: number; path: string }
+
+export async function getFileAt(directory: FileSystemDirectoryHandle, parts: string[]): Promise<File | undefined> {
+  try {
+    let current = directory
+    for (const part of parts.slice(0, -1)) current = await current.getDirectoryHandle(part)
+    return await (await current.getFileHandle(parts.at(-1)!)).getFile()
+  } catch { return undefined }
+}
+
+function stem(entry: MeshEntry) { return entry.path.split('/').at(-1)!.replace(/\.mesh$/i, '') }
+function baseMeshName(entry: MeshEntry) { return stem(entry).replace(/_(StripAnim|CompOcc|ZipPos|ZipUvs|StripNorm|StripUv13|NoOcc|NoCollision).*$/i, '').replace(/_\d+$/, '') }
+function matchesMesh(candidate: unknown, full: string, base: string) {
+  if (typeof candidate !== 'string' || !candidate) return false
+  const value = candidate.toLowerCase(), fullName = full.toLowerCase(), baseName = base.toLowerCase()
+  return value === fullName || value === baseName || fullName.startsWith(`${value}_`) || fullName.endsWith(`_${value}`) || fullName.endsWith(value)
+}
+function parseImageDefs(text: string) {
+  const result = new Map<string, string>()
+  for (const match of text.matchAll(/resourcedef\s+"Image"\s+"([^"]+)"\s*\{[^}]*source\s*=\s*"([^"]+)"/gis)) result.set(match[1].toLowerCase(), match[2])
+  return result
+}
+function parseShaderDefs(text: string) { return [...text.matchAll(/resource\s+"Shader"\s+"([^"]+)"/gi)].map((match) => match[1]) }
+function textureVariants(value: string) {
+  const normalized = value.trim().replaceAll('\\', '/').replace(/^\/+/, '')
+  const stripped = normalized.replace(/^(?:data\/images\/bin\/bc\/|data\/images\/|images\/bin\/bc\/|images\/|bin\/bc\/)/i, '')
+  const withoutExtension = stripped.replace(/\.[^.\/]+$/, '')
+  return [...new Set([withoutExtension, withoutExtension.split('/').at(-1)!])]
+}
+function abortIfNeeded(signal?: AbortSignal) { if (signal?.aborted) throw new DOMException('材质扫描已取消', 'AbortError') }
+
+export class MaterialResolver {
+  private readonly assets: FileSystemDirectoryHandle
+  private readonly objects: ObjectEntry[]
+  private resources?: Promise<{ outfits: Array<Record<string, unknown>>; placeables: Array<Record<string, unknown>>; images: Map<string, string>; shaders: string[] }>
+  private scanner?: ObjectScanner
+  private readonly objectCache = new Map<string, MaterialInfo | null>()
+
+  constructor(assets: FileSystemDirectoryHandle, objects: ObjectEntry[]) { this.assets = assets; this.objects = objects }
+
+  dispose() { this.scanner?.dispose(); this.scanner = undefined; this.objectCache.clear() }
+
+  private async loadResources() {
+    this.resources ??= (async () => {
+      const base = ['initial', 'Data', 'Resources']
+      const [outfitFile, placeableFile, imageFile, shaderFile] = await Promise.all([
+        getFileAt(this.assets, [...base, 'OutfitDefs.json']), getFileAt(this.assets, [...base, 'PlaceableDefs.json']),
+        getFileAt(this.assets, [...base, 'ImageDefs.lua']), getFileAt(this.assets, [...base, 'ShaderDefs.lua']),
+      ])
+      const rows = async (file?: File) => file ? JSON.parse(await file.text()) as Array<Record<string, unknown>> : []
+      return { outfits: await rows(outfitFile), placeables: await rows(placeableFile), images: parseImageDefs(imageFile ? await imageFile.text() : ''), shaders: parseShaderDefs(shaderFile ? await shaderFile.text() : '') }
+    })()
+    return this.resources
+  }
+
+  private async objectMaterial(entry: MeshEntry, shaders: string[], signal?: AbortSignal, onProgress?: (progress: ResolveProgress) => void) {
+    const meshName = stem(entry)
+    if (this.objectCache.has(meshName)) return this.objectCache.get(meshName) ?? undefined
+    if (!this.objects.length) { this.objectCache.set(meshName, null); return undefined }
+    this.scanner ??= new ObjectScanner(shaders)
+    const packageName = entry.path.split('/')[0].toLowerCase()
+    const local = this.objects.filter((item) => item.path.split('/')[0].toLowerCase() === packageName)
+    const remote = this.objects.filter((item) => item.path.split('/')[0].toLowerCase() !== packageName)
+    let current = 0
+    const scan = async (files: ObjectEntry[]) => {
+      let best: (ObjectMaterial & { packageName: string }) | undefined
+      for (const item of files) {
+        abortIfNeeded(signal); onProgress?.({ current: ++current, total: this.objects.length, path: item.path })
+        const result = await this.scanner!.scan(await (await item.handle.getFile()).arrayBuffer(), meshName)
+        abortIfNeeded(signal)
+        if (result && (!best || result.score > best.score)) best = { ...result, packageName: item.path.split('/')[0] }
+        if (best && best.score >= 13) break
+      }
+      return best
+    }
+    let match = await scan(local)
+    if (!match) match = await scan(remote)
+    const material = match ? { source: match.source, materialName: match.materialName, shader: match.shader, diffuseTex: match.diffuseTex, packageName: match.packageName } satisfies MaterialInfo : undefined
+    this.objectCache.set(meshName, material ?? null)
+    return material
+  }
+
+  async resolveTexture(entry: MeshEntry, options: { signal?: AbortSignal; onProgress?: (progress: ResolveProgress) => void } = {}): Promise<ResolvedTexture> {
+    const resources = await this.loadResources(); abortIfNeeded(options.signal)
+    const full = stem(entry), base = baseMeshName(entry)
+    const find = (rows: Array<Record<string, unknown>>, source: MaterialInfo['source'], diffuseField: string) => {
+      const row = rows.find((item) => matchesMesh(item.mesh, full, base))
+      const diffuseTex = typeof row?.[diffuseField] === 'string' ? row[diffuseField] : ''
+      return diffuseTex ? { source, materialName: String(row?.name ?? ''), shader: String(row?.shader ?? ''), diffuseTex } as MaterialInfo : undefined
+    }
+    let material = find(resources.outfits, 'OutfitDefs', 'diffuseTex') ?? find(resources.placeables, 'PlaceableDefs', 'diffuse1Tex')
+    if (!material) {
+      const key = [full, base].find((name) => resources.images.has(name.toLowerCase()))
+      if (key) material = { source: 'ImageDefs', materialName: key, shader: 'Mesh', diffuseTex: key }
+    }
+    material ??= await this.objectMaterial(entry, resources.shaders, options.signal, options.onProgress)
+    if (!material?.diffuseTex) throw new Error('颜色模式：未找到关联材质')
+    const imageSource = resources.images.get(material.diffuseTex.toLowerCase()) ?? material.diffuseTex
+    const meshPackage = entry.path.split('/')[0]
+    for (const packagePart of [...new Set([material.packageName, meshPackage, 'images', 'initial'].filter((value): value is string => Boolean(value)))]) {
+      for (const candidate of [...textureVariants(imageSource), ...textureVariants(material.diffuseTex)]) {
+        for (const extension of ['.ktx', '.png', '.jpg', '.jpeg']) {
+          const textureParts = `${candidate}${extension}`.split('/').filter(Boolean)
+          for (const basePath of [[packagePart, 'Data', 'Images', 'Bin', 'BC'], [packagePart, 'Data', 'Images']]) {
+            abortIfNeeded(options.signal)
+            const file = await getFileAt(this.assets, [...basePath, ...textureParts])
+            if (file) return { ...material, imageSource, file, relativePath: [...basePath, ...textureParts].join('/') }
+          }
+        }
+      }
+    }
+    throw new Error(`颜色模式：找不到贴图文件 (${material.diffuseTex} -> ${imageSource})`)
+  }
+}

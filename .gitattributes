@@ -13,3 +13,10 @@
 *.ico binary
 *.dll binary
 *.exe binary
+
+# Include UI markup and project documentation in GitHub Linguist language statistics.
+# README files are documentation by default, so explicitly clear that classification.
+*.xml linguist-detectable
+*.xaml linguist-detectable
+*.md linguist-detectable -linguist-documentation
+README* linguist-detectable -linguist-documentation

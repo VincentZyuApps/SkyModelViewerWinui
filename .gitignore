@@ -31,6 +31,8 @@ Thumbs.db
 # Python virtual envs (used by tooling scripts)
 .venv/
 venv/
+__pycache__/
+*.py[cod]
 
 # Local or extracted game assets must not be committed
 assets/
@@ -43,3 +45,6 @@ converted_textures/
 *.tgc
 !SkyModel.Viewer/Assets/
 !SkyModel.Viewer/Assets/UIEye.ico
+
+# Local build output and per-developer path configuration.
+temp/

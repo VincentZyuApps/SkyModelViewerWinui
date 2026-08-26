@@ -1,900 +1,761 @@
-﻿using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Media3D;
-using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using SkyModel.Core.Indexing;
 using SkyModel.Core.Models;
 using SkyModel.Core.Parsing;
 using SkyModel.Core.Resources;
+using Windows.ApplicationModel.DataTransfer;
+using WinRT.Interop;
 
 namespace SkyModel.Viewer;
 
-public partial class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
-    private sealed class MeshTreeFolderNode
+    private enum PointerOperation
     {
-        public required string Name { get; init; }
-        public Dictionary<string, MeshTreeFolderNode> Children { get; } = new(StringComparer.OrdinalIgnoreCase);
-        public List<MeshCatalogEntry> Meshes { get; } = new();
+        None,
+        Pan,
+        Orbit,
     }
 
-    private enum ViewMode
-    {
-        Texture,
-        Solid,
-        Wire,
-    }
-
-    private ScanResult? _scanResult;
-    private MeshGeometry3D? _currentGeometry;
-    private Point3DCollection? _currentPositions;
-    private MaterialInfo? _currentMaterialInfo;
-    private string? _currentMeshPath;
-    private Model3D? _currentSkeleton;
-    private readonly PerspectiveCamera _camera = new();
-    private System.Windows.Point _lastMousePosition;
-    private bool _isOrbiting;
-    private bool _isPanning;
-    private bool _isLightOrbiting;
-    private Point3D _cameraTarget = new(0, 0, 0);
-    private double _cameraYaw = -2.3561944902;
-    private double _cameraPitch = -0.35;
-    private double _cameraDistance = 5.0;
-    private double _lightYaw = -2.0344439358;
-    private double _lightPitch = -0.52;
-    private DirectionalLight? _keyLight;
-    private DirectionalLight? _fillLight;
-    private ViewMode _viewMode = ViewMode.Texture;
-    private List<MeshCatalogEntry> _allMeshes = new();
+    private const int InitialMeshDisplayLimit = 100;
+    private static readonly JsonSerializerOptions ModelInfoJsonOptions = new() { WriteIndented = true };
+    private readonly ViewerSettings _settings = SettingsStore.Load();
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _windowSizeSaveTimer;
+    private List<MeshCatalogEntry> _meshes = [];
+    private MeshListItem? _selectedItem;
+    private ModelPayload? _payload;
+    private PreviewRenderer? _renderer;
+    private uint _pointerId;
+    private PointerOperation _pointerOperation;
+    private Windows.Foundation.Point _lastPointer;
+    private bool _startupScanStarted;
+    private int _renderRequest;
+    private PreviewMode _previewMode = PreviewMode.Compare;
 
     public MainWindow()
     {
-        Program.LogMessage("MainWindow constructor started");
         InitializeComponent();
-        Program.LogMessage("InitializeComponent completed");
-        StatusText.Text = "Ready";
-        MeshCountText.Text = "No index loaded";
-        SelectionTitle.Text = "No mesh selected";
-        SelectionMeta.Text = string.Empty;
-        DetailsBox.Text = "No install location indexed.";
-        SetDefaultInstallLocation();
-        MeshViewport.Camera = _camera;
-        UpdateCamera();
-        SceneVisual.Content = CreateEmptyScene();
-        Program.LogMessage("MainWindow constructor completed");
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(
+            Math.Clamp(_settings.WindowWidth, 640, 3840),
+            Math.Clamp(_settings.WindowHeight, 600, 2160)));
+
+        _windowSizeSaveTimer = DispatcherQueue.CreateTimer();
+        _windowSizeSaveTimer.Interval = TimeSpan.FromMilliseconds(300);
+        _windowSizeSaveTimer.IsRepeating = false;
+        _windowSizeSaveTimer.Tick += (_, _) => SettingsStore.Save(_settings);
+        AppWindow.Changed += (_, args) =>
+        {
+            if (!args.DidSizeChange || !TryCaptureWindowSize()) return;
+            _windowSizeSaveTimer.Stop();
+            _windowSizeSaveTimer.Start();
+        };
+
+        ApplyTheme();
+        AutoLoadSwitch.IsOn = _settings.AutoLoadSavedPath;
+        AutoRenderSwitch.IsOn = _settings.AutoRenderOnSelection;
+        InvertHorizontalOrbitSwitch.IsOn = _settings.InvertHorizontalOrbit;
+        InvertVerticalOrbitSwitch.IsOn = _settings.InvertVerticalOrbit;
+        InstallPathBox.Text = IsSavedPathValid()
+            ? _settings.SkyInstallPath!
+            : SkyInstallScanner.FindDefaultInstallLocation() ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(InstallPathBox.Text)) SaveInstallPath(InstallPathBox.Text);
+
+        Closed += (_, _) =>
+        {
+            _windowSizeSaveTimer.Stop();
+            TryCaptureWindowSize();
+            SettingsStore.Save(_settings);
+            _renderer?.Dispose();
+            _renderer = null;
+        };
     }
 
-    private void SetDefaultInstallLocation()
+    private bool TryCaptureWindowSize()
     {
-        var detected = SkyInstallScanner.FindDefaultInstallLocation();
-        if (detected is null)
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter
+            && presenter.State != Microsoft.UI.Windowing.OverlappedPresenterState.Restored)
         {
-            StatusText.Text = "Select install location";
-            DetailsBox.Text = "Select the Sky install location containing Sky.exe and data/assets.";
-            return;
+            return false;
         }
 
-        InstallPathBox.Text = detected;
-        StatusText.Text = "Install location detected";
-        DetailsBox.Text = "Ready to index detected Sky install location.";
+        var size = AppWindow.Size;
+        if (size.Width <= 0 || size.Height <= 0) return false;
+        _settings.WindowWidth = size.Width;
+        _settings.WindowHeight = size.Height;
+        return true;
+    }
+
+    private bool IsSavedPathValid() => !string.IsNullOrWhiteSpace(_settings.SkyInstallPath)
+        && SkyInstallScanner.IsValidInstallLocation(_settings.SkyInstallPath);
+
+    private async void RootGrid_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (_startupScanStarted) return;
+        _startupScanStarted = true;
+        if (_settings.AutoLoadSavedPath && IsSavedPathValid())
+        {
+            await ScanInstallPathAsync(_settings.SkyInstallPath!);
+        }
+    }
+
+    private void AutoLoadSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        _settings.AutoLoadSavedPath = AutoLoadSwitch.IsOn;
+        SettingsStore.Save(_settings);
+    }
+
+    private void AutoRenderSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        _settings.AutoRenderOnSelection = AutoRenderSwitch.IsOn;
+        SettingsStore.Save(_settings);
+    }
+
+    private void InvertHorizontalOrbitSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        _settings.InvertHorizontalOrbit = InvertHorizontalOrbitSwitch.IsOn;
+        SettingsStore.Save(_settings);
+    }
+
+    private void InvertVerticalOrbitSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        _settings.InvertVerticalOrbit = InvertVerticalOrbitSwitch.IsOn;
+        SettingsStore.Save(_settings);
+    }
+
+    private void ThemeButton_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Theme = _settings.Theme switch
+        {
+            AppTheme.System => AppTheme.Light,
+            AppTheme.Light => AppTheme.Dark,
+            _ => AppTheme.System,
+        };
+        SettingsStore.Save(_settings);
+        ApplyTheme();
+    }
+
+    private void ApplyTheme()
+    {
+        RootGrid.RequestedTheme = _settings.Theme switch
+        {
+            AppTheme.Light => ElementTheme.Light,
+            AppTheme.Dark => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        };
+        ThemeButtonText.Text = _settings.Theme switch
+        {
+            AppTheme.Light => "浅色模式",
+            AppTheme.Dark => "深色模式",
+            _ => "跟随系统",
+        };
+        DispatcherQueue.TryEnqueue(UpdateRendererTheme);
+    }
+
+    private void BrowseButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var selectedFile = NativeFilePicker.PickSkyExecutable(WindowNative.GetWindowHandle(this));
+            if (selectedFile is null) return;
+
+            var installDirectory = System.IO.Path.GetDirectoryName(selectedFile);
+            if (string.IsNullOrWhiteSpace(installDirectory)
+                || !SkyInstallScanner.IsValidInstallLocation(installDirectory))
+            {
+                SetStatus("所选 Sky.exe 不包含 data/assets", InfoBarSeverity.Error);
+                return;
+            }
+
+            InstallPathBox.Text = installDirectory;
+            SaveInstallPath(installDirectory);
+            SetStatus("已选择 Sky.exe");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write($"Sky.exe picker failed: {ex}");
+            SetStatus($"无法打开文件选择器: {ex.Message}", InfoBarSeverity.Error);
+        }
     }
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
-        var installPath = InstallPathBox.Text.Trim().Trim('"');
-        if (string.IsNullOrWhiteSpace(installPath))
-        {
-            MessageBox.Show("Please provide a Sky install location.", "Missing Path", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
+        await ScanInstallPathAsync(InstallPathBox.Text.Trim().Trim('"'));
+    }
 
-        if (!SkyInstallScanner.IsValidInstallLocation(installPath))
+    private async Task ScanInstallPathAsync(string path)
+    {
+        if (!SkyInstallScanner.IsValidInstallLocation(path))
         {
-            StatusText.Text = "Invalid install location";
-            DetailsBox.Text = "Select the Sky install location containing Sky.exe and data/assets.";
-            MessageBox.Show(
-                "Select the Sky install location containing Sky.exe and data/assets.",
-                "Invalid Install Location",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            SetStatus("无效的 Sky 安装目录", InfoBarSeverity.Error);
             return;
         }
 
         try
         {
-            ScanButton.IsEnabled = false;
-            BrowseInstallLocationButton.IsEnabled = false;
-            StatusText.Text = "Indexing assets...";
-            SelectionTitle.Text = "No mesh selected";
-            SelectionMeta.Text = string.Empty;
-            DetailsBox.Text = "Indexing install assets...";
-            MeshTree.Items.Clear();
-
-            _scanResult = await Task.Run(() => SkyInstallScanner.Scan(installPath));
-            _allMeshes = _scanResult.Meshes.ToList();
-            ApplyMeshFilter();
-            StatusText.Text = $"Indexed {_allMeshes.Count:N0} meshes";
-            DetailsBox.Text = $"Index complete\nInstall: {_scanResult.InstallRoot}\nAssets: {_scanResult.AssetsRoot}\nMeshes: {_scanResult.Meshes.Count:N0}\nIndexed Names: {_allMeshes.Count:N0}";
+            ScanButton.IsEnabled = BrowseButton.IsEnabled = false;
+            SetStatus("正在索引资源...");
+            await Task.Yield();
+            var result = await Task.Run(() => SkyInstallScanner.Scan(path));
+            _meshes = result.Meshes;
+            ClearSelectionAndPreview(false);
+            SaveInstallPath(result.InstallRoot);
+            ApplyFilter();
+            ShowIndexInfo(result.InstallRoot, result.AssetsRoot, result.Meshes.Count);
+            SetStatus($"已索引 {result.Meshes.Count:N0} 个模型");
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Index failed";
-            MeshCountText.Text = "Index failed";
-            DetailsBox.Text = ex.ToString();
-            MessageBox.Show(ex.Message, "Index Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            AppLog.Write(ex.ToString());
+            SetStatus($"索引失败: {ex.Message}", InfoBarSeverity.Error);
         }
         finally
         {
-            ScanButton.IsEnabled = true;
-            BrowseInstallLocationButton.IsEnabled = true;
+            ScanButton.IsEnabled = BrowseButton.IsEnabled = true;
         }
     }
 
-    private void BrowseInstallLocationButton_Click(object sender, RoutedEventArgs e)
+    private void SaveInstallPath(string path)
     {
-        var dialog = new Microsoft.Win32.OpenFolderDialog
-        {
-            Title = "Select the Sky install location",
-            Multiselect = false,
-        };
-
-        var currentPath = InstallPathBox.Text.Trim().Trim('"');
-        if (Directory.Exists(currentPath))
-        {
-            dialog.InitialDirectory = currentPath;
-        }
-
-        if (dialog.ShowDialog(this) != true)
-        {
-            return;
-        }
-
-        InstallPathBox.Text = dialog.FolderName;
-        StatusText.Text = SkyInstallScanner.IsValidInstallLocation(dialog.FolderName)
-            ? "Install location selected"
-            : "Invalid install location";
+        _settings.SkyInstallPath = path;
+        SettingsStore.Save(_settings);
     }
 
-    private void PopulateTree(IEnumerable<MeshCatalogEntry> meshes)
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
+
+    private void ApplyFilter()
     {
-        MeshTree.Items.Clear();
-
-        var root = new MeshTreeFolderNode { Name = string.Empty };
-        foreach (var mesh in meshes)
-        {
-            var parts = mesh.RelativePath.Split('/');
-            if (parts.Length == 0)
-            {
-                continue;
-            }
-
-            var folderParts = parts.Take(parts.Length - 1);
-            var node = root;
-            foreach (var folder in folderParts)
-            {
-                if (!node.Children.TryGetValue(folder, out var child))
-                {
-                    child = new MeshTreeFolderNode { Name = folder };
-                    node.Children.Add(folder, child);
-                }
-
-                node = child;
-            }
-
-            node.Meshes.Add(mesh);
-        }
-
-        foreach (var folder in root.Children.Values.OrderBy(static f => f.Name, StringComparer.OrdinalIgnoreCase))
-        {
-            AddCompressedFolderNode(MeshTree.Items, folder);
-        }
+        var query = SearchBox.Text.Trim();
+        var matching = string.IsNullOrEmpty(query)
+            ? _meshes
+            : _meshes.Where(entry =>
+                entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || entry.RelativePath.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+        var displayed = matching.Take(InitialMeshDisplayLimit).Select(entry => new MeshListItem(entry)).ToList();
+        MeshList.ItemsSource = displayed;
+        MeshCountText.Text = matching.Count > displayed.Count
+            ? $"显示前 {displayed.Count:N0} / {matching.Count:N0} 个模型；请筛选缩小范围"
+            : query.Length == 0
+                ? $"{_meshes.Count:N0} 个模型"
+                : $"{matching.Count:N0} / {_meshes.Count:N0} 个模型";
     }
 
-    private void AddCompressedFolderNode(ItemCollection target, MeshTreeFolderNode source)
+    private async void MeshList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        var displayName = source.Name;
-        var node = source;
-
-        // VS Code-like compact folders: collapse single-child folder chains.
-        while (node.Meshes.Count == 0 && node.Children.Count == 1)
-        {
-            var next = node.Children.Values.First();
-            displayName += "/" + next.Name;
-            node = next;
-        }
-
-        var folderItem = new TreeViewItem { Header = displayName };
-        target.Add(folderItem);
-
-        foreach (var child in node.Children.Values.OrderBy(static c => c.Name, StringComparer.OrdinalIgnoreCase))
-        {
-            AddCompressedFolderNode(folderItem.Items, child);
-        }
-
-        foreach (var mesh in node.Meshes.OrderBy(static m => m.Name, StringComparer.OrdinalIgnoreCase))
-        {
-            var fileName = Path.GetFileName(mesh.RelativePath);
-            folderItem.Items.Add(new TreeViewItem { Header = fileName, Tag = mesh });
-        }
+        if (MeshList.SelectedItem is not MeshListItem item) return;
+        _selectedItem = item;
+        SelectionTitle.Text = item.Name;
+        SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath} | 等待渲染";
+        RenderButton.IsEnabled = true;
+        ClearButton.IsEnabled = true;
+        ShowSelectedModelInfo(item);
+        if (_settings.AutoRenderOnSelection) await LoadMeshAsync(item);
     }
 
-    private void MeshSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    private async void RenderButton_Click(object sender, RoutedEventArgs e)
     {
-        ApplyMeshFilter();
+        if (_selectedItem is not null) await LoadMeshAsync(_selectedItem);
     }
 
-    private void ApplyMeshFilter()
+    private void ClearButton_Click(object sender, RoutedEventArgs e) => ClearSelectionAndPreview(true);
+
+    private void ClearSelectionAndPreview(bool announce)
     {
-        if (_allMeshes.Count == 0)
-        {
-            MeshTree.Items.Clear();
-            MeshCountText.Text = "No meshes";
-            return;
-        }
-
-        var query = MeshSearchBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(query))
-        {
-            PopulateTree(_allMeshes);
-            MeshCountText.Text = $"{_allMeshes.Count:N0} meshes";
-            return;
-        }
-
-        var filtered = _allMeshes.Where(static _ => true)
-            .Where(m => m.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || m.RelativePath.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-
-        PopulateTree(filtered);
-        MeshCountText.Text = $"{filtered.Count:N0} of {_allMeshes.Count:N0} meshes";
+        _renderRequest++;
+        _selectedItem = null;
+        _payload = null;
+        MeshList.SelectedItem = null;
+        RenderButton.IsEnabled = false;
+        ClearButton.IsEnabled = false;
+        CopyModelInfoButton.IsEnabled = false;
+        SelectionTitle.Text = "未选择模型";
+        SelectionMeta.Text = string.Empty;
+        ShowEmptyModelInfo();
+        PreviewHint.Visibility = Visibility.Visible;
+        _renderer?.SetScene(null);
+        if (announce) SetStatus("已清空模型选择与预览");
     }
 
-    private async void MeshTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    private async Task LoadMeshAsync(MeshListItem item)
     {
-        if (e.NewValue is not TreeViewItem { Tag: MeshCatalogEntry mesh })
-        {
-            return;
-        }
-
+        var request = ++_renderRequest;
         try
         {
-            StatusText.Text = $"Loading {mesh.Name}";
-            SelectionTitle.Text = mesh.Name;
-            SelectionMeta.Text = mesh.RelativePath;
-            DetailsBox.Text = $"Loading {mesh.Name}...";
-
-            var meshData = await Task.Run(() => TgcMeshReader.ReadMesh(mesh.FullPath));
-            var material = await Task.Run(() => SkyResourceResolver.ResolveMaterial(mesh.FullPath));
-            var scale = await Task.Run(() => SkyResourceResolver.ResolveScale(mesh.FullPath));
-
-            RenderMesh(meshData, material, scale ?? 1.0f);
-
-            var skeletonCount = meshData.EmbeddedSkeleton?.Count ?? 0;
-            var materialSummary = material is null
-                ? "<none>"
-                : $"{material.Source} :: {material.Name} | shader={material.Shader} | diff={material.DiffuseTex}";
-            StatusText.Text = $"Loaded {meshData.Name}";
-            SelectionTitle.Text = meshData.Name;
-            SelectionMeta.Text = $"{mesh.Category} | {mesh.RelativePath}";
-
-            DetailsBox.Text = string.Join(Environment.NewLine, new[]
+            RenderButton.IsEnabled = false;
+            SetStatus($"正在加载 {item.Name}...");
+            var loaded = await Task.Run(() =>
             {
-                $"Name: {meshData.Name}",
-                $"Path: {meshData.SourcePath}",
-                $"Category: {mesh.Category}",
-                $"Version: 0x{meshData.Version:X}",
-                $"Animated: {meshData.IsAnimated}",
-                $"Vertices: {meshData.Vertices.Count}",
-                $"Faces: {meshData.Indices.Count}",
-                $"UV0: {meshData.Uv0.Count}",
-                $"Mesh Packed Vertex Attrs: {meshData.PackedVertexAttrs.Count}",
-                $"Weighted Vertices: {meshData.BoneWeights.Count}",
-                $"Embedded Skeleton Bones: {skeletonCount}",
-                $"Auto Scale (PlaceableDefs): {(scale.HasValue ? scale.Value.ToString("0.###") : "<none>")}",
-                $"Material: {materialSummary}",
+                var mesh = TgcMeshReader.ReadMesh(item.Entry.FullPath);
+                var material = SkyResourceResolver.ResolveMaterial(item.Entry.FullPath);
+                var scale = SkyResourceResolver.ResolveScale(item.Entry.FullPath) ?? 1f;
+                var texturePath = material is null
+                    ? null
+                    : SkyResourceResolver.FindTextureFile(item.Entry.FullPath, material.DiffuseTex);
+                return (Mesh: mesh, Material: material, Scale: scale, TexturePath: texturePath);
             });
+            if (request != _renderRequest) return;
+
+            TextureData? texture = null;
+            string? textureError = null;
+            if (loaded.Material is null || string.IsNullOrWhiteSpace(loaded.Material.DiffuseTex))
+            {
+                textureError = "未找到关联材质或 diffuseTex";
+            }
+            else if (loaded.TexturePath is null)
+            {
+                textureError = $"找不到贴图文件: {loaded.Material.DiffuseTex}";
+            }
+            else
+            {
+                try
+                {
+                    texture = await TextureData.LoadAsync(loaded.TexturePath);
+                }
+                catch (Exception ex)
+                {
+                    textureError = $"贴图加载失败: {ex.Message}";
+                    AppLog.Write($"Texture load failed: path={loaded.TexturePath}; error={ex}");
+                }
+            }
+            if (request != _renderRequest) return;
+
+            _payload = await Task.Run(() => ModelPayloadFactory.Create(
+                loaded.Mesh,
+                loaded.Scale,
+                loaded.Material,
+                loaded.TexturePath,
+                texture,
+                textureError));
+            if (request != _renderRequest) return;
+
+            SelectionTitle.Text = loaded.Mesh.Name;
+            SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath}";
+            PreviewHint.Visibility = Visibility.Collapsed;
+            _renderer?.SetScene(_payload);
+            ShowModelInfo(item, _payload);
+
+            var textureStatus = texture is null
+                ? $"颜色模式回退白模: {textureError}"
+                : $"{texture.DisplayFormat} {texture.Width}x{texture.Height}";
+            AppLog.Write(
+                $"Model loaded: path={loaded.Mesh.SourcePath}; triangles={_payload.TriangleCount}; "
+                + $"texture={loaded.TexturePath ?? "<none>"}; textureStatus={textureStatus}");
+            SetStatus(
+                $"已加载 {loaded.Mesh.Name} · {textureStatus}",
+                texture is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Load failed";
-            DetailsBox.Text = ex.ToString();
+            if (request != _renderRequest) return;
+            AppLog.Write(ex.ToString());
+            SetStatus($"加载失败: {ex.Message}", InfoBarSeverity.Error);
+        }
+        finally
+        {
+            if (request == _renderRequest) RenderButton.IsEnabled = _selectedItem is not null;
         }
     }
 
-    private Model3DGroup CreateEmptyScene()
+    private void ShowEmptyModelInfo()
     {
-        var group = new Model3DGroup();
-        group.Children.Add(new AmbientLight(Color.FromRgb(118, 118, 118)));
-
-        var keyDir = BuildLightDirection();
-        _keyLight = new DirectionalLight(Color.FromRgb(244, 244, 244), keyDir);
-        _fillLight = new DirectionalLight(Color.FromRgb(150, 160, 176), new Vector3D(-keyDir.X * 0.35, -0.5, -keyDir.Z * 0.35));
-        group.Children.Add(_keyLight);
-        group.Children.Add(_fillLight);
-        return group;
+        InfoSummaryText.Text = "选择模型后显示详细信息";
+        InfoCategoryValue.Text = "—";
+        InfoVertexValue.Text = "—";
+        InfoTriangleValue.Text = "—";
+        InfoTextureValue.Text = "—";
+        SetPathValue(InfoRelativePathValue, "—");
+        SetPathValue(InfoAbsolutePathValue, "—");
+        SetPathValue(InfoTexturePathValue, "—");
+        InfoMaterialValue.Text = "—";
+        InfoShaderValue.Text = "—";
+        InfoSamplerValue.Text = "—";
+        InfoGpuValue.Text = RendererDisplayName();
     }
 
-    private Vector3D BuildLightDirection()
+    private void ShowIndexInfo(string installRoot, string assetsRoot, int count)
     {
-        _lightPitch = Math.Clamp(_lightPitch, -1.3, 1.3);
-        var cp = Math.Cos(_lightPitch);
-        var dir = new Vector3D(cp * Math.Cos(_lightYaw), Math.Sin(_lightPitch), cp * Math.Sin(_lightYaw));
-        if (dir.Length < 1e-6)
-        {
-            return new Vector3D(-0.6, -0.5, -0.6);
-        }
-
-        dir.Normalize();
-        return dir;
+        ShowEmptyModelInfo();
+        InfoSummaryText.Text = $"已索引 {count:N0} 个模型";
+        InfoCategoryValue.Text = "资源索引";
+        SetPathValue(InfoAbsolutePathValue, installRoot);
+        SetPathValue(InfoRelativePathValue, assetsRoot);
     }
 
-    private void UpdateSceneLights()
+    private void ShowSelectedModelInfo(MeshListItem item)
     {
-        if (_keyLight is null || _fillLight is null)
-        {
-            return;
-        }
-
-        var keyDir = BuildLightDirection();
-        _keyLight.Direction = keyDir;
-        _fillLight.Direction = new Vector3D(-keyDir.X * 0.35, -0.5, -keyDir.Z * 0.35);
+        ShowEmptyModelInfo();
+        InfoSummaryText.Text = "已选择，等待渲染";
+        InfoCategoryValue.Text = item.Entry.Category;
+        SetPathValue(InfoRelativePathValue, item.Entry.RelativePath);
+        SetPathValue(InfoAbsolutePathValue, item.Entry.FullPath);
+        CopyModelInfoButton.IsEnabled = true;
     }
 
-    private void RenderMesh(MeshData meshData, MaterialInfo? materialInfo, float scale)
+    private void ShowModelInfo(MeshListItem item, ModelPayload payload)
     {
-        if (meshData.Vertices.Count == 0 || meshData.Indices.Count == 0)
+        var texture = payload.Texture;
+        var textureDisplay = texture is null
+            ? "白模回退"
+            : $"{texture.DisplayFormat} {texture.Width}×{texture.Height}";
+        InfoSummaryText.Text = $"{payload.Vertices.Length:N0} 顶点 · {payload.TriangleCount:N0} 三角面 · {textureDisplay}";
+        InfoCategoryValue.Text = item.Entry.Category;
+        InfoVertexValue.Text = payload.Vertices.Length.ToString("N0");
+        InfoTriangleValue.Text = payload.DroppedTriangles == 0
+            ? payload.TriangleCount.ToString("N0")
+            : $"{payload.TriangleCount:N0}（丢弃 {payload.DroppedTriangles:N0}）";
+        InfoTextureValue.Text = textureDisplay;
+        SetPathValue(InfoRelativePathValue, item.Entry.RelativePath);
+        SetPathValue(InfoAbsolutePathValue, payload.SourcePath);
+        SetPathValue(InfoTexturePathValue, payload.TexturePath ?? payload.TextureError ?? "未找到");
+        InfoMaterialValue.Text = JoinAvailable(payload.Material?.Source, payload.Material?.Name);
+        InfoShaderValue.Text = ValueOrFallback(payload.Material?.Shader);
+        InfoSamplerValue.Text = texture is null
+            ? "—"
+            : $"{(texture.Linear ? "线性" : "点采样")} · {(texture.Repeat ? "重复" : "钳制")} · {(texture.FlipV ? "翻转 V" : "保持 V")}";
+        InfoGpuValue.Text = RendererDisplayName();
+        CopyModelInfoButton.IsEnabled = true;
+    }
+
+    private string RendererDisplayName() => _renderer is null
+        ? "等待 D3D11"
+        : $"{_renderer.AdapterName} · {_renderer.FeatureLevel}{(_renderer.UsesWarp ? " · WARP" : string.Empty)}";
+
+    private static void SetPathValue(TextBlock target, string value)
+    {
+        target.Text = value;
+        ToolTipService.SetToolTip(target, value == "—" ? null : value);
+    }
+
+    private static string JoinAvailable(params string?[] values)
+    {
+        var available = values.Where(value => !string.IsNullOrWhiteSpace(value));
+        var result = string.Join(" · ", available);
+        return result.Length == 0 ? "未找到" : result;
+    }
+
+    private static string ValueOrFallback(string? value) => string.IsNullOrWhiteSpace(value) ? "未找到" : value;
+
+    private void CopyModelInfoButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedItem is null) return;
+        try
         {
-            _currentGeometry = null;
-            _currentPositions = null;
-            _currentMaterialInfo = null;
-            _currentMeshPath = null;
-            _currentSkeleton = null;
-            SceneVisual.Content = CreateEmptyScene();
-            return;
+            var json = JsonSerializer.Serialize(BuildModelInfoExport(_selectedItem, _payload), ModelInfoJsonOptions);
+            var package = new DataPackage();
+            package.SetText(json);
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+            SetStatus("模型信息 JSON 已复制", InfoBarSeverity.Success);
         }
-
-        var geometry = new MeshGeometry3D();
-        var positions = new Point3DCollection(meshData.Vertices.Count);
-        var uvs = new PointCollection(meshData.Vertices.Count);
-
-        foreach (var (x, y, z) in meshData.Vertices)
+        catch (Exception ex)
         {
-            // Face meshes toward camera: 180-degree rotation around vertical axis.
-            positions.Add(new Point3D(-x * scale, y * scale, -z * scale));
+            AppLog.Write($"Copy model info failed: {ex}");
+            SetStatus($"复制模型信息失败: {ex.Message}", InfoBarSeverity.Error);
         }
+    }
 
-        for (var i = 0; i < meshData.Vertices.Count; i++)
+    private object BuildModelInfoExport(MeshListItem item, ModelPayload? payload)
+    {
+        var file = new FileInfo(item.Entry.FullPath);
+        return new
         {
-            if (i < meshData.Uv0.Count)
+            schemaVersion = 1,
+            exportedAt = DateTimeOffset.Now,
+            application = new { name = "Sky Model Viewer", frontend = "WinUI", renderer = "D3D11" },
+            model = new
             {
-                var uv = meshData.Uv0[i];
-                uvs.Add(new System.Windows.Point(uv.U, uv.V));
-            }
-            else
-            {
-                uvs.Add(new System.Windows.Point(0, 0));
-            }
-        }
-
-        var tri = new Int32Collection(meshData.Indices.Count * 3);
-        foreach (var (a, b, c) in meshData.Indices)
-        {
-            if (a < 0 || b < 0 || c < 0 || a >= positions.Count || b >= positions.Count || c >= positions.Count)
-            {
-                continue;
-            }
-
-            tri.Add(a);
-            tri.Add(b);
-            tri.Add(c);
-        }
-
-        geometry.Positions = positions;
-        geometry.TextureCoordinates = uvs;
-        geometry.TriangleIndices = tri;
-
-        _currentGeometry = geometry;
-        _currentPositions = positions;
-        _currentMaterialInfo = materialInfo;
-        _currentMeshPath = meshData.SourcePath;
-        // Keep skeleton counts in details, but hide bone markers in the viewport for now.
-        _currentSkeleton = null;
-
-        RebuildScene();
-
-        FrameCamera(positions);
-    }
-
-    private void RebuildScene()
-    {
-        var group = CreateEmptyScene();
-        if (_currentGeometry is not null)
-        {
-            if (_viewMode == ViewMode.Wire)
-            {
-                var fill = new GeometryModel3D
+                name = item.Name,
+                category = item.Entry.Category,
+                paths = new { relative = item.Entry.RelativePath, absolute = item.Entry.FullPath },
+                file = new
                 {
-                    Geometry = _currentGeometry,
-                    Material = new DiffuseMaterial(new SolidColorBrush(Color.FromArgb(28, 120, 135, 155))),
-                    BackMaterial = new DiffuseMaterial(new SolidColorBrush(Color.FromArgb(18, 95, 95, 105))),
-                };
-                group.Children.Add(fill);
-
-                var wire = BuildWireOverlay(_currentGeometry, EstimateWireThickness());
-                if (wire is not null)
-                {
-                    group.Children.Add(wire);
-                }
-            }
-            else
+                    extension = file.Extension,
+                    sizeBytes = file.Exists ? file.Length : (long?)null,
+                    lastModified = file.Exists ? file.LastWriteTimeUtc : (DateTime?)null,
+                },
+                geometry = BuildGeometryExport(payload),
+                material = BuildMaterialExport(payload),
+                texture = BuildTextureExport(payload),
+            },
+            renderer = _renderer is null ? null : new
             {
-                var material = _viewMode == ViewMode.Texture
-                    ? BuildSurfaceMaterial(_currentMeshPath ?? string.Empty, _currentMaterialInfo)
-                    : BuildSolidMaterial();
-                group.Children.Add(new GeometryModel3D
-                {
-                    Geometry = _currentGeometry,
-                    Material = material,
-                    BackMaterial = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(45, 48, 54))),
-                });
-            }
-        }
-
-        if (_currentSkeleton is not null)
-        {
-            group.Children.Add(_currentSkeleton);
-        }
-
-        SceneVisual.Content = group;
-    }
-
-    private Material BuildSurfaceMaterial(string meshPath, MaterialInfo? materialInfo)
-    {
-        var diffuseName = materialInfo?.DiffuseTex;
-        var texturePath = string.IsNullOrWhiteSpace(diffuseName)
-            ? null
-            : SkyResourceResolver.FindTextureFile(meshPath, diffuseName);
-
-        Brush baseBrush = new SolidColorBrush(Color.FromRgb(214, 222, 232));
-
-        if (!string.IsNullOrWhiteSpace(texturePath))
-        {
-            var image = TextureLoader.Load(texturePath);
-            if (image is not null)
-            {
-                baseBrush = new ImageBrush(image)
-                {
-                    Stretch = Stretch.Fill,
-                    Opacity = 1.0,
-                };
-            }
-        }
-
-        var group = new MaterialGroup();
-        group.Children.Add(new DiffuseMaterial(baseBrush));
-        group.Children.Add(new EmissiveMaterial(new SolidColorBrush(Color.FromArgb(20, 255, 255, 255))));
-        group.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), 24));
-        return group;
-    }
-
-    private static Material BuildSolidMaterial()
-    {
-        var group = new MaterialGroup();
-        group.Children.Add(new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(205, 214, 226))));
-        group.Children.Add(new EmissiveMaterial(new SolidColorBrush(Color.FromArgb(14, 255, 255, 255))));
-        group.Children.Add(new SpecularMaterial(new SolidColorBrush(Color.FromArgb(105, 255, 255, 255)), 18));
-        return group;
-    }
-
-    private void FrameCamera(Point3DCollection positions)
-    {
-        if (positions.Count == 0)
-        {
-            return;
-        }
-
-        var minX = positions[0].X;
-        var minY = positions[0].Y;
-        var minZ = positions[0].Z;
-        var maxX = positions[0].X;
-        var maxY = positions[0].Y;
-        var maxZ = positions[0].Z;
-
-        foreach (var p in positions)
-        {
-            minX = Math.Min(minX, p.X);
-            minY = Math.Min(minY, p.Y);
-            minZ = Math.Min(minZ, p.Z);
-            maxX = Math.Max(maxX, p.X);
-            maxY = Math.Max(maxY, p.Y);
-            maxZ = Math.Max(maxZ, p.Z);
-        }
-
-        var center = new Point3D((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5);
-        var sizeX = maxX - minX;
-        var sizeY = maxY - minY;
-        var sizeZ = maxZ - minZ;
-        var radius = Math.Max(Math.Max(sizeX, sizeY), sizeZ) * 0.5;
-        if (radius < 0.001)
-        {
-            radius = 0.5;
-        }
-
-        _cameraTarget = center;
-        _cameraDistance = Math.Max(radius * 3.4, 0.35);
-        _cameraYaw = -2.3561944902;
-        _cameraPitch = -0.35;
-        _camera.FarPlaneDistance = Math.Max(5000, radius * 100);
-        UpdateCamera();
-    }
-
-    private static GeometryModel3D? BuildWireOverlay(MeshGeometry3D source, double thickness)
-    {
-        if (source.Positions.Count == 0 || source.TriangleIndices.Count < 3)
-        {
-            return null;
-        }
-
-        var edges = new HashSet<(int A, int B)>();
-        for (var i = 0; i + 2 < source.TriangleIndices.Count; i += 3)
-        {
-            AddEdge(edges, source.TriangleIndices[i], source.TriangleIndices[i + 1]);
-            AddEdge(edges, source.TriangleIndices[i + 1], source.TriangleIndices[i + 2]);
-            AddEdge(edges, source.TriangleIndices[i + 2], source.TriangleIndices[i]);
-        }
-
-        if (edges.Count == 0)
-        {
-            return null;
-        }
-
-        var maxEdges = 120000;
-        var overlay = new MeshGeometry3D();
-        var count = 0;
-        foreach (var edge in edges)
-        {
-            if (count++ >= maxEdges)
-            {
-                break;
-            }
-
-            var a = source.Positions[edge.A];
-            var b = source.Positions[edge.B];
-            AddEdgePrism(overlay, a, b, thickness);
-        }
-
-        return new GeometryModel3D
-        {
-            Geometry = overlay,
-            Material = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(250, 250, 250))),
-            BackMaterial = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(210, 210, 210))),
+                api = "Direct3D 11",
+                adapter = _renderer.AdapterName,
+                featureLevel = _renderer.FeatureLevel.ToString(),
+                hardwareAccelerated = !_renderer.UsesWarp,
+                mode = _previewMode.ToString(),
+            },
         };
     }
 
-    private static void AddEdge(HashSet<(int A, int B)> edges, int a, int b)
+    private static object? BuildGeometryExport(ModelPayload? payload) => payload is null ? null : new
     {
-        if (a == b)
+        version = $"0x{payload.MeshVersion:X}",
+        animated = payload.IsAnimated,
+        vertices = payload.Vertices.Length,
+        triangles = payload.TriangleCount,
+        droppedTriangles = payload.DroppedTriangles,
+        uvCount = payload.UvCount,
+        scale = payload.Scale,
+        bounds = new
         {
-            return;
-        }
+            center = new { x = payload.Center.X, y = payload.Center.Y, z = payload.Center.Z },
+            radius = payload.Radius,
+        },
+    };
 
-        edges.Add(a < b ? (a, b) : (b, a));
-    }
-
-    private static void AddEdgePrism(MeshGeometry3D geometry, Point3D a, Point3D b, double thickness)
+    private static object? BuildMaterialExport(ModelPayload? payload)
     {
-        var dir = b - a;
-        var len = dir.Length;
-        if (len < 1e-6)
+        var material = payload?.Material;
+        return material is null ? null : new
         {
-            return;
-        }
-
-        dir.Normalize();
-        var up = Math.Abs(Vector3D.DotProduct(dir, new Vector3D(0, 1, 0))) > 0.95
-            ? new Vector3D(1, 0, 0)
-            : new Vector3D(0, 1, 0);
-        var right = Vector3D.CrossProduct(dir, up);
-        if (right.Length < 1e-6)
-        {
-            return;
-        }
-
-        right.Normalize();
-        var normal = Vector3D.CrossProduct(dir, right);
-        normal.Normalize();
-        right *= thickness * 0.5;
-        normal *= thickness * 0.5;
-
-        var p0 = a - right - normal;
-        var p1 = a + right - normal;
-        var p2 = a + right + normal;
-        var p3 = a - right + normal;
-        var p4 = b - right - normal;
-        var p5 = b + right - normal;
-        var p6 = b + right + normal;
-        var p7 = b - right + normal;
-
-        AddQuad(geometry, p0, p1, p5, p4);
-        AddQuad(geometry, p1, p2, p6, p5);
-        AddQuad(geometry, p2, p3, p7, p6);
-        AddQuad(geometry, p3, p0, p4, p7);
-    }
-
-    private static void AddQuad(MeshGeometry3D geometry, Point3D a, Point3D b, Point3D c, Point3D d)
-    {
-        AddTriangle(geometry, a, b, c);
-        AddTriangle(geometry, a, c, d);
-    }
-
-    private double EstimateWireThickness()
-    {
-        if (_currentPositions is null || _currentPositions.Count == 0)
-        {
-            return 0.01;
-        }
-
-        var minX = _currentPositions[0].X;
-        var minY = _currentPositions[0].Y;
-        var minZ = _currentPositions[0].Z;
-        var maxX = minX;
-        var maxY = minY;
-        var maxZ = minZ;
-        foreach (var p in _currentPositions)
-        {
-            minX = Math.Min(minX, p.X);
-            minY = Math.Min(minY, p.Y);
-            minZ = Math.Min(minZ, p.Z);
-            maxX = Math.Max(maxX, p.X);
-            maxY = Math.Max(maxY, p.Y);
-            maxZ = Math.Max(maxZ, p.Z);
-        }
-
-        var span = Math.Max(Math.Max(maxX - minX, maxY - minY), maxZ - minZ);
-        return Math.Max(span * 0.0015, 0.0015);
-    }
-
-    private void UpdateCamera()
-    {
-        _cameraPitch = Math.Clamp(_cameraPitch, -1.45, 1.45);
-        _cameraDistance = Math.Clamp(_cameraDistance, 0.05, 500000);
-
-        var cp = Math.Cos(_cameraPitch);
-        var forward = new Vector3D(cp * Math.Cos(_cameraYaw), Math.Sin(_cameraPitch), cp * Math.Sin(_cameraYaw));
-        forward.Normalize();
-
-        var pos = _cameraTarget - (forward * _cameraDistance);
-        _camera.Position = pos;
-        _camera.LookDirection = _cameraTarget - pos;
-        _camera.UpDirection = new Vector3D(0, 1, 0);
-        _camera.FieldOfView = 55;
-        _camera.NearPlaneDistance = Math.Max(0.001, _cameraDistance * 0.0005);
-        if (_camera.FarPlaneDistance < _cameraDistance * 10)
-        {
-            _camera.FarPlaneDistance = _cameraDistance * 100;
-        }
-    }
-
-    private void RenderModeButton_Checked(object sender, RoutedEventArgs e)
-    {
-        if (sender is not RadioButton { Tag: string mode })
-        {
-            return;
-        }
-
-        _viewMode = mode switch
-        {
-            "Solid" => ViewMode.Solid,
-            "Wire" => ViewMode.Wire,
-            _ => ViewMode.Texture,
-        };
-
-        // Only rebuild if we have a loaded mesh
-        if (_currentGeometry is not null)
-        {
-            RebuildScene();
-        }
-    }
-
-    private void ViewportHost_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        MeshViewport.Focus();
-        _lastMousePosition = e.GetPosition(MeshViewport);
-        if (e.ChangedButton == MouseButton.Left)
-        {
-            if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
-            {
-                _isLightOrbiting = true;
-            }
-            else
-            {
-                _isOrbiting = true;
-            }
-
-            Mouse.Capture((IInputElement)sender);
-        }
-        else if (e.ChangedButton == MouseButton.Middle || e.ChangedButton == MouseButton.Right)
-        {
-            _isPanning = true;
-            Mouse.Capture((IInputElement)sender);
-        }
-    }
-
-    private void ViewportHost_MouseUp(object sender, MouseButtonEventArgs e)
-    {
-        _isOrbiting = false;
-        _isPanning = false;
-        _isLightOrbiting = false;
-        Mouse.Capture(null);
-    }
-
-    private void ViewportHost_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
-    {
-        if (!_isOrbiting && !_isPanning && !_isLightOrbiting)
-        {
-            return;
-        }
-
-        _isOrbiting = false;
-        _isPanning = false;
-        _isLightOrbiting = false;
-        Mouse.Capture(null);
-    }
-
-    private void ViewportHost_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
-    {
-        if (!_isOrbiting && !_isPanning && !_isLightOrbiting)
-        {
-            return;
-        }
-
-        var cur = e.GetPosition(MeshViewport);
-        var delta = cur - _lastMousePosition;
-        _lastMousePosition = cur;
-
-        if (_isLightOrbiting)
-        {
-            _lightYaw += delta.X * 0.01;
-            _lightPitch -= delta.Y * 0.01;
-            UpdateSceneLights();
-            return;
-        }
-
-        if (_isOrbiting)
-        {
-            _cameraYaw += delta.X * 0.01;
-            _cameraPitch -= delta.Y * 0.01;
-            UpdateCamera();
-            return;
-        }
-
-        if (_isPanning)
-        {
-            var forward = _camera.LookDirection;
-            forward.Normalize();
-            var right = Vector3D.CrossProduct(forward, _camera.UpDirection);
-            if (right.Length > 1e-6)
-            {
-                right.Normalize();
-            }
-
-            var up = Vector3D.CrossProduct(right, forward);
-            if (up.Length > 1e-6)
-            {
-                up.Normalize();
-            }
-
-            var scale = _cameraDistance * 0.002;
-            var shift = (-right * delta.X * scale) + (up * delta.Y * scale);
-            _cameraTarget += shift;
-            UpdateCamera();
-        }
-    }
-
-    private void ViewportHost_MouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        var zoom = Math.Exp(-e.Delta * 0.0012);
-        _cameraDistance *= zoom;
-        UpdateCamera();
-    }
-
-    private Model3D? BuildSkeletonMarkers(List<SkeletonBone> bones, float scale)
-    {
-        var heads = ExtractBoneHeads(bones, scale);
-        if (heads.Count == 0)
-        {
-            return null;
-        }
-
-        var markerSize = Math.Max(0.015f, 0.03f * scale);
-        var geo = new MeshGeometry3D();
-
-        foreach (var head in heads)
-        {
-            AddMarkerCube(geo, head, markerSize);
-        }
-
-        return new GeometryModel3D
-        {
-            Geometry = geo,
-            Material = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(255, 170, 60))),
-            BackMaterial = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(255, 120, 20))),
+            material.Name,
+            material.Source,
+            material.Shader,
+            diffuseTexture = material.DiffuseTex,
+            secondaryDiffuseTexture = material.Diffuse2Tex,
+            normalTexture = material.NormTex,
+            maskTexture = material.MaskTex,
+            attributeTexture = material.AttribTex,
+            material.BaseRgba,
+            material.SelfLit,
+            material.EmissionScale,
+            material.NormalScale,
         };
     }
 
-    private static List<Point3D> ExtractBoneHeads(List<SkeletonBone> bones, float scale)
+    private static object? BuildTextureExport(ModelPayload? payload)
     {
-        var result = new List<Point3D>(bones.Count);
-        foreach (var bone in bones)
+        if (payload is null) return null;
+        var texture = payload.Texture;
+        return new
         {
-            if (bone.InverseBindMatrix.Length < 16)
-            {
-                continue;
-            }
+            reference = payload.Material?.DiffuseTex,
+            absolutePath = payload.TexturePath,
+            loaded = texture is not null,
+            error = payload.TextureError,
+            format = texture?.DisplayFormat,
+            width = texture?.Width,
+            height = texture?.Height,
+            mipLevels = texture?.Mips.Count,
+            isSrgb = texture?.IsSrgb,
+            flipV = texture?.FlipV,
+            filtering = texture is null ? null : texture.Linear ? "linear" : "point",
+            addressing = texture is null ? null : texture.Repeat ? "repeat" : "clamp",
+        };
+    }
 
-            var m = new Matrix3D(
-                bone.InverseBindMatrix[0], bone.InverseBindMatrix[1], bone.InverseBindMatrix[2], bone.InverseBindMatrix[3],
-                bone.InverseBindMatrix[4], bone.InverseBindMatrix[5], bone.InverseBindMatrix[6], bone.InverseBindMatrix[7],
-                bone.InverseBindMatrix[8], bone.InverseBindMatrix[9], bone.InverseBindMatrix[10], bone.InverseBindMatrix[11],
-                bone.InverseBindMatrix[12], bone.InverseBindMatrix[13], bone.InverseBindMatrix[14], bone.InverseBindMatrix[15]);
-
-            if (!m.HasInverse)
-            {
-                continue;
-            }
-
-            m.Invert();
-            // Keep viewer transform consistent with mesh-space conversion.
-            var x = -m.OffsetX * scale;
-            var y = m.OffsetY * scale;
-            var z = -m.OffsetZ * scale;
-            result.Add(new Point3D(x, y, z));
+    private void PreviewModeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleButton button
+            || !int.TryParse(button.Tag?.ToString(), out var index)
+            || !Enum.IsDefined(typeof(PreviewMode), index))
+        {
+            return;
         }
 
-        return result;
+        _previewMode = (PreviewMode)index;
+        var buttons = new[] { WhiteModeButton, ColorModeButton, WireModeButton, CompareModeButton };
+        for (var buttonIndex = 0; buttonIndex < buttons.Length; buttonIndex++)
+        {
+            buttons[buttonIndex].IsChecked = buttonIndex == index;
+        }
+
+        CompareOverlay.Visibility = _previewMode == PreviewMode.Compare
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        _renderer?.SetMode(_previewMode);
     }
 
-    private static void AddMarkerCube(MeshGeometry3D geometry, Point3D center, double size)
+    private void PreviewPanel_Loaded(object sender, RoutedEventArgs e)
     {
-        var h = size * 0.5;
-        var p0 = new Point3D(center.X - h, center.Y - h, center.Z - h);
-        var p1 = new Point3D(center.X + h, center.Y - h, center.Z - h);
-        var p2 = new Point3D(center.X + h, center.Y + h, center.Z - h);
-        var p3 = new Point3D(center.X - h, center.Y + h, center.Z - h);
-        var p4 = new Point3D(center.X - h, center.Y - h, center.Z + h);
-        var p5 = new Point3D(center.X + h, center.Y - h, center.Z + h);
-        var p6 = new Point3D(center.X + h, center.Y + h, center.Z + h);
-        var p7 = new Point3D(center.X - h, center.Y + h, center.Z + h);
-
-        AddTriangle(geometry, p0, p2, p1);
-        AddTriangle(geometry, p0, p3, p2);
-
-        AddTriangle(geometry, p4, p5, p6);
-        AddTriangle(geometry, p4, p6, p7);
-
-        AddTriangle(geometry, p0, p1, p5);
-        AddTriangle(geometry, p0, p5, p4);
-
-        AddTriangle(geometry, p1, p2, p6);
-        AddTriangle(geometry, p1, p6, p5);
-
-        AddTriangle(geometry, p2, p3, p7);
-        AddTriangle(geometry, p2, p7, p6);
-
-        AddTriangle(geometry, p3, p0, p4);
-        AddTriangle(geometry, p3, p4, p7);
+        if (_renderer is not null) return;
+        try
+        {
+            _renderer = new PreviewRenderer(PreviewPanel);
+            _renderer.SetMode(_previewMode);
+            UpdateRendererTheme();
+            if (_payload is not null)
+            {
+                _renderer.SetScene(_payload);
+                if (_selectedItem is not null) ShowModelInfo(_selectedItem, _payload);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write($"D3D11 renderer initialization failed: {ex}");
+            SetStatus($"D3D11 渲染器初始化失败: {ex.Message}", InfoBarSeverity.Error);
+        }
     }
 
-    private static void AddTriangle(MeshGeometry3D geometry, Point3D a, Point3D b, Point3D c)
+    private void PreviewPanel_SizeChanged(object sender, SizeChangedEventArgs e) => _renderer?.Resize();
+
+    private void PreviewPanel_CompositionScaleChanged(SwapChainPanel sender, object args) => _renderer?.Resize();
+
+    private void PreviewSurface_ActualThemeChanged(FrameworkElement sender, object args) => UpdateRendererTheme();
+
+    private void UpdateRendererTheme()
     {
-        var baseIndex = geometry.Positions.Count;
-        geometry.Positions.Add(a);
-        geometry.Positions.Add(b);
-        geometry.Positions.Add(c);
-        geometry.TriangleIndices.Add(baseIndex);
-        geometry.TriangleIndices.Add(baseIndex + 1);
-        geometry.TriangleIndices.Add(baseIndex + 2);
+        if (_renderer is null) return;
+        var color = (PreviewSurface.Background as SolidColorBrush)?.Color
+            ?? Windows.UI.Color.FromArgb(255, 247, 247, 247);
+        _renderer.SetTheme(color, RootGrid.ActualTheme == ElementTheme.Dark);
     }
+
+    private void PreviewPanel_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(PreviewPanel);
+        _pointerOperation = point.Properties.IsMiddleButtonPressed
+            ? PointerOperation.Orbit
+            : point.Properties.IsLeftButtonPressed
+                ? PointerOperation.Pan
+                : PointerOperation.None;
+        if (_pointerOperation == PointerOperation.None) return;
+
+        _pointerId = e.Pointer.PointerId;
+        _lastPointer = point.Position;
+        PreviewPanel.CapturePointer(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void PreviewPanel_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (_pointerId != e.Pointer.PointerId || _pointerOperation == PointerOperation.None) return;
+        var position = e.GetCurrentPoint(PreviewPanel).Position;
+        var deltaX = position.X - _lastPointer.X;
+        var deltaY = position.Y - _lastPointer.Y;
+        _lastPointer = position;
+
+        if (_pointerOperation == PointerOperation.Pan)
+        {
+            _renderer?.Pan(deltaX, deltaY);
+        }
+        else
+        {
+            var horizontal = _settings.InvertHorizontalOrbit ? -deltaX : deltaX;
+            var vertical = _settings.InvertVerticalOrbit ? -deltaY : deltaY;
+            _renderer?.Orbit(horizontal, vertical);
+        }
+        e.Handled = true;
+    }
+
+    private void PreviewPanel_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (_pointerId != e.Pointer.PointerId) return;
+        PreviewPanel.ReleasePointerCapture(e.Pointer);
+        ResetPointer();
+        e.Handled = true;
+    }
+
+    private void PreviewPanel_PointerCaptureLost(object sender, PointerRoutedEventArgs e) => ResetPointer();
+
+    private void ResetPointer()
+    {
+        _pointerId = 0;
+        _pointerOperation = PointerOperation.None;
+    }
+
+    private void PreviewPanel_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        _renderer?.Zoom(e.GetCurrentPoint(PreviewPanel).Properties.MouseWheelDelta);
+        e.Handled = true;
+    }
+
+    private void SetStatus(string title, InfoBarSeverity severity = InfoBarSeverity.Informational)
+    {
+        StatusBar.Title = title;
+        StatusBar.Severity = severity;
+    }
+}
+
+internal static class NativeFilePicker
+{
+    private const int ErrorCancelled = unchecked((int)0x800704C7);
+    private const uint SigDnFileSystemPath = 0x80058000;
+
+    public static string? PickSkyExecutable(nint ownerWindow)
+    {
+        var dialog = (IFileOpenDialog)new FileOpenDialog();
+        try
+        {
+            dialog.SetTitle("寻找 Sky.exe");
+            dialog.SetFileTypes(1, [new ComDlgFilterSpec("Sky.exe", "Sky.exe")]);
+            dialog.SetFileName("Sky.exe");
+            var result = dialog.Show(ownerWindow);
+            if (result == ErrorCancelled) return null;
+            Marshal.ThrowExceptionForHR(result);
+            dialog.GetResult(out var item);
+            try
+            {
+                item.GetDisplayName(SigDnFileSystemPath, out var fileName);
+                return fileName;
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(item);
+            }
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(dialog);
+        }
+    }
+}
+
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+internal struct ComDlgFilterSpec(string name, string spec)
+{
+    [MarshalAs(UnmanagedType.LPWStr)] public string Name = name;
+    [MarshalAs(UnmanagedType.LPWStr)] public string Spec = spec;
+}
+
+[ComImport, Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")]
+internal class FileOpenDialog
+{
+}
+
+[ComImport, Guid("D57C7288-D4AD-4768-BE02-9D969532D960"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IFileOpenDialog
+{
+    [PreserveSig] int Show(nint parent);
+    void SetFileTypes(uint count, [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 0)] ComDlgFilterSpec[] filters);
+    void SetFileTypeIndex(uint index);
+    void GetFileTypeIndex(out uint index);
+    void Advise(nint events, out uint cookie);
+    void Unadvise(uint cookie);
+    void SetOptions(uint options);
+    void GetOptions(out uint options);
+    void SetDefaultFolder(nint item);
+    void SetFolder(nint item);
+    void GetFolder(out nint item);
+    void GetCurrentSelection(out nint item);
+    void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string name);
+    void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string name);
+    void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string title);
+    void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string text);
+    void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string text);
+    void GetResult(out IShellItem item);
+    void AddPlace(nint item, int placement);
+    void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string extension);
+    void Close(int result);
+    void SetClientGuid(ref Guid guid);
+    void ClearClientData();
+    void SetFilter(nint filter);
+}
+
+[ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IShellItem
+{
+    void BindToHandler(nint bindContext, ref Guid bhid, ref Guid riid, out nint result);
+    void GetParent(out IShellItem parent);
+    void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string name);
+    void GetAttributes(uint mask, out uint attributes);
+    void Compare(IShellItem other, uint hint, out int order);
 }
