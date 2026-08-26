@@ -1,6 +1,7 @@
-# 🔭 Sky Model Viewer
+> **[【📖 English README doc】](README.en-us.md)**
+> **[【📖 简体中文 README 文档】](README.md)**
 
-English | [简体中文](README.md)
+# 🔭 Sky Model Viewer
 
 Sky Model Viewer indexes and previews model resources from a local installation of *Sky: Children of the Light*. This repository offers two ways to use it: a Three.js WebUI for local development and diagnostics, and a WinUI 3 desktop app distributed through GitHub Releases.
 
@@ -25,6 +26,8 @@ Open `http://127.0.0.1:62019/` as printed by the terminal, then select the Sky i
 
 The WebUI provides white, color, wireframe, three-column horizontal, and three-row vertical views, plus orientation arrows, theme switching, and Blender-style viewport controls. Color mode resolves local material definitions and decodes supported KTX/BC4/BC7 textures in the browser.
 
+![WebUI Three.js/WebGL three-view model preview](docs/images/preview/preview.webui.threejs.webgl.png)
+
 Debug logging is disabled by default. Enable it through the same development command when diagnosing a problem:
 
 ```powershell
@@ -41,6 +44,8 @@ File logs rotate at 10 MiB and retain only the newest five files. Configure thei
 4. Select `Sky.exe` with the **Find Sky.exe** button, then choose **Index assets**.
 
 The WinUI app stores the Sky path and the System, Light, or Dark theme preference in `settings.yaml` beside the executable. It creates the file automatically on first run when it is missing.
+
+![WinUI Vortice/D3D11 three-view model preview](docs/images/preview/preview.winui.vortice.d3d11.png)
 
 ## ⚖️ Scope and legal notice
 

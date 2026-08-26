@@ -1,6 +1,7 @@
-# 🔭 Sky Model Viewer
+> **[【📖 English README doc】](README.en-us.md)**
+> **[【📖 简体中文 README 文档】](README.md)**
 
-[English](README.en-us.md) | 简体中文
+# 🔭 Sky Model Viewer
 
 Sky Model Viewer 用于在本机索引并预览《Sky: Children of the Light》的模型资源。本仓库提供两种使用方式：适合本地开发与调试的 Three.js WebUI，以及可直接从 GitHub Releases 下载的 WinUI 3 桌面应用。
 
@@ -25,6 +26,8 @@ npm run dev
 
 WebUI 提供白模、颜色、线框、三栏左右和三栏上下五种视图，以及方向箭头、主题切换和接近 Blender 习惯的视图控制。颜色模式会从本机材质定义解析贴图，并在浏览器中解码支持的 KTX/BC4/BC7 数据。
 
+![WebUI Three.js/WebGL 三栏模型预览](docs/images/preview/preview.webui.threejs.webgl.png)
+
 调试日志默认关闭。需要排查问题时仍通过开发命令启用：
 
 ```powershell
@@ -41,6 +44,8 @@ npm run dev -- --debug-console-log --debug-file-log --console-log-level=debug --
 4. 在应用中点击“寻找 Sky.exe”，选择 Steam 安装目录中的 `Sky.exe`，再点击“索引资源”。
 
 WinUI 应用会把 Sky 路径和 `跟随系统`、`浅色模式`、`深色模式`主题设置保存到可执行文件同级的 `settings.yaml`；首次运行且文件不存在时会自动创建。
+
+![WinUI Vortice/D3D11 三栏模型预览](docs/images/preview/preview.winui.vortice.d3d11.png)
 
 ## ⚖️ 使用边界与声明
 
