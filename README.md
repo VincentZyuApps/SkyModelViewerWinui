@@ -16,7 +16,7 @@ WebUI 只支持从本仓库克隆源码后，通过本机 Vite 开发服务器�
 - 用户本人合法安装的 Steam 版《Sky: Children of the Light》。
 
 ```powershell
-git clone https://github.com/VincentZyu233/SkyModelViewerWinui.git
+git clone https://github.com/VincentZyuApps/SkyModelViewerWinui.git
 cd SkyModelViewerWinui/SkyModel.Webui
 npm install
 npm run dev
@@ -38,7 +38,7 @@ npm run dev -- --debug-console-log --debug-file-log --console-log-level=debug --
 
 ## 🪟 WinUI 应用：从 Releases 下载
 
-1. 打开 [GitHub Releases](https://github.com/VincentZyu233/SkyModelViewerWinui/releases)。
+1. 打开 [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinui/releases)。
 2. 下载最新的 `SkyModelViewer-<版本>-win-x64.zip`，需要时用同名 `.sha256` 文件校验下载内容。
 3. 将压缩包完整解压到本地软件目录，然后运行 `SkyModel.Viewer.exe`。
 4. 在应用中点击“寻找 Sky.exe”，选择 Steam 安装目录中的 `Sky.exe`，再点击“索引资源”。
