@@ -15,16 +15,16 @@
 *.exe binary
 
 # Explicitly include first-party source and UI files in GitHub Linguist statistics.
-*.ts linguist-language=TypeScript linguist-detectable
-*.js linguist-language=JavaScript linguist-detectable
-*.mjs linguist-language=JavaScript linguist-detectable
-*.css linguist-language=CSS linguist-detectable
-*.html linguist-language=HTML linguist-detectable
-*.py linguist-language=Python linguist-detectable
-*.hlsl linguist-language=HLSL linguist-detectable
-*.xml linguist-language=XML linguist-detectable
-*.xaml linguist-language=XAML linguist-detectable
+*.ts linguist-language=TypeScript linguist-detectable -linguist-vendored -linguist-generated
+*.js linguist-language=JavaScript linguist-detectable -linguist-vendored -linguist-generated
+*.mjs linguist-language=JavaScript linguist-detectable -linguist-vendored -linguist-generated
+*.css linguist-language=CSS linguist-detectable -linguist-vendored -linguist-generated
+*.html linguist-language=HTML linguist-detectable -linguist-vendored -linguist-generated
+*.py linguist-language=Python linguist-detectable -linguist-vendored -linguist-generated
+*.hlsl linguist-language=HLSL linguist-detectable -linguist-vendored -linguist-generated
+*.xml linguist-language=XML linguist-detectable -linguist-vendored -linguist-generated
+*.xaml linguist-language=XAML linguist-detectable -linguist-vendored -linguist-generated
 
 # README and Markdown files are documentation by default, so clear that classification.
-*.md linguist-language=Markdown linguist-detectable -linguist-documentation
-README* linguist-language=Markdown linguist-detectable -linguist-documentation
+*.md linguist-language=Markdown linguist-detectable -linguist-documentation -linguist-vendored -linguist-generated
+README* linguist-language=Markdown linguist-detectable -linguist-documentation -linguist-vendored -linguist-generated
