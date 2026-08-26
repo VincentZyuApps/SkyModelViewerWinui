@@ -14,9 +14,17 @@
 *.dll binary
 *.exe binary
 
-# Include UI markup and project documentation in GitHub Linguist language statistics.
-# README files are documentation by default, so explicitly clear that classification.
-*.xml linguist-detectable
-*.xaml linguist-detectable
-*.md linguist-detectable -linguist-documentation
-README* linguist-detectable -linguist-documentation
+# Explicitly include first-party source and UI files in GitHub Linguist statistics.
+*.ts linguist-language=TypeScript linguist-detectable
+*.js linguist-language=JavaScript linguist-detectable
+*.mjs linguist-language=JavaScript linguist-detectable
+*.css linguist-language=CSS linguist-detectable
+*.html linguist-language=HTML linguist-detectable
+*.py linguist-language=Python linguist-detectable
+*.hlsl linguist-language=HLSL linguist-detectable
+*.xml linguist-language=XML linguist-detectable
+*.xaml linguist-language=XAML linguist-detectable
+
+# README and Markdown files are documentation by default, so clear that classification.
+*.md linguist-language=Markdown linguist-detectable -linguist-documentation
+README* linguist-language=Markdown linguist-detectable -linguist-documentation
