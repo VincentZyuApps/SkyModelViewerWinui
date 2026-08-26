@@ -17,7 +17,6 @@ jobs:
       action: ${{ steps.trigger.outputs.action }}
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
-      prerelease: ${{ steps.version.outputs.prerelease }}
       artifact_name: ${{ steps.version.outputs.artifact_name }}
     steps:
       - name: Checkout
@@ -49,11 +48,6 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
           echo "artifact_name=SkyModelViewer-v${version}-win-x64-${GITHUB_RUN_ID}-${short_sha}" >> "$GITHUB_OUTPUT"
-          if [[ "$version" == *-* ]]; then
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Validate release target
         if: steps.trigger.outputs.action == 'release'
@@ -186,7 +180,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
-          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
           set -euo pipefail
           args=(
@@ -196,8 +189,6 @@ jobs:
             --target "$GITHUB_SHA"
             --title "Sky Model Viewer $VERSION"
             --generate-notes
+            --latest
           )
-          if [[ "$PRERELEASE" == "true" ]]; then
-            args+=(--prerelease)
-          fi
           gh "${args[@]}"
