@@ -25,6 +25,5 @@
 *.xml linguist-language=XML linguist-detectable -linguist-vendored -linguist-generated
 *.xaml linguist-language=XAML linguist-detectable -linguist-vendored -linguist-generated
 
-# README and Markdown files are documentation by default, so clear that classification.
-*.md linguist-language=Markdown linguist-detectable -linguist-documentation -linguist-vendored -linguist-generated
-README* linguist-language=Markdown linguist-detectable -linguist-documentation -linguist-vendored -linguist-generated
+# Keep project documentation out of GitHub language statistics.
+*.md linguist-documentation -linguist-detectable

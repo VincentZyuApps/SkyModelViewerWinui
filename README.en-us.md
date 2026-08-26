@@ -1,10 +1,10 @@
-# Sky Model Viewer
+# 🔭 Sky Model Viewer
 
 English | [简体中文](README.md)
 
 Sky Model Viewer indexes and previews model resources from a local installation of *Sky: Children of the Light*. This repository offers two ways to use it: a Three.js WebUI for local development and diagnostics, and a WinUI 3 desktop app distributed through GitHub Releases.
 
-## WebUI: clone and run locally
+## 🌐 WebUI: clone and run locally
 
 The WebUI is supported only when run from a local clone through the Vite development server. This project does not provide GitHub Pages, a hosted demo, or a web bundle containing game models or textures.
 
@@ -33,7 +33,7 @@ npm run dev -- --debug-console-log --debug-file-log --console-log-level=debug --
 
 File logs rotate at 10 MiB and retain only the newest five files. Configure their location with `--log-dir`, `SKYMODEL_LOG_DIR`, or the local `temp/private/path.md` file.
 
-## WinUI app: download from Releases
+## 🪟 WinUI app: download from Releases
 
 1. Open [GitHub Releases](https://github.com/VincentZyu233/SkyModelViewerWinui/releases).
 2. Download the latest `SkyModelViewer-<version>-win-x64.zip`; optionally verify it with the matching `.sha256` file.
@@ -42,13 +42,13 @@ File logs rotate at 10 MiB and retain only the newest five files. Configure thei
 
 The WinUI app stores the Sky path and the System, Light, or Dark theme preference in `settings.yaml` beside the executable. It creates the file automatically on first run when it is missing.
 
-## Scope and legal notice
+## ⚖️ Scope and legal notice
 
 This project is a local viewer, not an asset exporter, editor, or redistribution tool. Neither the repository nor its Releases contain game binaries, models, textures, audio, levels, or other game assets. Both interfaces only read files already present on the user's machine.
 
 This project is independent and is not affiliated with, endorsed by, sponsored by, or approved by thatgamecompany. *Sky: Children of the Light*, related names, trademarks, software, and assets belong to their respective owners. Use this project only with files you are legally permitted to access. This notice is not legal advice.
 
-## Build automation
+## ⚙️ Build automation
 
 A commit containing `[build-action]` or `[build action]` triggers GitHub Actions and uploads a Windows artifact retained for 7 days. On `main`, `[build-release]` or `[build release]` also creates the matching `v<version>` tag and GitHub Release from the same build and marks it as Latest. Versions with a SemVer prerelease identifier are still published as regular GitHub Releases, not GitHub Pre-releases. Release takes precedence when both trigger types are present.
 
