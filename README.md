@@ -53,7 +53,7 @@ npm run dev -- --debug-console-log --debug-file-log --console-log-level=debug --
 3. 将压缩包完整解压到本地软件目录，然后运行 `SkyModel.Viewer.exe`。
 4. 在应用中点击“寻找 Sky.exe”，选择 Steam 安装目录中的 `Sky.exe`，再点击“索引资源”。
 
-WinUI 应用会把 Sky 路径和 `跟随系统`、`浅色模式`、`深色模式`主题设置保存到可执行文件同级的 `settings.yaml`；首次运行且文件不存在时会自动创建。
+WinUI 应用会把 Sky 路径和 `跟随系统`、`浅色模式`、`深色模式`主题设置保存到可执行文件同级的 `settings.yaml`；首次运行且文件不存在时默认使用 `跟随系统` 并自动创建。
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ 彩虹斗篷三栏模型预览
 

@@ -7,7 +7,7 @@ internal enum AppTheme { System, Light, Dark }
 
 internal sealed class ViewerSettings
 {
-    public AppTheme Theme { get; set; } = AppTheme.Light;
+    public AppTheme Theme { get; set; } = AppTheme.System;
     public int ThemeVersion { get; set; }
     public string? SkyInstallPath { get; set; }
     public bool AutoLoadSavedPath { get; set; } = true;
@@ -35,7 +35,7 @@ internal static class SettingsStore
     {
         if (!File.Exists(Path))
         {
-            var created = new ViewerSettings { Theme = AppTheme.Light, ThemeVersion = 1, AutoRenderVersion = 1, WindowSizeVersion = 2 };
+            var created = new ViewerSettings { Theme = AppTheme.System, ThemeVersion = 1, AutoRenderVersion = 1, WindowSizeVersion = 2 };
             Save(created);
             return created;
         }
@@ -43,10 +43,10 @@ internal static class SettingsStore
         try
         {
             var settings = Reader.Deserialize<ViewerSettings>(File.ReadAllText(Path)) ?? new ViewerSettings();
-            // Early builds defaulted to System, which can be visually too dark on a dark Windows theme.
+            // Preserve compatibility for settings files created before theme preferences were versioned.
             if (settings.ThemeVersion == 0)
             {
-                settings.Theme = AppTheme.Light;
+                settings.Theme = AppTheme.System;
                 settings.ThemeVersion = 1;
                 Save(settings);
             }

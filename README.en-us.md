@@ -53,7 +53,7 @@ File logs rotate at 10 MiB and retain only the newest five files. Configure thei
 3. Extract the complete archive to a local software directory and run `SkyModel.Viewer.exe`.
 4. Select `Sky.exe` with the **Find Sky.exe** button, then choose **Index assets**.
 
-The WinUI app stores the Sky path and the System, Light, or Dark theme preference in `settings.yaml` beside the executable. It creates the file automatically on first run when it is missing.
+The WinUI app stores the Sky path and the System, Light, or Dark theme preference in `settings.yaml` beside the executable. It defaults to System on first run and creates the file automatically when it is missing.
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ Rainbow cape three-view model preview
 
