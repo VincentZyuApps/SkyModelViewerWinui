@@ -20,7 +20,48 @@ internal enum PreviewMode
     White,
     Color,
     Wire,
-    Compare,
+    CompareHorizontal,
+    CompareVertical,
+}
+
+internal readonly record struct PreviewViewport(
+    PreviewMode Mode,
+    uint Left,
+    uint Top,
+    uint Width,
+    uint Height);
+
+internal static class PreviewViewportLayout
+{
+    private static readonly PreviewMode[] ComparisonModes =
+    [
+        PreviewMode.White,
+        PreviewMode.Color,
+        PreviewMode.Wire,
+    ];
+
+    public static PreviewViewport[] Create(PreviewMode mode, uint width, uint height)
+    {
+        if (mode is not (PreviewMode.CompareHorizontal or PreviewMode.CompareVertical))
+        {
+            return [new PreviewViewport(mode, 0, 0, width, height)];
+        }
+
+        var horizontal = mode == PreviewMode.CompareHorizontal;
+        var viewports = new PreviewViewport[ComparisonModes.Length];
+        for (var index = 0; index < viewports.Length; index++)
+        {
+            var start = PartitionStart(horizontal ? width : height, index);
+            var end = PartitionStart(horizontal ? width : height, index + 1);
+            viewports[index] = horizontal
+                ? new PreviewViewport(ComparisonModes[index], start, 0, end - start, height)
+                : new PreviewViewport(ComparisonModes[index], 0, start, width, end - start);
+        }
+        return viewports;
+    }
+
+    private static uint PartitionStart(uint extent, int index) =>
+        (uint)((ulong)extent * (uint)index / (uint)ComparisonModes.Length);
 }
 
 internal sealed unsafe class PreviewRenderer : IDisposable
@@ -75,7 +116,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     private ID3D11Texture2D? _texture;
     private ID3D11ShaderResourceView? _textureView;
     private ModelPayload? _scene;
-    private PreviewMode _mode = PreviewMode.Compare;
+    private PreviewMode _mode = PreviewMode.CompareHorizontal;
     private Color4 _background = new(0.97f, 0.97f, 0.97f, 1.0f);
     private Vector4 _wireColor = new(0.12f, 0.12f, 0.12f, 1.0f);
     private float _yaw = -2.356f;
@@ -194,17 +235,9 @@ internal sealed unsafe class PreviewRenderer : IDisposable
             if (_scene is not null && _vertexBuffer is not null && _indexBuffer is not null)
             {
                 BindPipeline();
-                if (_mode == PreviewMode.Compare)
+                foreach (var viewport in PreviewViewportLayout.Create(_mode, _width, _height))
                 {
-                    var firstWidth = _width / 3;
-                    var secondWidth = _width / 3;
-                    DrawViewport(PreviewMode.White, 0, firstWidth);
-                    DrawViewport(PreviewMode.Color, firstWidth, secondWidth);
-                    DrawViewport(PreviewMode.Wire, firstWidth + secondWidth, _width - firstWidth - secondWidth);
-                }
-                else
-                {
-                    DrawViewport(_mode, 0, _width);
+                    DrawViewport(viewport);
                 }
             }
 
@@ -395,15 +428,23 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         _context.OMSetDepthStencilState(_depthState);
     }
 
-    private void DrawViewport(PreviewMode mode, uint left, uint width)
+    private void DrawViewport(PreviewViewport viewport)
     {
-        if (_scene is null || width == 0) return;
-        _context!.RSSetViewport(new Viewport(left, 0, width, _height));
-        _context.RSSetScissorRect((int)left, 0, (int)(left + width), (int)_height);
-        _context.RSSetState(mode == PreviewMode.Wire ? _wireRasterizer : _solidRasterizer);
+        if (_scene is null || viewport.Width == 0 || viewport.Height == 0) return;
+        _context!.RSSetViewport(new Viewport(
+            viewport.Left,
+            viewport.Top,
+            viewport.Width,
+            viewport.Height));
+        _context.RSSetScissorRect(
+            (int)viewport.Left,
+            (int)viewport.Top,
+            (int)(viewport.Left + viewport.Width),
+            (int)(viewport.Top + viewport.Height));
+        _context.RSSetState(viewport.Mode == PreviewMode.Wire ? _wireRasterizer : _solidRasterizer);
 
-        var textureEnabled = mode == PreviewMode.Color && _textureView is not null;
-        var baseColor = mode switch
+        var textureEnabled = viewport.Mode == PreviewMode.Color && _textureView is not null;
+        var baseColor = viewport.Mode switch
         {
             PreviewMode.Wire => _wireColor,
             PreviewMode.White => SrgbToLinear(new Vector4(0.90f, 0.91f, 0.94f, 1f)),
@@ -411,7 +452,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         };
         var constants = new SceneConstants
         {
-            WorldViewProjection = CreateViewProjection(width, _height),
+            WorldViewProjection = CreateViewProjection(viewport.Width, viewport.Height),
             BaseColor = baseColor,
             LightDirectionAndTexture = new Vector4(-0.45f, -0.72f, -0.53f, textureEnabled ? 1f : 0f),
             TextureOptions = new Vector4(

@@ -5,9 +5,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { Check, ChevronRight, Copy, CornerDownLeft, Eraser, createElement as createIcon } from 'lucide'
 import { initializeLogger, log } from './logger'
 import { buildModelInfo, type FileInfo, type GeometryInfo, type MaterialInfo, type RendererInfo } from './info'
+import { shortcutAction, stepIndex, stepMode, type ViewMode } from './keys'
 import { parseMesh, meshDiagnostics, type MeshData } from './mesh'
 import { MaterialResolver, type MeshEntry, type ObjectEntry, type ResolvedTexture } from './material'
 import { textureFromFile } from './texture'
+import { comparisonViewports } from './viewport'
 
 void initializeLogger()
 
@@ -27,7 +29,7 @@ app.innerHTML = `
       <label class="toggle auto-load"><input id="auto-load" type="checkbox"><span></span>启动时自动加载上次目录</label>
       <label class="toggle auto-render"><input id="auto-render" type="checkbox"><span></span>切换模型时立即渲染</label>
       <input id="filter" type="search" placeholder="筛选模型名称或路径" disabled>
-      <div id="list"></div>
+      <div id="list" aria-keyshortcuts="ArrowUp ArrowDown W S"></div>
     </aside>
     <section>
       <div class="toolbar">
@@ -36,7 +38,7 @@ app.innerHTML = `
           <label class="toggle"><input id="show-arrows" type="checkbox"><span></span>方向箭头</label>
           <button id="render" class="primary" aria-keyshortcuts="Enter" disabled></button>
           <button id="clear" class="theme clear-preview" title="取消模型选择并清空预览" disabled></button>
-          <div class="modes">
+          <div class="modes" aria-keyshortcuts="A D">
             <button data-mode="white">白模</button><button data-mode="color">颜色</button><button data-mode="wire">线框</button>
             <button data-mode="triple-x" class="active">三栏左右</button><button data-mode="triple-y">三栏上下</button>
           </div>
@@ -80,6 +82,7 @@ const stage = document.querySelector<HTMLDivElement>('#stage')!
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf7f8fa)
 const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 1_000_000)
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace; stage.append(renderer.domElement)
+const renderSize = new THREE.Vector2()
 const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true
 controls.mouseButtons.LEFT = THREE.MOUSE.PAN
 controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE
@@ -91,7 +94,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4)); const light = new
 const directionArrows = new THREE.Group(); directionArrows.visible = false
 directionArrows.add(new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, 0xe34a4a), new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0x43a047), new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 1, 0x4385d8)); scene.add(directionArrows)
 let savedRoot: FileSystemDirectoryHandle | undefined
-let entries: MeshEntry[] = []; let objectEntries: ObjectEntry[] = []; let materialResolver: MaterialResolver | undefined; let selectedEntry: MeshEntry | undefined; let renderedEntry: MeshEntry | undefined; let coloredEntry: MeshEntry | undefined; let current: THREE.Mesh | undefined; let currentData: MeshData | undefined; let currentTexture: THREE.Texture | undefined; let colorAbort: AbortController | undefined; let colorRequest = 0; let renderRequest = 0; let mode: 'white' | 'color' | 'wire' | 'triple-x' | 'triple-y' = 'triple-x'
+let entries: MeshEntry[] = []; let shownEntries: MeshEntry[] = []; let objectEntries: ObjectEntry[] = []; let materialResolver: MaterialResolver | undefined; let selectedEntry: MeshEntry | undefined; let renderedEntry: MeshEntry | undefined; let coloredEntry: MeshEntry | undefined; let current: THREE.Mesh | undefined; let currentData: MeshData | undefined; let currentTexture: THREE.Texture | undefined; let colorAbort: AbortController | undefined; let colorRequest = 0; let renderRequest = 0; let mode: ViewMode = 'triple-x'
 let comparisonScenes: THREE.Scene[] = []
 let selectedFileInfo: FileInfo | undefined
 let currentGeometryInfo: GeometryInfo | undefined
@@ -248,23 +251,21 @@ updateRenderButton(false)
 clearButton.append(createIcon(Eraser, { width: 16, height: 16, 'aria-hidden': 'true' }), '清空选择与预览')
 function frame() {
   controls.update()
-  const width = renderer.domElement.width
-  const height = renderer.domElement.height
+  renderer.getSize(renderSize)
+  const width = renderSize.x
+  const height = renderSize.y
   if (mode === 'triple-x' || mode === 'triple-y') {
     const originalAspect = camera.aspect
     const originalZoom = camera.zoom
     renderer.setScissorTest(true)
+    const viewports = comparisonViewports(width, height, mode)
     comparisonScenes.forEach((item, index) => {
-      const horizontal = mode === 'triple-x'
-      const x = horizontal ? Math.floor(width * index / 3) : 0
-      const y = horizontal ? 0 : Math.floor(height * (2 - index) / 3)
-      const w = horizontal ? Math.ceil(width / 3) : width
-      const h = horizontal ? height : Math.ceil(height / 3)
-      camera.aspect = w / h
-      camera.zoom = horizontal ? originalZoom : originalZoom * 1.55
+      const viewport = viewports[index]!
+      camera.aspect = viewport.width / viewport.height
+      camera.zoom = mode === 'triple-x' ? originalZoom : originalZoom * 1.55
       camera.updateProjectionMatrix()
-      renderer.setViewport(x, y, w, h)
-      renderer.setScissor(x, y, w, h)
+      renderer.setViewport(viewport.x, viewport.y, viewport.width, viewport.height)
+      renderer.setScissor(viewport.x, viewport.y, viewport.width, viewport.height)
       renderer.render(item, camera)
     })
     camera.aspect = originalAspect
@@ -282,7 +283,7 @@ function frame() {
   requestAnimationFrame(frame)
 }
 function resize() { renderer.setSize(stage.clientWidth, stage.clientHeight, false); camera.aspect = stage.clientWidth / Math.max(stage.clientHeight, 1); camera.updateProjectionMatrix() }
-new ResizeObserver(resize).observe(stage); frame()
+new ResizeObserver(resize).observe(stage); resize(); frame()
 
 type IndexedEntry = ({ kind: 'mesh' } & MeshEntry) | ({ kind: 'object' } & ObjectEntry)
 async function* walk(directory: FileSystemDirectoryHandle, prefix = ''): AsyncGenerator<IndexedEntry> {
@@ -343,9 +344,9 @@ void readSavedRoot().then(async (root) => {
   if (autoLoad.checked) await restoreSavedRoot(false)
 }).catch(() => undefined)
 function renderList() {
-  const query = filter.value.trim().toLowerCase(); const matches = query ? entries.filter((entry) => entry.path.toLowerCase().includes(query)) : entries; const shown = matches.slice(0, 100)
-  count.textContent = shown.length < matches.length ? `显示前 ${shown.length.toLocaleString()} / ${matches.length.toLocaleString()} 个模型` : `${matches.length.toLocaleString()} 个模型`
-  list.replaceChildren(...shown.map((entry) => { const button = document.createElement('button'); button.className = `mesh${entry === selectedEntry ? ' selected' : ''}`; button.innerHTML = `<strong>${entry.path.split('/').pop()!.replace(/\.mesh$/i, '')}</strong><span>${entry.path}</span>`; button.addEventListener('click', () => select(entry, button)); return button }))
+  const query = filter.value.trim().toLowerCase(); const matches = query ? entries.filter((entry) => entry.path.toLowerCase().includes(query)) : entries; shownEntries = matches.slice(0, 100)
+  count.textContent = shownEntries.length < matches.length ? `显示前 ${shownEntries.length.toLocaleString()} / ${matches.length.toLocaleString()} 个模型` : `${matches.length.toLocaleString()} 个模型`
+  list.replaceChildren(...shownEntries.map((entry) => { const button = document.createElement('button'); button.className = `mesh${entry === selectedEntry ? ' selected' : ''}`; button.innerHTML = `<strong>${entry.path.split('/').pop()!.replace(/\.mesh$/i, '')}</strong><span>${entry.path}</span>`; button.addEventListener('click', () => select(entry, button)); return button }))
 }
 filter.addEventListener('input', renderList)
 function select(entry: MeshEntry, selected: HTMLButtonElement) {
@@ -357,10 +358,22 @@ function renderSelection() { if (selectedEntry && !renderButton.disabled) void l
 renderButton.addEventListener('click', renderSelection)
 clearButton.addEventListener('click', clearSelection)
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter' || event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || renderButton.disabled) return
   const target = event.target as HTMLElement | null
-  if (target?.closest('button, textarea, select, [contenteditable="true"]')) return
-  event.preventDefault(); renderSelection()
+  if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+  if (event.key === 'Enter') {
+    if (event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || renderButton.disabled || target?.closest('button')) return
+    event.preventDefault(); renderSelection(); return
+  }
+  const action = shortcutAction(event)
+  if (!action || target?.closest('button:not(.mesh)')) return
+  if (action.kind === 'selection') {
+    const index = stepIndex(selectedEntry ? shownEntries.indexOf(selectedEntry) : -1, shownEntries.length, action.direction)
+    if (index < 0) return
+    const button = list.querySelectorAll<HTMLButtonElement>('.mesh')[index]
+    if (!button) return
+    event.preventDefault(); select(shownEntries[index]!, button); button.focus({ preventScroll: true }); button.scrollIntoView({ block: 'nearest' }); return
+  }
+  event.preventDefault(); setMode(stepMode(mode, action.direction))
 })
 async function load(entry: MeshEntry) {
   const request = ++renderRequest, started = performance.now(); colorAbort?.abort(); colorAbort = undefined; colorRequest++
@@ -383,7 +396,10 @@ function materialForMode(style: 'white' | 'color' | 'wire' = mode === 'triple-x'
 function disposeComparisonScenes() { comparisonScenes.forEach((item) => item.children.forEach((child) => { if (child instanceof THREE.Mesh) (child.material as THREE.Material).dispose() })); comparisonScenes = [] }
 function updateComparisonScenes() { disposeComparisonScenes(); if (!current || !currentData) return; for (const style of ['white', 'color', 'wire'] as const) { const item = new THREE.Scene(); item.background = scene.background; item.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4)); const lamp = new THREE.DirectionalLight(0xffffff, 2.2); lamp.position.set(3, 5, 4); item.add(lamp, new THREE.Mesh(current.geometry, materialForMode(style)), directionArrows.clone()); comparisonScenes.push(item) } }
 function updateMaterial() { if (!current) return; const old = current.material as THREE.Material; current.material = materialForMode(); old.dispose(); updateComparisonScenes() }
-document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((button) => button.addEventListener('click', () => { mode = button.dataset.mode as typeof mode; document.querySelector('.modes .active')?.classList.remove('active'); button.classList.add('active'); stage.dataset.layout = mode; updateMaterial(); if ((mode === 'color' || mode === 'triple-x' || mode === 'triple-y') && renderedEntry) void applyColor(renderedEntry); else { colorAbort?.abort(); colorAbort = undefined } }))
+function setMode(nextMode: ViewMode) {
+  mode = nextMode; document.querySelector('.modes .active')?.classList.remove('active'); document.querySelector<HTMLButtonElement>(`[data-mode="${mode}"]`)?.classList.add('active'); stage.dataset.layout = mode; updateMaterial(); if ((mode === 'color' || mode === 'triple-x' || mode === 'triple-y') && renderedEntry) void applyColor(renderedEntry); else { colorAbort?.abort(); colorAbort = undefined }
+}
+document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((button) => button.addEventListener('click', () => setMode(button.dataset.mode as ViewMode)))
 async function applyColor(entry: MeshEntry) {
   if (!current || !currentData || !materialResolver || renderedEntry !== entry || coloredEntry === entry) return
   colorAbort?.abort(); const abort = new AbortController(); colorAbort = abort

@@ -26,9 +26,17 @@ npm run dev
 
 WebUI 提供白模、颜色、线框、三栏左右和三栏上下五种视图，以及方向箭头、主题切换和接近 Blender 习惯的视图控制。颜色模式会从本机材质定义解析贴图，并在浏览器中解码支持的 KTX/BC4/BC7 数据。
 
+> WebUI · Three.js / WebGL ↓ 彩虹斗篷三栏模型预览
+
 ![WebUI Three.js/WebGL 彩虹斗篷三栏模型预览](docs/images/preview/preview.rainbow-cape.webui.threejs.webgl.png)
 
+> WebUI · Three.js / WebGL ↓ 向日葵花盆三栏模型预览
+
 ![WebUI Three.js/WebGL 向日葵花盆三栏模型预览](docs/images/preview/preview.sunflower-pot.webui.threejs.webgl.png)
+
+> WebUI · Three.js / WebGL ↓ 鹿头三栏模型预览
+
+![WebUI Three.js/WebGL 鹿头三栏模型预览](docs/images/preview/preview.deer-head.webui.threejs.webgl.png)
 
 调试日志默认关闭。需要排查问题时仍通过开发命令启用：
 
@@ -41,15 +49,23 @@ npm run dev -- --debug-console-log --debug-file-log --console-log-level=debug --
 ## 🪟 WinUI 应用：从 Releases 下载
 
 1. 打开 [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinui/releases)。
-2. 下载最新的 `SkyModelViewer-<版本>-win-x64.zip`，需要时用同名 `.sha256` 文件校验下载内容。
+2. 下载最新的 `SkyModelViewer-<版本>-win-x64.zip`；GitHub 会在 Release 页面显示文件摘要信息。
 3. 将压缩包完整解压到本地软件目录，然后运行 `SkyModel.Viewer.exe`。
 4. 在应用中点击“寻找 Sky.exe”，选择 Steam 安装目录中的 `Sky.exe`，再点击“索引资源”。
 
 WinUI 应用会把 Sky 路径和 `跟随系统`、`浅色模式`、`深色模式`主题设置保存到可执行文件同级的 `settings.yaml`；首次运行且文件不存在时会自动创建。
 
+> WinUI 3 · Vortice / Direct3D 11 ↓ 彩虹斗篷三栏模型预览
+
 ![WinUI Vortice/D3D11 彩虹斗篷三栏模型预览](docs/images/preview/preview.rainbow-cape.winui.vortice.d3d11.png)
 
+> WinUI 3 · Vortice / Direct3D 11 ↓ 向日葵花盆三栏模型预览
+
 ![WinUI Vortice/D3D11 向日葵花盆三栏模型预览](docs/images/preview/preview.sunflower-pot.winui.vortice.d3d11.png)
+
+> WinUI 3 · Vortice / Direct3D 11 ↓ 鹿头三栏模型预览
+
+![WinUI Vortice/D3D11 鹿头三栏模型预览](docs/images/preview/preview.deer-head.winui.vortice.d3d11.png)
 
 ## 🧰 技术栈与依赖
 
@@ -71,9 +87,9 @@ WinUI 应用会把 Sky 路径和 `跟随系统`、`浅色模式`、`深色模式
 | 徽章 | 包 | 版本 | 用途 |
 | --- | --- | --- | --- |
 | ![three](https://img.shields.io/badge/three-r185-000000?logo=threedotjs&logoColor=white) | `three` | `^0.185.1` | Three.js 3D 渲染 |
-| ![LXGW WenKai](https://img.shields.io/badge/LXGW%20WenKai-1.0.1-4B5563) | `@free-fonts/lxgw-wenkai` | `^1.0.1` | 全局霞鹜文楷字体 |
+| ![LXGW WenKai](https://img.shields.io/badge/LXGW%20WenKai-1.0.1-4B5563.svg?logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAExElEQVR42s2WW2xVVRCG%2FzmnUEq5tIUgCigkBrlUtCqirYZIJAaJxKjxwUtiRMVoeDDRBw3GiAkqhgeNBngwBgiG%2BCAX0TdjQ2psFBQIXqHeLREQCqUUSk8%2FH%2Fx33N3sU6ovupKTddbas9bMmn9m%2FpH%2B4xHpBRCSCpKQVCvpuNdVkqoljZA0WlKNpDGSRkmq829sap7iMw9K2iopIqIvz4CKftZEIKkEFCRtlzTBRtZY%2BWBHh6TTkuZLek9SEej1wwoRUernASAiAqBO0gxJn0taJOl1SWckHZV0xPNvkuolzfX3bVb4h%2BfOtIJBQQBUREQvsFLSU5JmR8TOcoeApyWtkLRY0geSxtlDdYZuTAqa2pQHC5LeiIhN5TywU1KDpNWS%2BnwwwTnBfqT3iv8AkgT%2FgqSWiLjxnCAEpkj6RtJQb5Xs%2Fh7PpyV1GYpJDrT3JX0mqd0QnJDUadmzPtvtucVnro2I3XlufZS%2FxjpgKvAwcAdwOTAqI7vSslcDNcAm4GXgMeBWYAZQTMk%2FbvkHvC7mGdBioTnASKCPv0cPsA94DigAb3q%2FCZgNtAHd9B%2BHgQo%2FBuCZJN7ylDcBJeAnoMp7I4BZwH3AGuAXoNnfNvjSuZl7hgDT7YnlwDBgN7C8nPJkY5UD5J2I6AYWOh3bJO1zLi91XEjSMAfWMWC1pJsl7bf8HkmtnislLY6IXUAhInrLpdU64HvgMrttDeeOQ46TAPZ77yrgCaAVaM%2FIb3dBy8c8x4jKzLrOwbQIeAH4AnjI314EDgCTciCoNwTX%2FZtCNM%2B5vj0iejKXV7kGHLVsg6Thkg57f7ihGWYeuFDSRU7LtRFxOKk3uVxgIprqItQGdKcqWLWkIc7p74DbvW4ZZCH6WdJ6F6%2FePA8UIqIPmOngkYOq078Tkk5KutOvq4%2BIL4HbJDVJOiXpmLmgwyzaKWmLvTA9Ig4kevLwT4Kl3gG0I0cmgFPO%2BRhETI1w%2Ffg05eGydByZ%2BUyObIPTqtW8camke8yO1eaLGpPPaEmTDVMdUCupY8AYyKyvBD406VSnFBQk3QDUmBcecc%2BQHWcNxV7LTYiIY%2Fb0gAYk%2BTranN%2FlX7ukr1P4VkbEQUkTgakmm073Aj1lUy4H%2F6wBiXUfRcQt58G4SdLFjvBRNrrWTU3yS7JnfURszgvCch4YD9yVyu9q%2F58p6VtJz%2FvitwewsZS6b6KkzQMVomJElIBGSR8PIq8bI%2BITYJakux2Ie80PJ9wzNEraYPmmiNgzUBoWPV%2FvNNwFLABuAq4xw00GxprhKkzLAfxo%2BfGp%2B8a5VAMsPS8fpAxo9KF382SAicAVSe0AhgLP%2BsxJYKFlvvLe2rI9QBkD5vpgp192CDjuZiPdoLyUvhi4F%2FgVOOsZ4DV%2FGzrQ67OWFVLZ0CHpYCoVu7zXJWmvczqcXhuBaZKWperCEeCCiPg99dAKxwn9ClKOB7YOtt0FGoBmn2sDnjR1J7C8Csw%2B3yWJKxfY1ZsdYEOMfdGBl240pwEbU7C8AoxJegtgCfBD6vtOYJkb2apyBixOB2FGYdiQecAWG3oIWAFckr0r6SGA%2B4EdmW6p%2BRw2tIJpduNbGWiSeYkjfKM7pcq04oTxfFdFRsccYJWNma%2F%2Fy%2FgTYje8Sl9pV4AAAAAASUVORK5CYII%3D) | `@free-fonts/lxgw-wenkai` | `^1.0.1` | 全局霞鹜文楷字体 |
 | ![Lucide](https://img.shields.io/badge/Lucide-1.34-F56565?logo=lucide&logoColor=white) | `lucide` | `^1.34.0` | 界面图标 |
-| ![lz4js](https://img.shields.io/badge/lz4js-0.2.0-1F6FEB) | `lz4js` | `^0.2.0` | LZ4 数据解压缩 |
+| ![lz4js](https://img.shields.io/badge/lz4js-0.2.0-1F6FEB.svg?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRkZGRkZGIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjUiIHg9IjIiIHk9IjMiIHJ4PSIxIiAvPjxwYXRoIGQ9Ik00IDh2MTFhMiAyIDAgMCAwIDIgMmgxMmEyIDIgMCAwIDAgMi0yVjgiIC8%2BPHBhdGggZD0iTTEwIDEyaDQiIC8%2BPC9zdmc%2B) | `lz4js` | `^0.2.0` | LZ4 数据解压缩 |
 | ![texture2ddecoder-wasm](https://img.shields.io/badge/texture2ddecoder--wasm-1.2.2-654FF0?logo=webassembly&logoColor=white) | `texture2ddecoder-wasm` | `1.2.2` | BC4 / BC7 纹理解码 |
 
 #### 🧪 npm 开发与测试依赖
@@ -92,37 +108,37 @@ WinUI 应用会把 Sky 路径和 `跟随系统`、`浅色模式`、`深色模式
 | 徽章 | 技术 | 版本或目标 | 用途 |
 | --- | --- | --- | --- |
 | ![C# and .NET](https://img.shields.io/badge/C%23-.NET%2010-512BD4?logo=dotnet&logoColor=white) | C# / .NET | Viewer `.NET 10` / Core `.NET 9` | 桌面应用与模型解析核心 |
-| ![WinUI 3](https://img.shields.io/badge/WinUI-3-0078D4?logo=windows11&logoColor=white) | WinUI 3 | Windows App SDK `2.4.0` | Windows 11 Fluent 桌面界面 |
-| ![Direct3D 11](https://img.shields.io/badge/Direct3D-11-107C10) | Direct3D 11 | D3D11 | 原生 GPU 模型渲染 |
-| ![HLSL](https://img.shields.io/badge/HLSL-Shader%20Model%205-5C2D91) | HLSL | Shader Model 5.0 | 顶点与像素着色器 |
+| ![WinUI 3](https://img.shields.io/badge/WinUI-3-0078D4.svg?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI0YyNTAyMiIgZD0iTTEgMWgxMHYxMEgxeiIvPjxwYXRoIGZpbGw9IiM3RkJBMDAiIGQ9Ik0xMyAxaDEwdjEwSDEzeiIvPjxwYXRoIGZpbGw9IiMwMEE0RUYiIGQ9Ik0xIDEzaDEwdjEwSDF6Ii8%2BPHBhdGggZmlsbD0iI0ZGQjkwMCIgZD0iTTEzIDEzaDEwdjEwSDEzeiIvPjwvc3ZnPg%3D%3D) | WinUI 3 | Windows App SDK `2.4.0` | Windows 11 Fluent 桌面界面 |
+| ![Direct3D 11](https://img.shields.io/badge/Direct3D-11-107C10.svg?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZlcnNpb249IjEuMSIgdmlld0JveD0iNjQwIDg2IDE0NCAxNzkiIGZpbGw9IiNGRkZGRkYiPjxwYXRoIGQ9Ik03ODMuNTgxLDI2NC4yNDJoLTI1LjQyNmwtNDAuOTI4LTY4LjA4OGMtMS4yNC0yLjA2Ni0yLjYwNC01LjAwMi00LjA5Mi04LjgwN2gtMC40OTZjLTAuODI4LDEuOTA0LTIuMjMyLDQuODM4LTQuMjE3LDguODA3ICBsLTQyLjE2OCw2OC4wODhoLTI1LjU0OWw1OS41MzEtODkuNDJsLTU0LjgxOC04OC40MjloMjUuNTQ5bDM2LjMzOCw2Mi41MDdjMi4zOTgsNC4xMzcsNC41MDYsOC4yNyw2LjMyNiwxMi40MDJoMC40OTYgIGMyLjY0NS01LjQ1Nyw0Ljk2MS05Ljc1NCw2Ljk0NS0xMi44OThsMzcuODI2LTYyLjAxMWgyMy45MzhsLTU1LjkzNiw4OC4xODFMNzgzLjU4MSwyNjQuMjQyeiIgLz48L3N2Zz4%3D) | Direct3D 11 | D3D11 | 原生 GPU 模型渲染 |
+| ![HLSL](https://img.shields.io/badge/HLSL-Shader%20Model%205-5C2D91.svg?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZlcnNpb249IjEuMSIgdmlld0JveD0iNjQwIDg2IDE0NCAxNzkiIGZpbGw9IiNGRkZGRkYiPjxwYXRoIGQ9Ik03ODMuNTgxLDI2NC4yNDJoLTI1LjQyNmwtNDAuOTI4LTY4LjA4OGMtMS4yNC0yLjA2Ni0yLjYwNC01LjAwMi00LjA5Mi04LjgwN2gtMC40OTZjLTAuODI4LDEuOTA0LTIuMjMyLDQuODM4LTQuMjE3LDguODA3ICBsLTQyLjE2OCw2OC4wODhoLTI1LjU0OWw1OS41MzEtODkuNDJsLTU0LjgxOC04OC40MjloMjUuNTQ5bDM2LjMzOCw2Mi41MDdjMi4zOTgsNC4xMzcsNC41MDYsOC4yNyw2LjMyNiwxMi40MDJoMC40OTYgIGMyLjY0NS01LjQ1Nyw0Ljk2MS05Ljc1NCw2Ljk0NS0xMi44OThsMzcuODI2LTYyLjAxMWgyMy45MzhsLTU1LjkzNiw4OC4xODFMNzgzLjU4MSwyNjQuMjQyeiIgLz48L3N2Zz4%3D) | HLSL | Shader Model 5.0 | 顶点与像素着色器 |
 
 #### 📦 NuGet 运行依赖
 
 | 徽章 | 包 | 版本 | 用途 |
 | --- | --- | --- | --- |
-| ![Windows App SDK](https://img.shields.io/badge/Windows%20App%20SDK-2.4.0-0078D4?logo=windows&logoColor=white) | `Microsoft.WindowsAppSDK` | `2.4.0` | WinUI 3 应用模型与运行时 |
-| ![Vortice Direct3D11](https://img.shields.io/badge/Vortice.Direct3D11-3.8.3-0078D4) | `Vortice.Direct3D11` | `3.8.3` | Direct3D 11 托管绑定 |
-| ![Vortice D3DCompiler](https://img.shields.io/badge/Vortice.D3DCompiler-3.8.3-5C2D91) | `Vortice.D3DCompiler` | `3.8.3` | HLSL 着色器编译 |
-| ![Vortice WinUI](https://img.shields.io/badge/Vortice.WinUI-3.8.3-0078D4) | `Vortice.WinUI` | `3.8.3` | D3D 交换链与 WinUI 桥接 |
+| ![Windows App SDK](https://img.shields.io/badge/Windows%20App%20SDK-2.4.0-0078D4.svg?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0iI2ZmZiIgZD0iTTAgMGgxMS4zNzd2MTEuMzcySDB6TTEyLjYyMyAwSDI0djExLjM3MkgxMi42MjN6TTAgMTIuNjIzaDExLjM3N1YyNEgwek0xMi42MjMgMTIuNjIzSDI0VjI0SDEyLjYyM3oiLz48L3N2Zz4%3D) | `Microsoft.WindowsAppSDK` | `2.4.0` | WinUI 3 应用模型与运行时 |
+| ![Vortice Direct3D11](https://img.shields.io/badge/Vortice.Direct3D11-3.8.3-0078D4.svg?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRkZGRkZGIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTIxIDRIMyIgLz48cGF0aCBkPSJNMTggOEg2IiAvPjxwYXRoIGQ9Ik0xOSAxMkg5IiAvPjxwYXRoIGQ9Ik0xNiAxNmgtNiIgLz48cGF0aCBkPSJNMTEgMjBIOSIgLz48L3N2Zz4%3D) | `Vortice.Direct3D11` | `3.8.3` | Direct3D 11 托管绑定 |
+| ![Vortice D3DCompiler](https://img.shields.io/badge/Vortice.D3DCompiler-3.8.3-5C2D91.svg?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRkZGRkZGIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTIxIDRIMyIgLz48cGF0aCBkPSJNMTggOEg2IiAvPjxwYXRoIGQ9Ik0xOSAxMkg5IiAvPjxwYXRoIGQ9Ik0xNiAxNmgtNiIgLz48cGF0aCBkPSJNMTEgMjBIOSIgLz48L3N2Zz4%3D) | `Vortice.D3DCompiler` | `3.8.3` | HLSL 着色器编译 |
+| ![Vortice WinUI](https://img.shields.io/badge/Vortice.WinUI-3.8.3-0078D4.svg?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRkZGRkZGIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTIxIDRIMyIgLz48cGF0aCBkPSJNMTggOEg2IiAvPjxwYXRoIGQ9Ik0xOSAxMkg5IiAvPjxwYXRoIGQ9Ik0xNiAxNmgtNiIgLz48cGF0aCBkPSJNMTEgMjBIOSIgLz48L3N2Zz4%3D) | `Vortice.WinUI` | `3.8.3` | D3D 交换链与 WinUI 桥接 |
 | ![YamlDotNet](https://img.shields.io/badge/YamlDotNet-16.3-CB171E?logo=yaml&logoColor=white) | `YamlDotNet` | `16.3.0` | `settings.yaml` 配置读写 |
-| ![K4os LZ4](https://img.shields.io/badge/K4os.LZ4-1.3.8-1F6FEB) | `K4os.Compression.LZ4` | `1.3.8` | 模型资源 LZ4 解压缩 |
+| ![K4os LZ4](https://img.shields.io/badge/K4os.LZ4-1.3.8-1F6FEB.svg?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRkZGRkZGIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjUiIHg9IjIiIHk9IjMiIHJ4PSIxIiAvPjxwYXRoIGQ9Ik00IDh2MTFhMiAyIDAgMCAwIDIgMmgxMmEyIDIgMCAwIDAgMi0yVjgiIC8%2BPHBhdGggZD0iTTEwIDEyaDQiIC8%2BPC9zdmc%2B) | `K4os.Compression.LZ4` | `1.3.8` | 模型资源 LZ4 解压缩 |
 
 #### 🧪 NuGet 开发与测试依赖
 
 | 徽章 | 包 | 版本 | 用途 |
 | --- | --- | --- | --- |
 | ![Microsoft .NET Test SDK](https://img.shields.io/badge/.NET%20Test%20SDK-17.14.1-512BD4?logo=dotnet&logoColor=white) | `Microsoft.NET.Test.Sdk` | `17.14.1` | .NET 测试宿主 |
-| ![xUnit](https://img.shields.io/badge/xUnit-2.9.3-5C2D91) | `xunit` | `2.9.3` | 单元测试框架 |
-| ![xUnit runner](https://img.shields.io/badge/xUnit%20runner-3.1.5-5C2D91) | `xunit.runner.visualstudio` | `3.1.5` | 测试发现与执行 |
-
-## ⚖️ 使用边界与声明
-
-本项目是本地查看器，不是资源导出、编辑或再分发工具。仓库与 Release 均不包含游戏二进制文件、模型、贴图、音频、关卡或其他游戏资源，WebUI 与 WinUI 也只读取用户机器上已有的文件。
-
-本项目与 thatgamecompany 无隶属、赞助、认可或合作关系。《Sky: Children of the Light》及其名称、商标、程序和资源归其权利人所有。请仅处理自己有权访问的文件；本说明不构成法律意见。
+| ![xUnit](https://img.shields.io/badge/xUnit-2.9.3-5C2D91.svg?logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAHLklEQVR4Xu2dbWsUVxzF91Xeh40JIiGIiAgiggiBwBJJCAQiCH3tK0VBIaUpptBCCy20tEU%2Fy36SaIyJz8%2FPz%2B5mN0ktm9s5izKWGbPu7v%2FmzJ09B%2F4gGHfmnt%2FvjZuZewvbkBPRjBbajTLa7C7wnIymEU2lbQkEH501mh0GmlMf4TtMmxIIftxbA12GDv9zCca%2BCEAZ%2Bxy%2BpQR8%2BPFUvyiB4Fdj6GFKcDoB30ICwY8lQMcZzZloNmPIphIIfjyb6Dps%2BPGsRlPqYfgldBDDJUjAgC8JkvBDleBsAr5PCQQ%2FKQEYkHIuAd%2B%2FBIKfLsE5GnzjqUVzNMfwsbZaDI8vAR9%2BcuooKqfw6wawqRLMJuBzJRD8pASzBPhcCQQ%2FKQEPvr0EkwHDnzSAz5Yghk%2BaNRQZKPw1A5hUCebahd%2FX1%2Bf6%2B%2FsJEuQaPjpFt51IMNcNfNcu%2FHK57BYWFlyxWCRIkEv46BKdottOJMDMbRv8T7l8%2BbIbGBjwIcFUhuFPWcNHh5cuXXIfYy%2BBPfw4i4uLPiRYR9EZhb9uDR8dxvEvwflOoBw%2BfNjV63WHUCXIP3wEXaPzDrsD4%2FTMdwNlYmKCIkEPwkfX3XY33wK%2BvQRXrlxxg4OD1hJsRDNNhI9rbxjCR0ee4ccSJOD7lmBpaYkgQVDw0ZFn%2BEkJLhoDcePj465WqxEkyCd8dIlOrTk12X%2FMhZ6TQPDBvBmKBFevXnVDQ0PWEvwTzYxH%2BDO4hiEEdIAumPD9S7C6uurSsry8TJaADx8dpAWd%2BYefnr%2BsJSiVShQJAoaPzuzhg%2B1X5s%2BcSHDMAP6xXMAH0xahSnDt2jW3c%2BdOHxIc7wL%2BcWv4WOPKygoTPl%2BCarXq0nL9%2BnXPEvDhY41pQSd8%2BOn53VqCsbExigQZho9O7OGDXSKSQPBDkODGjRtu165d1qV8iOabLeDj7z4YQsAasBYa%2FCAkqFQqLi03b970LIF%2F%2BFhDSrBmAnyb%2FGotwejoKEUCInys2R4%2B2LQXSSD4gUhw69YtNzw8bF3avxhDCLhH3CsTfvgSvH%2F%2F3qXl9u3b5hJYw8c9pgRr8gefnJ%2BtARw5csS9e%2FfORgI%2BfKwFa7KHj%2B4JkQSCz5fgzp07bmRkhA0f94B7YcLPvwRv3751abl79y4AUOHjHlKCeybB5%2BdHYwB4Br5NCfjwcc%2F28NGtfSRB%2BPAlwb1799zu3bt9w8c1cC0mfEnw5s0bl5b79%2B8DkFf4uEZacE%2BCn54frEEcOnTIvX792kACE%2Fi4F9yTPXx0l5PMEyQIGz466zyS4MGDB27Pnj3dQsBn4LOyDF8SvHr1yqXl4cOHANgVfHxGSnBNwe8w31uXdvDgwVYSWMPHNe3ho5seyRxBgmzDRyf%2BIgkePXrk9u7d2woCfgY%2FGzJ8SfDy5UuXlsePHwPwlvDxMynBZwq%2Bp3xrvRHlgQMH3IsXL7aSoC34%2BCx8pv1Gjlg7oswSJGDDnyUCkARPnjxx%2B%2Fbtw%2BDPeYYvCZ4%2Ff%2B7S8vTp0%2BakBP9G8HNyFI3bv3%2B%2Fe%2FbsmfvK4Gfxb%2FgHOthHEgi%2BJBB8CSABBF8SCD5NAkX%2FDeRH3wZ%2B%2BiKI%2BS2goq%2BCFf0yyH%2F062D9OlhPBX3tAyFhPw0k%2BHokTA%2BF6qFQPRaux8L1dpDViyHZfitI8PVqmF4O1cuhej1cr4drl5Dt2iBCu4NsFW0RIwl%2BIsLPtwTo1ibaJk7bxIW%2FW2hmNorULqHaKranJfiFBF%2BbRaN7QrRdvLaLp5waEsyBETotREfG5FqC3zIKX4dGgY1NdGycjo3jnx6am4MjdWqojo4NWoI%2FAoWvw6PBLhn%2B8fE4J%2F9%2F0fHx6IR5fDwf%2FsrKCgE%2BR4Ll5WWCBBmGj0KGhoZ8wJ8pdJ8ZYwmw1kxL8HdO4UsCsG2RC9bwx8fHXa1Wo8EPVAJ0hu58SADGfPhLS0s%2B4G8k4NtLsGEsAbogSECGPzg46AP%2BdMF%2Fpo0lQBdUCS72LHxJcNH8rZ2JiQlXr9dp8HMqATpFt97ePpr3DX9xcdEH%2FPXP4ZMkWLeEsmPHDnTlXYIYfpx5n%2FAHBgZ8wJ8q8DNlLAG68iwBWKfnfIfP7VPh96AE3bx3cN58946%2Bvj5XLpcp8HtQAnSNzi13IbGXYGFhwQf8tZbw%2BRKsGUuALk3he5cA8IvFog%2F4k4XsZ9JaAnSJTv3DT%2Ba7aDbblaC%2Fv58AP9cSoNNO4G%2BCIWUXTz788CXg70bKl6BuAJ8tQZ0NP1QJAP9oIfxgDXUWfIIEHPiSIIZPONBB8C0k4B9IwZeg5h0%2BX4IaAX4QEqxGUyrkPyWs1Rw%2BKWchAQ2%2BJNhsMiDnDCTYdviSYLPZfRy%2BBAbwJQEBPkuCajRjBQUdVG3g83M6moY3%2BJKg0ew44zkFCczhS4JGs1uDMCWotIQvCSp%2B4PMlAPzRlgAUdFSxgc%2FPSUjQMXxJ0Gh2GHhOdAhfEqA7z%2FkPEbqM60EUfUYAAAAASUVORK5CYII%3D) | `xunit` | `2.9.3` | 单元测试框架 |
+| ![xUnit runner](https://img.shields.io/badge/xUnit%20runner-3.1.5-5C2D91.svg?logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAHLklEQVR4Xu2dbWsUVxzF91Xeh40JIiGIiAgiggiBwBJJCAQiCH3tK0VBIaUpptBCCy20tEU%2Fy36SaIyJz8%2FPz%2B5mN0ktm9s5izKWGbPu7v%2FmzJ09B%2F4gGHfmnt%2FvjZuZewvbkBPRjBbajTLa7C7wnIymEU2lbQkEH501mh0GmlMf4TtMmxIIftxbA12GDv9zCca%2BCEAZ%2Bxy%2BpQR8%2BPFUvyiB4Fdj6GFKcDoB30ICwY8lQMcZzZloNmPIphIIfjyb6Dps%2BPGsRlPqYfgldBDDJUjAgC8JkvBDleBsAr5PCQQ%2FKQEYkHIuAd%2B%2FBIKfLsE5GnzjqUVzNMfwsbZaDI8vAR9%2BcuooKqfw6wawqRLMJuBzJRD8pASzBPhcCQQ%2FKQEPvr0EkwHDnzSAz5Yghk%2BaNRQZKPw1A5hUCebahd%2FX1%2Bf6%2B%2FsJEuQaPjpFt51IMNcNfNcu%2FHK57BYWFlyxWCRIkEv46BKdottOJMDMbRv8T7l8%2BbIbGBjwIcFUhuFPWcNHh5cuXXIfYy%2BBPfw4i4uLPiRYR9EZhb9uDR8dxvEvwflOoBw%2BfNjV63WHUCXIP3wEXaPzDrsD4%2FTMdwNlYmKCIkEPwkfX3XY33wK%2BvQRXrlxxg4OD1hJsRDNNhI9rbxjCR0ee4ccSJOD7lmBpaYkgQVDw0ZFn%2BEkJLhoDcePj465WqxEkyCd8dIlOrTk12X%2FMhZ6TQPDBvBmKBFevXnVDQ0PWEvwTzYxH%2BDO4hiEEdIAumPD9S7C6uurSsry8TJaADx8dpAWd%2BYefnr%2BsJSiVShQJAoaPzuzhg%2B1X5s%2BcSHDMAP6xXMAH0xahSnDt2jW3c%2BdOHxIc7wL%2BcWv4WOPKygoTPl%2BCarXq0nL9%2BnXPEvDhY41pQSd8%2BOn53VqCsbExigQZho9O7OGDXSKSQPBDkODGjRtu165d1qV8iOabLeDj7z4YQsAasBYa%2FCAkqFQqLi03b970LIF%2F%2BFhDSrBmAnyb%2FGotwejoKEUCInys2R4%2B2LQXSSD4gUhw69YtNzw8bF3avxhDCLhH3CsTfvgSvH%2F%2F3qXl9u3b5hJYw8c9pgRr8gefnJ%2BtARw5csS9e%2FfORgI%2BfKwFa7KHj%2B4JkQSCz5fgzp07bmRkhA0f94B7YcLPvwRv3751abl79y4AUOHjHlKCeybB5%2BdHYwB4Br5NCfjwcc%2F28NGtfSRB%2BPAlwb1799zu3bt9w8c1cC0mfEnw5s0bl5b79%2B8DkFf4uEZacE%2BCn54frEEcOnTIvX792kACE%2Fi4F9yTPXx0l5PMEyQIGz466zyS4MGDB27Pnj3dQsBn4LOyDF8SvHr1yqXl4cOHANgVfHxGSnBNwe8w31uXdvDgwVYSWMPHNe3ho5seyRxBgmzDRyf%2BIgkePXrk9u7d2woCfgY%2FGzJ8SfDy5UuXlsePHwPwlvDxMynBZwq%2Bp3xrvRHlgQMH3IsXL7aSoC34%2BCx8pv1Gjlg7oswSJGDDnyUCkARPnjxx%2B%2Fbtw%2BDPeYYvCZ4%2Ff%2B7S8vTp0%2BakBP9G8HNyFI3bv3%2B%2Fe%2FbsmfvK4Gfxb%2FgHOthHEgi%2BJBB8CSABBF8SCD5NAkX%2FDeRH3wZ%2B%2BiKI%2BS2goq%2BCFf0yyH%2F062D9OlhPBX3tAyFhPw0k%2BHokTA%2BF6qFQPRaux8L1dpDViyHZfitI8PVqmF4O1cuhej1cr4drl5Dt2iBCu4NsFW0RIwl%2BIsLPtwTo1ibaJk7bxIW%2FW2hmNorULqHaKranJfiFBF%2BbRaN7QrRdvLaLp5waEsyBETotREfG5FqC3zIKX4dGgY1NdGycjo3jnx6am4MjdWqojo4NWoI%2FAoWvw6PBLhn%2B8fE4J%2F9%2F0fHx6IR5fDwf%2FsrKCgE%2BR4Ll5WWCBBmGj0KGhoZ8wJ8pdJ8ZYwmw1kxL8HdO4UsCsG2RC9bwx8fHXa1Wo8EPVAJ0hu58SADGfPhLS0s%2B4G8k4NtLsGEsAbogSECGPzg46AP%2BdMF%2Fpo0lQBdUCS72LHxJcNH8rZ2JiQlXr9dp8HMqATpFt97ePpr3DX9xcdEH%2FPXP4ZMkWLeEsmPHDnTlXYIYfpx5n%2FAHBgZ8wJ8q8DNlLAG68iwBWKfnfIfP7VPh96AE3bx3cN58946%2Bvj5XLpcp8HtQAnSNzi13IbGXYGFhwQf8tZbw%2BRKsGUuALk3he5cA8IvFog%2F4k4XsZ9JaAnSJTv3DT%2Ba7aDbblaC%2Fv58AP9cSoNNO4G%2BCIWUXTz788CXg70bKl6BuAJ8tQZ0NP1QJAP9oIfxgDXUWfIIEHPiSIIZPONBB8C0k4B9IwZeg5h0%2BX4IaAX4QEqxGUyrkPyWs1Rw%2BKWchAQ2%2BJNhsMiDnDCTYdviSYLPZfRy%2BBAbwJQEBPkuCajRjBQUdVG3g83M6moY3%2BJKg0ew44zkFCczhS4JGs1uDMCWotIQvCSp%2B4PMlAPzRlgAUdFSxgc%2FPSUjQMXxJ0Gh2GHhOdAhfEqA7z%2FkPEbqM60EUfUYAAAAASUVORK5CYII%3D) | `xunit.runner.visualstudio` | `3.1.5` | 测试发现与执行 |
 
 ## ⚙️ 自动构建
 
 提交信息包含 `[build-action]` 或 `[build action]` 时，GitHub Actions 会构建并上传保留 7 天的 Windows Artifact。`main` 分支的提交包含 `[build-release]` 或 `[build release]` 时，同一次构建还会自动创建与仓库版本一致的 `v<版本>` 标签和 GitHub Release，并将其标记为 Latest；即使 SemVer 包含预发布标识，也不会创建 GitHub Pre-release。两类标记同时存在时按 Release 处理。
 
 WinUI 与 WebUI 共用同一产品版本。修改版本时运行 `uv run python scripts/version/bump.py <SemVer>`，提交前可用 `uv run python scripts/version/bump.py --check` 检查三处版本是否一致。
+
+## ⚖️ 使用边界与声明
+
+本项目是本地查看器，不是资源导出、编辑或再分发工具。仓库与 Release 均不包含游戏二进制文件、模型、贴图、音频、关卡或其他游戏资源，WebUI 与 WinUI 也只读取用户机器上已有的文件。
+
+本项目与 thatgamecompany 无隶属、赞助、认可或合作关系。《Sky: Children of the Light》及其名称、商标、程序和资源归其权利人所有。请仅处理自己有权访问的文件；本说明不构成法律意见。

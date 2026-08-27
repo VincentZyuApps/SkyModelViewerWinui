@@ -36,7 +36,7 @@ public sealed partial class MainWindow : Window
     private Windows.Foundation.Point _lastPointer;
     private bool _startupScanStarted;
     private int _renderRequest;
-    private PreviewMode _previewMode = PreviewMode.Compare;
+    private PreviewMode _previewMode = PreviewMode.CompareHorizontal;
 
     public MainWindow()
     {
@@ -562,13 +562,23 @@ public sealed partial class MainWindow : Window
         }
 
         _previewMode = (PreviewMode)index;
-        var buttons = new[] { WhiteModeButton, ColorModeButton, WireModeButton, CompareModeButton };
+        var buttons = new[]
+        {
+            WhiteModeButton,
+            ColorModeButton,
+            WireModeButton,
+            CompareHorizontalModeButton,
+            CompareVerticalModeButton,
+        };
         for (var buttonIndex = 0; buttonIndex < buttons.Length; buttonIndex++)
         {
             buttons[buttonIndex].IsChecked = buttonIndex == index;
         }
 
-        CompareOverlay.Visibility = _previewMode == PreviewMode.Compare
+        CompareHorizontalOverlay.Visibility = _previewMode == PreviewMode.CompareHorizontal
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        CompareVerticalOverlay.Visibility = _previewMode == PreviewMode.CompareVertical
             ? Visibility.Visible
             : Visibility.Collapsed;
         _renderer?.SetMode(_previewMode);

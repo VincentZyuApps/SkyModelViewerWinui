@@ -23,6 +23,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
       artifact_name: ${{ steps.version.outputs.artifact_name }}
+      asset_name: ${{ steps.version.outputs.asset_name }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -53,6 +54,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
           echo "artifact_name=SkyModelViewer-v${version}-win-x64-${GITHUB_RUN_ID}-${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "asset_name=SkyModelViewer-${version}-win-x64.zip" >> "$GITHUB_OUTPUT"
 
       - name: Validate release target
         if: steps.trigger.outputs.action == 'release'
@@ -149,19 +151,17 @@ jobs:
         id: bundle
         shell: pwsh
         run: |
-          $assetName = "SkyModelViewer-$env:VERSION-win-x64.zip"
+          $assetName = "${{ needs.prepare.outputs.asset_name }}"
           Compress-Archive "artifacts/SkyModelViewer-$env:VERSION-win-x64/*" $assetName -Force
           $hash = Get-FileHash -Algorithm SHA256 $assetName
-          "$($hash.Hash)  $assetName" | Out-File "$assetName.sha256" -Encoding ascii
+          Write-Host "SHA256 ($assetName) = $($hash.Hash)"
           "asset_name=$assetName" >> $env:GITHUB_OUTPUT
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.artifact_name }}
-          path: |
-            ${{ steps.bundle.outputs.asset_name }}
-            ${{ steps.bundle.outputs.asset_name }}.sha256
+          path: ${{ steps.bundle.outputs.asset_name }}
           retention-days: 7
           if-no-files-found: error
 
@@ -173,11 +173,48 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout release history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       - name: Download verified build
         uses: actions/download-artifact@v8
         with:
           name: ${{ needs.prepare.outputs.artifact_name }}
           path: release-files
+
+      - name: Render release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          previous_tag="$(gh release list \
+            --repo "$GITHUB_REPOSITORY" \
+            --exclude-drafts \
+            --limit 1 \
+            --json tagName \
+            --jq '.[0].tagName // ""')"
+          if [[ -n "$previous_tag" ]] && ! git rev-parse --verify --quiet "refs/tags/$previous_tag"; then
+            git fetch --force origin "refs/tags/$previous_tag:refs/tags/$previous_tag"
+          fi
+          if [[ -n "$previous_tag" ]]; then
+            range="$previous_tag..$GITHUB_SHA"
+          else
+            range="$GITHUB_SHA"
+          fi
+          commit_log="$(git log \
+            --pretty=format:'- [`%h`](https://github.com/'"$GITHUB_REPOSITORY"'/commit/%H) %s' \
+            "$range")"
+          python scripts/ci/release.py \
+            --repository "$GITHUB_REPOSITORY" \
+            --version "$VERSION" \
+            --sha "$GITHUB_SHA" \
+            --previous-tag "$previous_tag" \
+            --commits "$commit_log" \
+            --output release_body.md
 
       - name: Create tag and GitHub Release
         shell: bash
@@ -185,15 +222,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          ASSET_NAME: ${{ needs.prepare.outputs.asset_name }}
         run: |
           set -euo pipefail
           args=(
             release create "$RELEASE_TAG"
-            release-files/*
+            "release-files/$ASSET_NAME"
             --repo "$GITHUB_REPOSITORY"
             --target "$GITHUB_SHA"
             --title "Sky Model Viewer $VERSION"
-            --generate-notes
+            --notes-file release_body.md
             --latest
           )
           gh "${args[@]}"

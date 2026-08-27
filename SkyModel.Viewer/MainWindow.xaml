@@ -339,7 +339,8 @@
                                 <ToggleButton x:Name="WhiteModeButton" Tag="0" Content="白模" Padding="12,6" CornerRadius="3,0,0,3" Click="PreviewModeButton_Click" />
                                 <ToggleButton x:Name="ColorModeButton" Tag="1" Content="颜色" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
                                 <ToggleButton x:Name="WireModeButton" Tag="2" Content="线框" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
-                                <ToggleButton x:Name="CompareModeButton" Tag="3" Content="三栏对比" Padding="12,6" CornerRadius="0,3,3,0" IsChecked="True" Click="PreviewModeButton_Click" />
+                                <ToggleButton x:Name="CompareHorizontalModeButton" Tag="3" Content="三栏左右" Padding="12,6" CornerRadius="0" IsChecked="True" Click="PreviewModeButton_Click" />
+                                <ToggleButton x:Name="CompareVerticalModeButton" Tag="4" Content="三栏上下" Padding="12,6" CornerRadius="0,3,3,0" Click="PreviewModeButton_Click" />
                             </StackPanel>
                         </Border>
 
@@ -358,7 +359,7 @@
                                             PointerCaptureLost="PreviewPanel_PointerCaptureLost"
                                             PointerWheelChanged="PreviewPanel_PointerWheelChanged" />
 
-                            <Grid x:Name="CompareOverlay" IsHitTestVisible="False">
+                            <Grid x:Name="CompareHorizontalOverlay" IsHitTestVisible="False">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
@@ -369,6 +370,23 @@
                                     <TextBlock Margin="10,8" Text="颜色" FontWeight="SemiBold" Opacity="0.8" />
                                 </Border>
                                 <Border Grid.Column="2" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="1,0,0,0">
+                                    <TextBlock Margin="10,8" Text="线框" FontWeight="SemiBold" Opacity="0.8" />
+                                </Border>
+                            </Grid>
+
+                            <Grid x:Name="CompareVerticalOverlay"
+                                  IsHitTestVisible="False"
+                                  Visibility="Collapsed">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Margin="10,8" Text="白模" FontWeight="SemiBold" Opacity="0.8" />
+                                <Border Grid.Row="1" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="0,1,0,0">
+                                    <TextBlock Margin="10,8" Text="颜色" FontWeight="SemiBold" Opacity="0.8" />
+                                </Border>
+                                <Border Grid.Row="2" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="0,1,0,0">
                                     <TextBlock Margin="10,8" Text="线框" FontWeight="SemiBold" Opacity="0.8" />
                                 </Border>
                             </Grid>
