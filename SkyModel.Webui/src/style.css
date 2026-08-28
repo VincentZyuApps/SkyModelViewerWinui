@@ -51,13 +51,27 @@ button {
 }
 
 header {
-  height: 76px;
+  height: 60px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 24px;
+  padding: 4px 12px 4px 4px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+}
+
+.header-brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+
+.brand-logo {
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  display: block;
 }
 
 h1 {
@@ -108,7 +122,7 @@ header p,
 }
 
 main {
-  height: calc(100vh - 76px);
+  height: calc(100vh - 60px);
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(260px, 340px) 1fr;
@@ -625,7 +639,7 @@ canvas {
   }
 
   header {
-    padding: 12px;
+    padding: 4px;
   }
 
   .primary {

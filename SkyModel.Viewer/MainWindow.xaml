@@ -11,15 +11,20 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid x:Name="AppTitleBar" Padding="16,0,144,0" Background="{ThemeResource ViewerWindowBackground}">
+        <Grid x:Name="AppTitleBar" Padding="6,0,144,0" Background="{ThemeResource ViewerWindowBackground}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <Border Width="28" Height="28" CornerRadius="6" Background="{ThemeResource AccentFillColorDefaultBrush}">
-                    <FontIcon Glyph="&#xE890;" FontSize="15" Foreground="White" />
-                </Border>
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Image Width="45"
+                       Height="45"
+                       Source="ms-appx:///Assets/Brand/SkyModelViewer.64.png"
+                       Stretch="Uniform">
+                    <Image.RenderTransform>
+                        <TranslateTransform Y="4.5" />
+                    </Image.RenderTransform>
+                </Image>
                 <TextBlock Text="Sky Model Viewer" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
             </StackPanel>
             <Button x:Name="ThemeButton"

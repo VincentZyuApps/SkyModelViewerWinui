@@ -1,7 +1,7 @@
 {
   "name": "skymodel-webui",
   "private": true,
-  "version": "0.2.2-rc.1",
+  "version": "0.2.3-rc.2",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",

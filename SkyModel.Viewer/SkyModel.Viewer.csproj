@@ -18,8 +18,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Remove="Assets\UIEye.ico" />
-    <Resource Include="Assets\UIEye.ico" />
+    <None Remove="Assets\Brand\SkyModelViewer.ico" />
+    <None Remove="Assets\Brand\SkyModelViewer.64.png" />
+    <Content Include="Assets\Brand\SkyModelViewer.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Resource Include="Assets\Brand\SkyModelViewer.64.png" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -34,7 +38,7 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Platforms>x64</Platforms>
-    <ApplicationIcon>Assets\UIEye.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\Brand\SkyModelViewer.ico</ApplicationIcon>
   </PropertyGroup>
 
   <Target Name="CopyProjectPriToPublish" AfterTargets="Publish" Condition="Exists('$(TargetDir)$(TargetName).pri')">

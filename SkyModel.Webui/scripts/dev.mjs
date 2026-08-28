@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,6 +8,11 @@ import { RotatingLogWriter } from './writer.mjs'
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repoRoot = path.resolve(webRoot, '..')
+const developmentHost = '127.0.0.1'
+const developmentPort = 62019
+const developmentUrl = `http://${developmentHost}:${developmentPort}/`
+const useColor = process.stdout.isTTY
+const color = (code, text) => useColor ? `\x1b[${code}m${text}\x1b[0m` : text
 const args = process.argv.slice(2)
 const valueOf = (name) => {
   const exact = args.findIndex((item) => item === `--${name}`)
@@ -69,6 +75,24 @@ function localDebugPlugin() {
       })
     },
   }
+}
+
+async function isExistingSkyWebui() {
+  return new Promise((resolve) => {
+    const request = http.get(`${developmentUrl}__sky-debug/config`, { timeout: 750 }, (response) => {
+      response.resume()
+      resolve(response.statusCode === 200 && response.headers['content-type']?.includes('application/json'))
+    })
+    request.once('timeout', () => request.destroy())
+    request.once('error', () => resolve(false))
+  })
+}
+
+if (await isExistingSkyWebui()) {
+  console.log(color('32', '✅ Sky Model WebUI 已在运行'))
+  console.log(`   ${color('36', `🌐 ${developmentUrl}`)}`)
+  console.log(`   ${color('90', '💡 请在启动它的终端按 Ctrl+C 后再重新启动。')}`)
+  process.exit(0)
 }
 
 const server = await createServer({ root: webRoot, configFile: path.join(webRoot, 'vite.config.mjs'), plugins: [localDebugPlugin()] })

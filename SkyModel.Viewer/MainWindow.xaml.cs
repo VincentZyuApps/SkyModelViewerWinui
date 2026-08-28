@@ -41,6 +41,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ApplyWindowIcon();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.Resize(new Windows.Graphics.SizeInt32(
@@ -76,6 +77,12 @@ public sealed partial class MainWindow : Window
             _renderer?.Dispose();
             _renderer = null;
         };
+    }
+
+    private void ApplyWindowIcon()
+    {
+        var iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Brand", "SkyModelViewer.ico");
+        if (File.Exists(iconPath)) AppWindow.SetIcon(iconPath);
     }
 
     private bool TryCaptureWindowSize()

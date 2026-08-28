@@ -16,7 +16,7 @@ void initializeLogger()
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = `
   <header>
-    <div><h1>Sky Model Viewer</h1><p id="install">未选择 Sky 安装目录</p></div>
+    <div class="header-brand"><img class="brand-logo" src="/brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><p id="install">未选择 Sky 安装目录</p></div></div>
     <div class="header-actions">
       <button id="theme" class="theme">跟随系统</button>
       <button id="restore" class="theme" hidden>恢复上次目录</button>
