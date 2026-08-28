@@ -23,7 +23,9 @@
     <Content Include="Assets\Brand\SkyModelViewer.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Resource Include="Assets\Brand\SkyModelViewer.64.png" />
+    <Content Include="Assets\Brand\SkyModelViewer.64.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <PropertyGroup>

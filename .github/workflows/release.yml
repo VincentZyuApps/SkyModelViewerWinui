@@ -147,6 +147,22 @@ jobs:
           dotnet publish SkyModel.Viewer/SkyModel.Viewer.csproj -c Release -r win-x64
           --self-contained true -o artifacts/SkyModelViewer-${{ env.VERSION }}-win-x64
 
+      - name: Verify published brand assets
+        shell: pwsh
+        run: |
+          $publishDirectory = "artifacts/SkyModelViewer-$env:VERSION-win-x64"
+          $requiredFiles = @(
+            "$publishDirectory/Assets/Brand/SkyModelViewer.64.png",
+            "$publishDirectory/Assets/Brand/SkyModelViewer.ico",
+            "$publishDirectory/SkyModel.Viewer.pri"
+          )
+          $missingFiles = $requiredFiles | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) }
+          if ($missingFiles) {
+            Write-Error "Published package is missing required brand/runtime resources: $($missingFiles -join ', ')"
+            exit 1
+          }
+          Write-Host "Verified published brand assets and PRI resource: $($requiredFiles -join ', ')"
+
       - name: Assemble portable bundle
         id: bundle
         shell: pwsh
