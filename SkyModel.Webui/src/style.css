@@ -173,7 +173,7 @@ aside .auto-render {
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   color: var(--text);
   overscroll-behavior: contain;
   scrollbar-color: #a6adb8 var(--surface-soft);
@@ -216,7 +216,7 @@ aside .auto-render {
 .mesh {
   flex: 0 0 auto;
   min-width: 0;
-  padding: 8px;
+  padding: 5px 8px;
   color: inherit;
   text-align: left;
   background: transparent;
@@ -247,7 +247,7 @@ aside .auto-render {
 }
 
 .mesh span {
-  margin-top: 3px;
+  margin-top: 1px;
   color: var(--muted);
   font-size: 12px;
 }

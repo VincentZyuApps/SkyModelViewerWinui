@@ -1,10 +1,10 @@
 <Project>
   <PropertyGroup>
     <VersionPrefix>0.2.3</VersionPrefix>
-    <Version>0.2.3-rc.2</Version>
+    <Version>0.2.3-rc.3</Version>
     <AssemblyVersion>0.2.3.0</AssemblyVersion>
     <FileVersion>0.2.3.0</FileVersion>
-    <InformationalVersion>0.2.3-rc.2</InformationalVersion>
+    <InformationalVersion>0.2.3-rc.3</InformationalVersion>
     <Product>Sky Model Viewer</Product>
     <RepositoryType>git</RepositoryType>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
