@@ -5,6 +5,10 @@
 
 Sky Model Viewer indexes and previews model resources from a local installation of *Sky: Children of the Light*. This repository offers two ways to use it: a Three.js WebUI for local development and diagnostics, and a WinUI 3 desktop app distributed through GitHub Releases.
 
+<p align="center">
+  <img src="docs/images/brand/sky-model-viewer.logo-03d.png" alt="Sky Model Viewer logo" width="360">
+</p>
+
 ## 🌐 WebUI: clone and run locally
 
 The WebUI is supported only when run from a local clone through the Vite development server. This project does not provide GitHub Pages, a hosted demo, or a web bundle containing game models or textures.
