@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using SkyModel.Core.Indexing;
 using SkyModel.Core.Models;
 using SkyModel.Core.Parsing;
@@ -23,7 +24,15 @@ public sealed partial class MainWindow : Window
         Orbit,
     }
 
+    private enum BusyOperation
+    {
+        None,
+        Index,
+        Render,
+    }
+
     private const int InitialMeshDisplayLimit = 100;
+    private static readonly TimeSpan NotificationAutoDismissDelay = TimeSpan.FromSeconds(5);
     private static readonly JsonSerializerOptions ModelInfoJsonOptions = new() { WriteIndented = true };
     private readonly ViewerSettings _settings = SettingsStore.Load();
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _windowSizeSaveTimer;
@@ -37,6 +46,11 @@ public sealed partial class MainWindow : Window
     private bool _startupScanStarted;
     private int _renderRequest;
     private PreviewMode _previewMode = PreviewMode.CompareHorizontal;
+    private BusyOperation _busyOperation;
+    private bool _modelTransitionActive;
+    private int _notificationVersion;
+    private bool _notificationIsPersistent;
+    private Storyboard? _notificationStoryboard;
 
     public MainWindow()
     {
@@ -68,6 +82,7 @@ public sealed partial class MainWindow : Window
             ? _settings.SkyInstallPath!
             : SkyInstallScanner.FindDefaultInstallLocation() ?? string.Empty;
         if (!string.IsNullOrWhiteSpace(InstallPathBox.Text)) SaveInstallPath(InstallPathBox.Text);
+        RefreshInteractionState();
 
         Closed += (_, _) =>
         {
@@ -178,17 +193,20 @@ public sealed partial class MainWindow : Window
                 || !SkyInstallScanner.IsValidInstallLocation(installDirectory))
             {
                 SetStatus("所选 Sky.exe 不包含 data/assets", InfoBarSeverity.Error);
+                ShowTransientNotification("所选 Sky.exe 不包含 data/assets", InfoBarSeverity.Error);
                 return;
             }
 
             InstallPathBox.Text = installDirectory;
             SaveInstallPath(installDirectory);
             SetStatus("已选择 Sky.exe");
+            ShowTransientNotification("已选择 Sky.exe", InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {
             AppLog.Write($"Sky.exe picker failed: {ex}");
             SetStatus($"无法打开文件选择器: {ex.Message}", InfoBarSeverity.Error);
+            ShowTransientNotification($"无法打开文件选择器: {ex.Message}", InfoBarSeverity.Error);
         }
     }
 
@@ -202,12 +220,14 @@ public sealed partial class MainWindow : Window
         if (!SkyInstallScanner.IsValidInstallLocation(path))
         {
             SetStatus("无效的 Sky 安装目录", InfoBarSeverity.Error);
+            ShowTransientNotification("无效的 Sky 安装目录", InfoBarSeverity.Error);
             return;
         }
 
+        var notification = BeginProgressNotification("正在索引 Sky 资源...");
+        SetBusyOperation(BusyOperation.Index);
         try
         {
-            ScanButton.IsEnabled = BrowseButton.IsEnabled = false;
             SetStatus("正在索引资源...");
             await Task.Yield();
             var result = await Task.Run(() => SkyInstallScanner.Scan(path));
@@ -217,15 +237,17 @@ public sealed partial class MainWindow : Window
             ApplyFilter();
             ShowIndexInfo(result.InstallRoot, result.AssetsRoot, result.Meshes.Count);
             SetStatus($"已索引 {result.Meshes.Count:N0} 个模型");
+            CompleteProgressNotification(notification, $"已索引 {result.Meshes.Count:N0} 个模型", InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {
             AppLog.Write(ex.ToString());
             SetStatus($"索引失败: {ex.Message}", InfoBarSeverity.Error);
+            CompleteProgressNotification(notification, $"索引失败: {ex.Message}", InfoBarSeverity.Error);
         }
         finally
         {
-            ScanButton.IsEnabled = BrowseButton.IsEnabled = true;
+            SetBusyOperation(BusyOperation.None);
         }
     }
 
@@ -256,13 +278,13 @@ public sealed partial class MainWindow : Window
 
     private async void MeshList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_busyOperation != BusyOperation.None) return;
         if (MeshList.SelectedItem is not MeshListItem item) return;
         _selectedItem = item;
         SelectionTitle.Text = item.Name;
         SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath} | 等待渲染";
-        RenderButton.IsEnabled = true;
-        ClearButton.IsEnabled = true;
         ShowSelectedModelInfo(item);
+        RefreshInteractionState();
         if (_settings.AutoRenderOnSelection) await LoadMeshAsync(item);
     }
 
@@ -276,27 +298,35 @@ public sealed partial class MainWindow : Window
     private void ClearSelectionAndPreview(bool announce)
     {
         _renderRequest++;
+        EndModelTransition();
         _selectedItem = null;
         _payload = null;
         MeshList.SelectedItem = null;
-        RenderButton.IsEnabled = false;
-        ClearButton.IsEnabled = false;
-        CopyModelInfoButton.IsEnabled = false;
         SelectionTitle.Text = "未选择模型";
         SelectionMeta.Text = string.Empty;
         ShowEmptyModelInfo();
+        PreviewHint.Text = "选择一个模型以预览";
         PreviewHint.Visibility = Visibility.Visible;
         _renderer?.SetScene(null);
+        RefreshInteractionState();
         if (announce) SetStatus("已清空模型选择与预览");
     }
 
     private async Task LoadMeshAsync(MeshListItem item)
     {
         var request = ++_renderRequest;
+        var notification = BeginProgressNotification($"正在加载 {item.Name}...");
+        var completed = false;
+        SetBusyOperation(BusyOperation.Render);
         try
         {
-            RenderButton.IsEnabled = false;
+            BeginModelTransition("正在读取模型...");
+            UpdateProgressNotification(notification, "正在读取模型...");
             SetStatus($"正在加载 {item.Name}...");
+            await Task.Yield();
+
+            UpdateModelTransition("正在解析模型...");
+            UpdateProgressNotification(notification, "正在解析模型...");
             var loaded = await Task.Run(() =>
             {
                 var mesh = TgcMeshReader.ReadMesh(item.Entry.FullPath);
@@ -309,6 +339,8 @@ public sealed partial class MainWindow : Window
             });
             if (request != _renderRequest) return;
 
+            UpdateModelTransition("正在读取颜色贴图...");
+            UpdateProgressNotification(notification, "正在读取颜色贴图...");
             TextureData? texture = null;
             string? textureError = null;
             if (loaded.Material is null || string.IsNullOrWhiteSpace(loaded.Material.DiffuseTex))
@@ -323,6 +355,7 @@ public sealed partial class MainWindow : Window
             {
                 try
                 {
+                    UpdateProgressNotification(notification, "正在读取颜色贴图...");
                     texture = await TextureData.LoadAsync(loaded.TexturePath);
                 }
                 catch (Exception ex)
@@ -333,6 +366,8 @@ public sealed partial class MainWindow : Window
             }
             if (request != _renderRequest) return;
 
+            UpdateModelTransition("正在准备渲染数据...");
+            UpdateProgressNotification(notification, "正在准备渲染数据...");
             _payload = await Task.Run(() => ModelPayloadFactory.Create(
                 loaded.Mesh,
                 loaded.Scale,
@@ -347,6 +382,7 @@ public sealed partial class MainWindow : Window
             PreviewHint.Visibility = Visibility.Collapsed;
             _renderer?.SetScene(_payload);
             ShowModelInfo(item, _payload);
+            EndModelTransition();
 
             var textureStatus = texture is null
                 ? $"颜色模式回退白模: {textureError}"
@@ -357,17 +393,82 @@ public sealed partial class MainWindow : Window
             SetStatus(
                 $"已加载 {loaded.Mesh.Name} · {textureStatus}",
                 texture is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
+            CompleteProgressNotification(
+                notification,
+                $"已加载 {loaded.Mesh.Name} · {textureStatus}",
+                texture is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
+            completed = true;
         }
         catch (Exception ex)
         {
             if (request != _renderRequest) return;
             AppLog.Write(ex.ToString());
+            ShowModelLoadFailure(item, ex.Message);
             SetStatus($"加载失败: {ex.Message}", InfoBarSeverity.Error);
+            CompleteProgressNotification(notification, $"加载失败: {ex.Message}", InfoBarSeverity.Error);
+            completed = true;
         }
         finally
         {
-            if (request == _renderRequest) RenderButton.IsEnabled = _selectedItem is not null;
+            if (!completed) CancelProgressNotification(notification);
+            if (_busyOperation == BusyOperation.Render) SetBusyOperation(BusyOperation.None);
         }
+    }
+
+    private void BeginModelTransition(string stage)
+    {
+        _modelTransitionActive = true;
+        _payload = null;
+        _renderer?.SetScene(null);
+        PreviewHint.Visibility = Visibility.Collapsed;
+        SelectionInfoContent.Visibility = Visibility.Collapsed;
+        SelectionLoadingContent.Visibility = Visibility.Visible;
+        PreviewLoadingOverlay.Visibility = Visibility.Visible;
+        ModelInfoHeaderContent.Visibility = Visibility.Collapsed;
+        ModelInfoLoadingHeader.Visibility = Visibility.Visible;
+        ModelInfoContent.Visibility = Visibility.Collapsed;
+        ModelInfoLoadingContent.Visibility = Visibility.Visible;
+        UpdateModelTransition(stage);
+    }
+
+    private void UpdateModelTransition(string stage)
+    {
+        SelectionLoadingStageText.Text = stage;
+        PreviewLoadingStageText.Text = stage;
+        ModelInfoLoadingStageText.Text = stage;
+        InfoSummaryText.Text = stage;
+        RefreshInteractionState();
+    }
+
+    private void EndModelTransition()
+    {
+        _modelTransitionActive = false;
+        SelectionInfoContent.Visibility = Visibility.Visible;
+        SelectionLoadingContent.Visibility = Visibility.Collapsed;
+        PreviewLoadingOverlay.Visibility = Visibility.Collapsed;
+        ModelInfoHeaderContent.Visibility = Visibility.Visible;
+        ModelInfoLoadingHeader.Visibility = Visibility.Collapsed;
+        ModelInfoContent.Visibility = Visibility.Visible;
+        ModelInfoLoadingContent.Visibility = Visibility.Collapsed;
+        RefreshInteractionState();
+    }
+
+    private void ShowModelLoadFailure(MeshListItem item, string message)
+    {
+        _payload = null;
+        _renderer?.SetScene(null);
+        EndModelTransition();
+        SelectionTitle.Text = item.Name;
+        SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath} | 加载失败: {message}";
+        ShowSelectedModelInfo(item);
+        InfoSummaryText.Text = "模型加载失败";
+        InfoTextureValue.Text = "未加载";
+        SetPathValue(InfoTexturePathValue, "—");
+        InfoMaterialValue.Text = "加载失败";
+        InfoShaderValue.Text = "—";
+        InfoSamplerValue.Text = "—";
+        PreviewHint.Text = "模型加载失败";
+        PreviewHint.Visibility = Visibility.Visible;
     }
 
     private void ShowEmptyModelInfo()
@@ -683,6 +784,176 @@ public sealed partial class MainWindow : Window
     {
         _renderer?.Zoom(e.GetCurrentPoint(PreviewPanel).Properties.MouseWheelDelta);
         e.Handled = true;
+    }
+
+    private void SetBusyOperation(BusyOperation operation)
+    {
+        _busyOperation = operation;
+        RefreshInteractionState();
+    }
+
+    private void RefreshInteractionState()
+    {
+        var busy = _busyOperation != BusyOperation.None;
+        var hasSelection = _selectedItem is not null;
+        BrowseButton.IsEnabled = !busy;
+        ScanButton.IsEnabled = !busy;
+        InstallPathBox.IsEnabled = !busy;
+        SearchBox.IsEnabled = !busy;
+        MeshList.IsEnabled = !busy && _meshes.Count > 0;
+        RenderButton.IsEnabled = !busy && hasSelection;
+        ClearButton.IsEnabled = !busy && hasSelection;
+        var previewModeEnabled = _busyOperation != BusyOperation.Render;
+        WhiteModeButton.IsEnabled = previewModeEnabled;
+        ColorModeButton.IsEnabled = previewModeEnabled;
+        WireModeButton.IsEnabled = previewModeEnabled;
+        CompareHorizontalModeButton.IsEnabled = previewModeEnabled;
+        CompareVerticalModeButton.IsEnabled = previewModeEnabled;
+        CopyModelInfoButton.IsEnabled = hasSelection && !_modelTransitionActive;
+        SetProgressVisual(ScanButtonIcon, ScanProgressRing, _busyOperation == BusyOperation.Index);
+        SetProgressVisual(RenderButtonIcon, RenderProgressRing, _busyOperation == BusyOperation.Render);
+    }
+
+    private static void SetProgressVisual(UIElement icon, ProgressRing progress, bool active)
+    {
+        icon.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+        progress.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        progress.IsActive = active;
+    }
+
+    private int BeginProgressNotification(string message) => ShowOperationNotification(message, InfoBarSeverity.Informational, persistent: true, autoDismiss: false);
+
+    private void UpdateProgressNotification(int token, string message)
+    {
+        if (token != _notificationVersion || !_notificationIsPersistent) return;
+        OperationNotificationBar.Message = message;
+    }
+
+    private void CompleteProgressNotification(int token, string message, InfoBarSeverity severity)
+    {
+        if (token != _notificationVersion || !_notificationIsPersistent) return;
+        ShowOperationNotification(message, severity, persistent: false, autoDismiss: true);
+    }
+
+    private void CancelProgressNotification(int token)
+    {
+        if (token != _notificationVersion || !_notificationIsPersistent) return;
+        HideOperationNotification();
+    }
+
+    private void ShowTransientNotification(string message, InfoBarSeverity severity) =>
+        ShowOperationNotification(message, severity, persistent: false, autoDismiss: true);
+
+    private int ShowOperationNotification(string message, InfoBarSeverity severity, bool persistent, bool autoDismiss)
+    {
+        var wasOpen = OperationNotificationBar.IsOpen;
+        var version = ++_notificationVersion;
+        StopNotificationAnimation();
+        _notificationIsPersistent = persistent;
+        OperationNotificationBar.Title = persistent
+            ? "正在处理"
+            : severity switch
+            {
+                InfoBarSeverity.Success => "操作完成",
+                InfoBarSeverity.Warning => "需要注意",
+                InfoBarSeverity.Error => "操作失败",
+                _ => "提示",
+            };
+        OperationNotificationBar.Message = message;
+        OperationNotificationBar.Severity = severity;
+        OperationNotificationBar.IsClosable = !persistent;
+        OperationNotificationBar.IsOpen = true;
+
+        if (wasOpen)
+        {
+            OperationNotificationBar.Opacity = 1;
+            OperationNotificationTransform.TranslateY = 0;
+        }
+        else
+        {
+            OperationNotificationBar.Opacity = 0;
+            OperationNotificationTransform.TranslateY = -8;
+            if (!DispatcherQueue.TryEnqueue(() => StartNotificationEntranceAnimation(version)))
+            {
+                OperationNotificationBar.Opacity = 1;
+                OperationNotificationTransform.TranslateY = 0;
+            }
+        }
+
+        if (autoDismiss) _ = HideOperationNotificationAfterDelayAsync(version);
+        return version;
+    }
+
+    private void StartNotificationEntranceAnimation(int version)
+    {
+        if (version != _notificationVersion || !OperationNotificationBar.IsOpen) return;
+        var storyboard = CreateNotificationStoryboard(1, 0, 180, 220, EasingMode.EaseOut);
+        storyboard.Completed += (_, _) =>
+        {
+            if (ReferenceEquals(_notificationStoryboard, storyboard)) _notificationStoryboard = null;
+        };
+        _notificationStoryboard = storyboard;
+        storyboard.Begin();
+    }
+
+    private void HideOperationNotification()
+    {
+        var version = ++_notificationVersion;
+        _notificationIsPersistent = false;
+        if (!OperationNotificationBar.IsOpen) return;
+        StopNotificationAnimation();
+        var storyboard = CreateNotificationStoryboard(0, -6, 140, 160, EasingMode.EaseIn);
+        storyboard.Completed += (_, _) =>
+        {
+            if (version == _notificationVersion) OperationNotificationBar.IsOpen = false;
+            if (ReferenceEquals(_notificationStoryboard, storyboard)) _notificationStoryboard = null;
+        };
+        _notificationStoryboard = storyboard;
+        storyboard.Begin();
+    }
+
+    private async Task HideOperationNotificationAfterDelayAsync(int version)
+    {
+        await Task.Delay(NotificationAutoDismissDelay);
+        if (_notificationVersion == version) HideOperationNotification();
+    }
+
+    private Storyboard CreateNotificationStoryboard(
+        double opacity,
+        double translateY,
+        int opacityDurationMilliseconds,
+        int translationDurationMilliseconds,
+        EasingMode easingMode)
+    {
+        var fade = new DoubleAnimation
+        {
+            To = opacity,
+            Duration = TimeSpan.FromMilliseconds(opacityDurationMilliseconds),
+            EasingFunction = new CubicEase { EasingMode = easingMode },
+        };
+        Storyboard.SetTarget(fade, OperationNotificationBar);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+
+        var slide = new DoubleAnimation
+        {
+            To = translateY,
+            Duration = TimeSpan.FromMilliseconds(translationDurationMilliseconds),
+            EasingFunction = new CubicEase { EasingMode = easingMode },
+            EnableDependentAnimation = true,
+        };
+        Storyboard.SetTarget(slide, OperationNotificationTransform);
+        Storyboard.SetTargetProperty(slide, "TranslateY");
+
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(fade);
+        storyboard.Children.Add(slide);
+        return storyboard;
+    }
+
+    private void StopNotificationAnimation()
+    {
+        _notificationStoryboard?.Stop();
+        _notificationStoryboard = null;
     }
 
     private void SetStatus(string title, InfoBarSeverity severity = InfoBarSeverity.Informational)

@@ -2,12 +2,13 @@ import './style.css'
 import '@free-fonts/lxgw-wenkai/lxgw-wenkai.css'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { Check, ChevronRight, Copy, CornerDownLeft, Eraser, createElement as createIcon } from 'lucide'
+import { Check, ChevronRight, Copy, CornerDownLeft, Eraser, X, createElement as createIcon } from 'lucide'
 import { initializeLogger, log } from './logger'
 import { buildModelInfo, type FileInfo, type GeometryInfo, type MaterialInfo, type RendererInfo } from './info'
 import { shortcutAction, stepIndex, stepMode, type ViewMode } from './keys'
 import { parseMesh, meshDiagnostics, type MeshData } from './mesh'
 import { MaterialResolver, type MeshEntry, type ObjectEntry, type ResolvedTexture } from './material'
+import { OperationGate, type OperationKind, type OperationToken } from './operation'
 import { textureFromFile } from './texture'
 import { comparisonViewports } from './viewport'
 
@@ -18,11 +19,12 @@ app.innerHTML = `
   <header>
     <div class="header-brand"><img class="brand-logo" src="/brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><p id="install">未选择 Sky 安装目录</p></div></div>
     <div class="header-actions">
-      <button id="theme" class="theme">跟随系统</button>
-      <button id="restore" class="theme" hidden>恢复上次目录</button>
-      <button id="choose" class="primary">选择 Sky 安装目录</button>
+      <button id="theme" class="theme">🖥️ 跟随系统</button>
+      <button id="restore" class="theme">↩️ 恢复上次目录</button>
+      <button id="choose" class="primary">📁 选择 Sky 安装目录</button>
     </div>
   </header>
+  <div id="notification-region" aria-live="polite" aria-atomic="true"><div id="notification" hidden></div></div>
   <main>
     <aside>
       <strong id="count">未加载索引</strong><span id="progress"></span>
@@ -33,7 +35,10 @@ app.innerHTML = `
     </aside>
     <section>
       <div class="toolbar">
-        <div class="selection-heading"><strong id="title">未选择模型</strong><span id="meta" aria-live="polite"></span></div>
+        <div class="selection-heading">
+          <div id="selection-info"><strong id="title">未选择模型</strong><span id="meta" aria-live="polite"></span></div>
+          <div id="selection-loading" hidden><span class="spinner" aria-hidden="true"></span><div><strong>正在切换模型</strong><span id="selection-loading-stage">正在读取模型...</span></div></div>
+        </div>
         <div class="viewer-actions">
           <label class="toggle"><input id="show-arrows" type="checkbox"><span></span>方向箭头</label>
           <button id="render" class="primary" aria-keyshortcuts="Enter" disabled></button>
@@ -42,16 +47,19 @@ app.innerHTML = `
             <button data-mode="white">白模</button><button data-mode="color">颜色</button><button data-mode="wire">线框</button>
             <button data-mode="triple-x" class="active">三栏左右</button><button data-mode="triple-y">三栏上下</button>
           </div>
+          <span id="mode-busy" class="spinner mode-spinner" aria-hidden="true"></span>
         </div>
       </div>
-      <div id="stage" data-layout="triple-x"><div id="compare-labels"><span>白模</span><span>颜色</span><span>线框</span></div></div>
+      <div id="stage" data-layout="triple-x"><div id="compare-labels"><span>白模</span><span>颜色</span><span>线框</span></div><div id="stage-loading" hidden><span class="spinner" aria-hidden="true"></span><strong>正在切换模型</strong><span id="stage-loading-stage">正在读取模型...</span></div></div>
       <p id="empty">选择左侧模型后点击渲染</p>
       <details id="model-info" hidden>
         <summary class="model-info-header">
-          <div><span id="info-chevron" aria-hidden="true"></span><strong>模型信息</strong><span id="detail-summary">已选择，等待渲染</span></div>
+          <div id="detail-info-header"><span id="info-chevron" aria-hidden="true"></span><strong>模型信息</strong><span id="detail-summary">已选择，等待渲染</span></div>
+          <div id="detail-loading-header" hidden><span class="spinner" aria-hidden="true"></span><strong>正在切换模型</strong><span id="detail-loading-stage">正在读取模型...</span></div>
           <button id="copy-info" class="theme" title="将完整模型信息复制为 JSON" disabled></button>
         </summary>
         <dl id="details" aria-label="所选模型信息"></dl>
+        <div id="details-loading" hidden><span class="spinner" aria-hidden="true"></span><span>模型信息将在加载完成后显示</span></div>
       </details>
     </section>
   </main>`
@@ -71,13 +79,25 @@ const progress = document.querySelector<HTMLElement>('#progress')!
 const install = document.querySelector<HTMLElement>('#install')!
 const title = document.querySelector<HTMLElement>('#title')!
 const meta = document.querySelector<HTMLElement>('#meta')!
+const selectionInfo = document.querySelector<HTMLElement>('#selection-info')!
+const selectionLoading = document.querySelector<HTMLElement>('#selection-loading')!
+const selectionLoadingStage = document.querySelector<HTMLElement>('#selection-loading-stage')!
 const modelInfo = document.querySelector<HTMLDetailsElement>('#model-info')!
 const detailSummary = document.querySelector<HTMLElement>('#detail-summary')!
 const details = document.querySelector<HTMLDListElement>('#details')!
+const detailInfoHeader = document.querySelector<HTMLElement>('#detail-info-header')!
+const detailLoadingHeader = document.querySelector<HTMLElement>('#detail-loading-header')!
+const detailLoadingStage = document.querySelector<HTMLElement>('#detail-loading-stage')!
+const detailsLoading = document.querySelector<HTMLElement>('#details-loading')!
 const infoChevron = document.querySelector<HTMLElement>('#info-chevron')!
 const copyInfoButton = document.querySelector<HTMLButtonElement>('#copy-info')!
 const empty = document.querySelector<HTMLElement>('#empty')!
 const stage = document.querySelector<HTMLDivElement>('#stage')!
+const stageLoading = document.querySelector<HTMLElement>('#stage-loading')!
+const stageLoadingStage = document.querySelector<HTMLElement>('#stage-loading-stage')!
+const notification = document.querySelector<HTMLElement>('#notification')!
+const modeBusy = document.querySelector<HTMLElement>('#mode-busy')!
+const modeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-mode]')]
 
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf7f8fa)
 const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 1_000_000)
@@ -96,11 +116,16 @@ directionArrows.add(new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.
 let savedRoot: FileSystemDirectoryHandle | undefined
 let entries: MeshEntry[] = []; let shownEntries: MeshEntry[] = []; let objectEntries: ObjectEntry[] = []; let materialResolver: MaterialResolver | undefined; let selectedEntry: MeshEntry | undefined; let renderedEntry: MeshEntry | undefined; let coloredEntry: MeshEntry | undefined; let current: THREE.Mesh | undefined; let currentData: MeshData | undefined; let currentTexture: THREE.Texture | undefined; let colorAbort: AbortController | undefined; let colorRequest = 0; let renderRequest = 0; let mode: ViewMode = 'triple-x'
 let comparisonScenes: THREE.Scene[] = []
+let pendingTextureFrame: { request: number; path: string; started: number; renderStarted: boolean } | undefined
+const operationGate = new OperationGate()
+let indexSource: 'choose' | 'restore' | 'startup' | undefined
+let notificationTimer: number | undefined
 let selectedFileInfo: FileInfo | undefined
 let currentGeometryInfo: GeometryInfo | undefined
 let currentMaterialInfo: MaterialInfo | undefined
 let currentMaterialStatus = '等待渲染'
 let detailSummaryText = '已选择，等待渲染'
+let modelTransitionStage: string | undefined
 type DetailKey = 'package' | 'directory' | 'format' | 'size' | 'modified' | 'relativePath' | 'browserPath' | 'version' | 'animated' | 'vertices' | 'faces' | 'uvs' | 'materialStatus' | 'materialSource' | 'shader' | 'texture' | 'texturePath'
 const detailLabels: Record<DetailKey, string> = {
   package: '资源包', directory: '资源目录', format: '文件格式', size: '文件大小', modified: '修改时间',
@@ -119,9 +144,15 @@ function formatBytes(bytes: number) {
 }
 
 function renderDetails() {
-  modelInfo.hidden = detailValues.size === 0
+  const loading = modelTransitionStage !== undefined
+  modelInfo.hidden = !loading && detailValues.size === 0
   detailSummary.textContent = detailSummaryText
-  copyInfoButton.disabled = selectedEntry === undefined
+  copyInfoButton.disabled = selectedEntry === undefined || loading
+  detailInfoHeader.hidden = loading
+  detailLoadingHeader.hidden = !loading
+  details.hidden = loading
+  detailsLoading.hidden = !loading
+  if (loading) return
   const nodes: HTMLElement[] = []
   for (const key of Object.keys(detailLabels) as DetailKey[]) {
     const value = detailValues.get(key)
@@ -134,6 +165,31 @@ function renderDetails() {
     nodes.push(item)
   }
   details.replaceChildren(...nodes)
+}
+
+function updateModelTransition(stage: string) {
+  modelTransitionStage = stage
+  selectionLoadingStage.textContent = stage
+  detailLoadingStage.textContent = stage
+  stageLoadingStage.textContent = stage
+}
+
+function beginModelTransition(stage: string) {
+  updateModelTransition(stage)
+  selectionInfo.hidden = true
+  selectionLoading.hidden = false
+  stageLoading.hidden = false
+  renderDetails()
+  updateBusyUi()
+}
+
+function endModelTransition() {
+  modelTransitionStage = undefined
+  selectionInfo.hidden = false
+  selectionLoading.hidden = true
+  stageLoading.hidden = true
+  renderDetails()
+  updateBusyUi()
 }
 
 function setDetails(values: Partial<Record<DetailKey, string>>, replace = false) {
@@ -232,7 +288,7 @@ updateCopyInfoButton()
 type ThemeMode = 'system' | 'light' | 'dark'
 let themeMode = (localStorage.getItem('sky-model-viewer-theme') as ThemeMode | null) ?? 'system'
 const systemTheme = matchMedia('(prefers-color-scheme: dark)')
-function applyTheme() { const dark = themeMode === 'dark' || (themeMode === 'system' && systemTheme.matches); const background = new THREE.Color(dark ? 0x202124 : 0xf7f8fa); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; themeButton.textContent = themeMode === 'system' ? '跟随系统' : themeMode === 'light' ? '浅色模式' : '深色模式'; scene.background = background; comparisonScenes.forEach((item) => { item.background = background }) }
+function applyTheme() { const dark = themeMode === 'dark' || (themeMode === 'system' && systemTheme.matches); const background = new THREE.Color(dark ? 0x202124 : 0xf7f8fa); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; themeButton.textContent = themeMode === 'system' ? '🖥️ 跟随系统' : themeMode === 'light' ? '☀️ 浅色模式' : '🌙 深色模式'; scene.background = background; comparisonScenes.forEach((item) => { item.background = background }) }
 themeButton.addEventListener('click', () => { themeMode = themeMode === 'system' ? 'light' : themeMode === 'light' ? 'dark' : 'system'; localStorage.setItem('sky-model-viewer-theme', themeMode); applyTheme() })
 systemTheme.addEventListener('change', () => { if (themeMode === 'system') applyTheme() }); applyTheme()
 showArrows.addEventListener('change', () => { directionArrows.visible = showArrows.checked && current !== undefined })
@@ -240,17 +296,123 @@ autoLoad.checked = localStorage.getItem('sky-model-viewer-auto-load') !== 'false
 autoLoad.addEventListener('change', () => localStorage.setItem('sky-model-viewer-auto-load', String(autoLoad.checked)))
 autoRender.checked = localStorage.getItem('sky-model-viewer-auto-render') !== 'false'
 autoRender.addEventListener('change', () => localStorage.setItem('sky-model-viewer-auto-render', String(autoRender.checked)))
+
+type NotificationSeverity = 'progress' | 'success' | 'warning' | 'error'
+
+function createSpinner() {
+  const spinner = document.createElement('span')
+  spinner.className = 'spinner'
+  spinner.setAttribute('aria-hidden', 'true')
+  return spinner
+}
+
+function hideNotification() {
+  if (notificationTimer !== undefined) window.clearTimeout(notificationTimer)
+  notificationTimer = undefined
+  notification.classList.remove('is-visible')
+  const version = ++notificationVersion
+  window.setTimeout(() => { if (version === notificationVersion) notification.hidden = true }, 180)
+}
+
+let notificationVersion = 0
+function showNotification(message: string, severity: NotificationSeverity) {
+  if (notificationTimer !== undefined) window.clearTimeout(notificationTimer)
+  notificationTimer = undefined
+  notificationVersion++
+  notification.className = `notification ${severity}`
+  notification.replaceChildren()
+  notification.setAttribute('role', severity === 'error' ? 'alert' : 'status')
+  if (severity === 'progress') notification.append(createSpinner())
+  else notification.append(createIcon(severity === 'success' ? Check : X, { width: 16, height: 16, 'aria-hidden': 'true' }))
+  const text = document.createElement('span'); text.textContent = message; notification.append(text)
+  if (severity === 'warning' || severity === 'error') {
+    const close = document.createElement('button'); close.type = 'button'; close.className = 'notification-close'; close.setAttribute('aria-label', '关闭通知')
+    close.append(createIcon(X, { width: 15, height: 15, 'aria-hidden': 'true' }))
+    close.addEventListener('click', hideNotification)
+    notification.append(close)
+  }
+  notification.hidden = false
+  requestAnimationFrame(() => notification.classList.add('is-visible'))
+  if (severity !== 'progress') notificationTimer = window.setTimeout(hideNotification, 5000)
+}
+
+function updateHeaderAction(button: HTMLButtonElement, busy: boolean, label: string) {
+  button.replaceChildren()
+  if (busy) button.append(createSpinner(), '⏳ 正在索引...')
+  else button.append(label)
+}
+
 function updateRenderButton(loading: boolean) {
   const label = document.createElement('span'); label.textContent = loading ? '正在渲染...' : '渲染选中模型'
-  renderButton.replaceChildren(label)
+  renderButton.replaceChildren()
+  if (loading) renderButton.append(createSpinner())
+  renderButton.append(label)
   if (!loading) {
     const shortcut = document.createElement('kbd'); shortcut.className = 'shortcut'; shortcut.append('Enter', createIcon(CornerDownLeft, { width: 13, height: 13, 'aria-hidden': 'true' })); renderButton.append(shortcut)
   }
 }
-updateRenderButton(false)
+
+function updateBusyUi() {
+  const active = operationGate.current
+  const busy = active !== undefined
+  const indexing = active?.kind === 'index'
+  const loadingModel = active?.kind === 'render'
+  const loadingColor = active?.kind === 'color'
+  choose.disabled = busy
+  restore.disabled = busy || !savedRoot
+  restore.title = savedRoot ? `恢复 ${savedRoot.name}` : '尚未保存 Sky 安装目录'
+  filter.disabled = busy || entries.length === 0
+  list.toggleAttribute('inert', busy)
+  list.setAttribute('aria-busy', String(busy))
+  renderButton.disabled = busy || !selectedEntry
+  clearButton.disabled = busy || !selectedEntry
+  for (const button of modeButtons) button.disabled = loadingModel || loadingColor
+  modeBusy.classList.toggle('is-active', loadingColor)
+  updateHeaderAction(choose, indexing && indexSource === 'choose', '📁 选择 Sky 安装目录')
+  updateHeaderAction(restore, indexing && indexSource === 'restore', '↩️ 恢复上次目录')
+  updateRenderButton(loadingModel)
+}
+
+function beginOperation(kind: OperationKind, message: string, source?: 'choose' | 'restore' | 'startup') {
+  const token = operationGate.begin(kind)
+  indexSource = kind === 'index' ? source : undefined
+  updateBusyUi()
+  showNotification(message, 'progress')
+  return token
+}
+
+function updateOperation(token: OperationToken, message: string) {
+  if (!operationGate.isCurrent(token)) return
+  showNotification(message, 'progress')
+}
+
+function completeOperation(token: OperationToken, message: string, severity: Exclude<NotificationSeverity, 'progress'>) {
+  if (!operationGate.finish(token)) return false
+  indexSource = undefined
+  updateBusyUi()
+  showNotification(message, severity)
+  return true
+}
+
+function nextAnimationFrame() { return new Promise<void>((resolve) => requestAnimationFrame(() => resolve())) }
+
+updateBusyUi()
 clearButton.append(createIcon(Eraser, { width: 16, height: 16, 'aria-hidden': 'true' }), '清空选择与预览')
 function frame() {
   controls.update()
+  const textureFrame = pendingTextureFrame
+  if (textureFrame && !textureFrame.renderStarted) {
+    textureFrame.renderStarted = true
+    const context = renderer.getContext()
+    const debugRenderer = context.getExtension('WEBGL_debug_renderer_info')
+    log.info('webgl', 'texture_first_frame_begin', 'Submitting the first frame with the new color texture', {
+      request: textureFrame.request,
+      path: textureFrame.path,
+      webglVersion: context.getParameter(context.VERSION),
+      renderer: debugRenderer ? context.getParameter(debugRenderer.UNMASKED_RENDERER_WEBGL) : context.getParameter(context.RENDERER),
+      textureCount: renderer.info.memory.textures,
+    })
+  }
   renderer.getSize(renderSize)
   const width = renderSize.x
   const height = renderSize.y
@@ -280,6 +442,16 @@ function frame() {
   renderer.setViewport(0, 0, width, height)
   renderer.setScissor(0, 0, width, height)
   if (mode !== 'triple-x' && mode !== 'triple-y') renderer.render(scene, camera)
+  if (textureFrame && pendingTextureFrame === textureFrame) {
+    pendingTextureFrame = undefined
+    log.info('webgl', 'texture_first_frame_complete', 'First frame with the new color texture completed', {
+      request: textureFrame.request,
+      path: textureFrame.path,
+      milliseconds: performance.now() - textureFrame.started,
+      textureCount: renderer.info.memory.textures,
+      renderCalls: renderer.info.render.calls,
+    })
+  }
   requestAnimationFrame(frame)
 }
 function resize() { renderer.setSize(stage.clientWidth, stage.clientHeight, false); camera.aspect = stage.clientWidth / Math.max(stage.clientHeight, 1); camera.updateProjectionMatrix() }
@@ -310,19 +482,59 @@ async function saveRoot(root: FileSystemDirectoryHandle) {
   const db = await openDirectoryDatabase()
   await new Promise<void>((resolve, reject) => { const transaction = db.transaction('settings', 'readwrite'); transaction.objectStore('settings').put(root, 'sky-root'); transaction.oncomplete = () => resolve(); transaction.onerror = () => reject(transaction.error) })
 }
-async function indexRoot(root: FileSystemDirectoryHandle) {
+async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 'restore' | 'startup') {
   const started = performance.now()
+  const operation = beginOperation('index', '正在索引 Sky 资源...', source)
   try {
-    choose.disabled = true; restore.disabled = true; progress.textContent = '正在索引...'; const data = await root.getDirectoryHandle('data'); const assets = await data.getDirectoryHandle('assets'); clearSelection(); materialResolver?.dispose(); materialResolver = undefined; entries = []; objectEntries = []
-    for await (const entry of walk(assets)) { if (entry.kind === 'mesh') entries.push(entry); else objectEntries.push(entry); if (entries.length > 0 && entries.length % 250 === 0) progress.textContent = `已发现 ${entries.length.toLocaleString()} 个模型` }
-    entries.sort((a, b) => a.path.localeCompare(b.path)); objectEntries.sort((a, b) => a.path.localeCompare(b.path)); materialResolver = new MaterialResolver(assets, objectEntries); install.textContent = `已选择 ${root.name}`; filter.disabled = false; filter.value = ''; renderList(); progress.textContent = ''; log.info('assets', 'index_complete', 'Sky assets indexed', { root: root.name, meshes: entries.length, objectFiles: objectEntries.length, milliseconds: performance.now() - started })
-  } catch (error) { progress.textContent = error instanceof DOMException && error.name === 'AbortError' ? '' : '请选择包含 Sky.exe 与 data/assets 的目录'; log.error('assets', 'index_failed', 'Sky asset indexing failed', { root: root.name }, error) } finally { choose.disabled = false; restore.disabled = false }
+    progress.textContent = '正在索引...'
+    await nextAnimationFrame()
+    const data = await root.getDirectoryHandle('data')
+    const assets = await data.getDirectoryHandle('assets')
+    clearSelection(true)
+    materialResolver?.dispose(); materialResolver = undefined; entries = []; objectEntries = []
+    let visited = 0
+    for await (const entry of walk(assets)) {
+      if (entry.kind === 'mesh') entries.push(entry)
+      else objectEntries.push(entry)
+      visited++
+      if (visited % 250 === 0) {
+        const message = `已发现 ${entries.length.toLocaleString()} 个模型`
+        progress.textContent = message
+        updateOperation(operation, message)
+        await nextAnimationFrame()
+      }
+    }
+    entries.sort((a, b) => a.path.localeCompare(b.path)); objectEntries.sort((a, b) => a.path.localeCompare(b.path))
+    materialResolver = new MaterialResolver(assets, objectEntries)
+    install.textContent = `已选择 ${root.name}`
+    filter.value = ''
+    renderList()
+    progress.textContent = ''
+    log.info('assets', 'index_complete', 'Sky assets indexed', { root: root.name, meshes: entries.length, objectFiles: objectEntries.length, milliseconds: performance.now() - started })
+    completeOperation(operation, `已索引 ${entries.length.toLocaleString()} 个模型`, 'success')
+  } catch (error) {
+    const message = error instanceof DOMException && error.name === 'AbortError' ? '索引已取消' : '请选择包含 Sky.exe 与 data/assets 的目录'
+    progress.textContent = message
+    log.error('assets', 'index_failed', 'Sky asset indexing failed', { root: root.name }, error)
+    completeOperation(operation, message, 'error')
+  }
 }
 choose.addEventListener('click', async () => {
-  try { const root = await window.showDirectoryPicker({ mode: 'read' }); await root.getFileHandle('Sky.exe'); savedRoot = root; await saveRoot(root); restore.hidden = false; await indexRoot(root) } catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) progress.textContent = '请选择包含 Sky.exe 与 data/assets 的目录' }
+  if (operationGate.current) return
+  try {
+    const root = await window.showDirectoryPicker({ mode: 'read' })
+    await root.getFileHandle('Sky.exe')
+    savedRoot = root
+    await saveRoot(root)
+    await indexRoot(root, 'choose')
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    progress.textContent = '请选择包含 Sky.exe 与 data/assets 的目录'
+    showNotification(progress.textContent, 'error')
+  }
 })
 restore.addEventListener('click', async () => {
-  if (!savedRoot) return
+  if (!savedRoot || operationGate.current) return
   await restoreSavedRoot(true)
 })
 async function restoreSavedRoot(requestAccess: boolean) {
@@ -331,14 +543,18 @@ async function restoreSavedRoot(requestAccess: boolean) {
     const permission = await savedRoot.queryPermission({ mode: 'read' })
     if (permission !== 'granted' && (!requestAccess || await savedRoot.requestPermission({ mode: 'read' }) !== 'granted')) {
       progress.textContent = '已记住上次目录，点击“恢复上次目录”重新授权'
+      showNotification(progress.textContent, 'warning')
       return
     }
-    await savedRoot.getFileHandle('Sky.exe'); await indexRoot(savedRoot)
-  } catch { progress.textContent = '上次目录不可用，请重新选择 Sky 安装目录' }
+    await savedRoot.getFileHandle('Sky.exe'); await indexRoot(savedRoot, requestAccess ? 'restore' : 'startup')
+  } catch {
+    progress.textContent = '上次目录不可用，请重新选择 Sky 安装目录'
+    showNotification(progress.textContent, 'error')
+  }
 }
 void readSavedRoot().then(async (root) => {
   savedRoot = root
-  restore.hidden = !root
+  updateBusyUi()
   if (!root) return
   install.textContent = `已记住 ${root.name}，可恢复目录`
   if (autoLoad.checked) await restoreSavedRoot(false)
@@ -350,16 +566,18 @@ function renderList() {
 }
 filter.addEventListener('input', renderList)
 function select(entry: MeshEntry, selected: HTMLButtonElement) {
+  if (operationGate.current) return
   const changed = selectedEntry !== entry
-  document.querySelector('.mesh.selected')?.classList.remove('selected'); selected.classList.add('selected'); selectedEntry = entry; title.textContent = entry.path.split('/').pop()!.replace(/\.mesh$/i, ''); meta.textContent = '已选择，等待渲染'; renderButton.disabled = false; clearButton.disabled = false; showSelectedDetails(entry)
+  document.querySelector('.mesh.selected')?.classList.remove('selected'); selected.classList.add('selected'); selectedEntry = entry; title.textContent = entry.path.split('/').pop()!.replace(/\.mesh$/i, ''); meta.textContent = '已选择，等待渲染'; showSelectedDetails(entry); updateBusyUi()
   if (changed && autoRender.checked) renderSelection()
 }
-function renderSelection() { if (selectedEntry && !renderButton.disabled) void load(selectedEntry) }
+function renderSelection() { if (selectedEntry && !operationGate.current) void load(selectedEntry) }
 renderButton.addEventListener('click', renderSelection)
-clearButton.addEventListener('click', clearSelection)
+clearButton.addEventListener('click', () => clearSelection())
 document.addEventListener('keydown', (event) => {
   const target = event.target as HTMLElement | null
   if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+  if (operationGate.current) return
   if (event.key === 'Enter') {
     if (event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || renderButton.disabled || target?.closest('button')) return
     event.preventDefault(); renderSelection(); return
@@ -377,51 +595,50 @@ document.addEventListener('keydown', (event) => {
 })
 async function load(entry: MeshEntry) {
   const request = ++renderRequest, started = performance.now(); colorAbort?.abort(); colorAbort = undefined; colorRequest++
+  const operation = beginOperation('render', `正在加载 ${entry.path.split('/').pop()!.replace(/\.mesh$/i, '')}...`)
+  beginModelTransition('正在读取模型...')
+  log.info('mesh', 'load_begin', 'Starting model load', { request, path: entry.path })
   try {
-    renderButton.disabled = true; updateRenderButton(true); meta.textContent = '正在解析...'; const file = await entry.handle.getFile(); selectedFileInfo = describeFile(file); const mesh = parseMesh(await file.arrayBuffer())
+    await nextAnimationFrame()
+    const file = await entry.handle.getFile()
+    log.debug('mesh', 'file_read_begin', 'Reading model file', { request, path: entry.path, bytes: file.size })
+    selectedFileInfo = describeFile(file)
+    const buffer = await file.arrayBuffer()
+    updateModelTransition('正在解析模型...')
+    updateOperation(operation, '正在解析模型...')
+    await nextAnimationFrame()
+    const mesh = parseMesh(buffer)
+    log.debug('mesh', 'file_parse_complete', 'Model file parsed', { request, path: entry.path, milliseconds: performance.now() - started })
     if (request !== renderRequest) return
-    show(mesh, entry); const diagnostics = meshDiagnostics(mesh); showMeshDetails(diagnostics); setDetails({ size: formatBytes(file.size), modified: new Date(file.lastModified).toLocaleString('zh-CN') }); log.info('mesh', 'parse_complete', 'Mesh parsed', { path: entry.path, bytes: file.size, milliseconds: performance.now() - started, ...diagnostics }); meta.textContent = `${diagnostics.vertices.toLocaleString()} 顶点，${diagnostics.faces.toLocaleString()} 面`; empty.hidden = true; if (mode === 'color' || mode === 'triple-x' || mode === 'triple-y') await applyColor(entry)
+    show(mesh, entry)
+    const diagnostics = meshDiagnostics(mesh)
+    showMeshDetails(diagnostics)
+    setDetails({ size: formatBytes(file.size), modified: new Date(file.lastModified).toLocaleString('zh-CN') })
+    log.info('mesh', 'parse_complete', 'Mesh parsed', { path: entry.path, bytes: file.size, milliseconds: performance.now() - started, ...diagnostics })
+    meta.textContent = `${diagnostics.vertices.toLocaleString()} 顶点，${diagnostics.faces.toLocaleString()} 面`
+    empty.hidden = true
+    let colorLoaded = true
+    if (mode === 'color' || mode === 'triple-x' || mode === 'triple-y') {
+      updateModelTransition('正在读取颜色贴图...')
+      updateOperation(operation, '正在读取颜色贴图...')
+      colorLoaded = await applyColor(entry, operation)
+    }
+    if (request !== renderRequest) return
+    endModelTransition()
+    const message = colorLoaded ? `已加载 ${entry.path.split('/').pop()!.replace(/\.mesh$/i, '')}` : '模型已加载，颜色贴图不可用'
+    completeOperation(operation, message, colorLoaded ? 'success' : 'warning')
   } catch (error) {
     if (request !== renderRequest || error instanceof DOMException && error.name === 'AbortError') return
-    meta.textContent = error instanceof Error ? error.message : '模型解析失败'; log.error('mesh', 'render_failed', 'Mesh rendering failed', { path: entry.path }, error)
-  } finally { if (request === renderRequest) { renderButton.disabled = false; updateRenderButton(false) } }
-}
-function show(data: MeshData, entry: MeshEntry) {
-  colorAbort?.abort(); colorAbort = undefined; colorRequest++; disposeComparisonScenes(); if (current) { scene.remove(current); current.geometry.dispose(); (current.material as THREE.Material).dispose() }; currentTexture?.dispose(); currentTexture = undefined; currentData = data; renderedEntry = entry; coloredEntry = undefined
-  const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3)); geometry.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2)); geometry.setIndex(new THREE.BufferAttribute(data.indices, 1)); geometry.computeVertexNormals(); geometry.computeBoundingSphere()
-  current = new THREE.Mesh(geometry, materialForMode()); scene.add(current)
-  const sphere = geometry.boundingSphere!; const coordinateScale = Math.max(sphere.radius * 0.4, 0.01); directionArrows.scale.setScalar(coordinateScale); directionArrows.visible = showArrows.checked; controls.target.copy(sphere.center); camera.position.copy(sphere.center).addScalar(sphere.radius * 1.7); camera.near = Math.max(0.001, sphere.radius / 1000); camera.far = Math.max(100, sphere.radius * 20); camera.updateProjectionMatrix(); controls.update(); updateComparisonScenes()
-}
-function materialForMode(style: 'white' | 'color' | 'wire' = mode === 'triple-x' || mode === 'triple-y' ? 'white' : mode) { return new THREE.MeshStandardMaterial({ color: style === 'white' ? 0xe6e9ef : 0xffffff, map: style === 'color' ? currentTexture ?? null : null, roughness: 0.72, metalness: 0.03, wireframe: style === 'wire', side: THREE.DoubleSide }) }
-function disposeComparisonScenes() { comparisonScenes.forEach((item) => item.children.forEach((child) => { if (child instanceof THREE.Mesh) (child.material as THREE.Material).dispose() })); comparisonScenes = [] }
-function updateComparisonScenes() { disposeComparisonScenes(); if (!current || !currentData) return; for (const style of ['white', 'color', 'wire'] as const) { const item = new THREE.Scene(); item.background = scene.background; item.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4)); const lamp = new THREE.DirectionalLight(0xffffff, 2.2); lamp.position.set(3, 5, 4); item.add(lamp, new THREE.Mesh(current.geometry, materialForMode(style)), directionArrows.clone()); comparisonScenes.push(item) } }
-function updateMaterial() { if (!current) return; const old = current.material as THREE.Material; current.material = materialForMode(); old.dispose(); updateComparisonScenes() }
-function setMode(nextMode: ViewMode) {
-  mode = nextMode; document.querySelector('.modes .active')?.classList.remove('active'); document.querySelector<HTMLButtonElement>(`[data-mode="${mode}"]`)?.classList.add('active'); stage.dataset.layout = mode; updateMaterial(); if ((mode === 'color' || mode === 'triple-x' || mode === 'triple-y') && renderedEntry) void applyColor(renderedEntry); else { colorAbort?.abort(); colorAbort = undefined }
-}
-document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((button) => button.addEventListener('click', () => setMode(button.dataset.mode as ViewMode)))
-async function applyColor(entry: MeshEntry) {
-  if (!current || !currentData || !materialResolver || renderedEntry !== entry || coloredEntry === entry) return
-  colorAbort?.abort(); const abort = new AbortController(); colorAbort = abort
-  const request = ++colorRequest; currentMaterialStatus = '正在解析颜色材质'; meta.textContent = '正在读取颜色贴图...'; setDetails({ materialStatus: currentMaterialStatus })
-  try {
-    const resolved = await materialResolver.resolveTexture(entry, { signal: abort.signal, onProgress: ({ current, total }) => { if (request === colorRequest) meta.textContent = `正在搜索对象材质 ${current.toLocaleString()} / ${total.toLocaleString()}...` } })
-    log.info('material', 'resolved', 'Material texture resolved', { path: entry.path, source: resolved.source, materialName: resolved.materialName, shader: resolved.shader, diffuseTex: resolved.diffuseTex, imageSource: resolved.imageSource, texturePath: resolved.relativePath, textureBytes: resolved.file.size })
-    const texture = await textureFromFile(resolved.file)
-    if (request !== colorRequest || renderedEntry !== entry) { texture.dispose(); return }
-    currentTexture?.dispose(); currentTexture = texture; coloredEntry = entry; updateMaterial(); showMaterialDetails(resolved); meta.textContent = `${resolved.shader || resolved.source} · ${resolved.diffuseTex} · 颜色贴图已加载`
-  } catch (error) {
-    if (request !== colorRequest || error instanceof DOMException && error.name === 'AbortError') return
-    const message = error instanceof Error ? error.message : '颜色贴图加载失败'
-    currentMaterialStatus = message; currentMaterialInfo = undefined; updateMaterial(); meta.textContent = message; setDetails({ materialStatus: message, materialSource: undefined, shader: undefined, texture: undefined, texturePath: undefined }); log.error('texture', 'color_failed', 'Color texture loading failed', { path: entry.path }, error)
-  } finally { if (colorAbort === abort) colorAbort = undefined }
+    const message = error instanceof Error ? error.message : '模型解析失败'
+    meta.textContent = message
+    log.error('mesh', 'render_failed', 'Mesh rendering failed', { path: entry.path }, error)
+    completeOperation(operation, `加载失败: ${message}`, 'error')
+  } finally {
+    if (request === renderRequest) endModelTransition()
+  }
 }
 
-function clearSelection() {
-  renderRequest++
-  colorRequest++
-  colorAbort?.abort()
-  colorAbort = undefined
+function clearRenderedScene() {
   disposeComparisonScenes()
   if (current) {
     scene.remove(current)
@@ -432,15 +649,93 @@ function clearSelection() {
   current = undefined
   currentData = undefined
   currentTexture = undefined
+  renderedEntry = undefined
+  coloredEntry = undefined
+  directionArrows.visible = false
+}
+
+function show(data: MeshData, entry: MeshEntry) {
+  colorAbort?.abort(); colorAbort = undefined; colorRequest++; clearRenderedScene(); currentData = data; renderedEntry = entry
+  const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3)); geometry.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2)); geometry.setIndex(new THREE.BufferAttribute(data.indices, 1)); geometry.computeVertexNormals(); geometry.computeBoundingSphere()
+  current = new THREE.Mesh(geometry, materialForMode()); scene.add(current)
+  const sphere = geometry.boundingSphere!; const coordinateScale = Math.max(sphere.radius * 0.4, 0.01); directionArrows.scale.setScalar(coordinateScale); directionArrows.visible = showArrows.checked; controls.target.copy(sphere.center); camera.position.copy(sphere.center).addScalar(sphere.radius * 1.7); camera.near = Math.max(0.001, sphere.radius / 1000); camera.far = Math.max(100, sphere.radius * 20); camera.updateProjectionMatrix(); controls.update(); updateComparisonScenes()
+}
+function materialForMode(style: 'white' | 'color' | 'wire' = mode === 'triple-x' || mode === 'triple-y' ? 'white' : mode) { return new THREE.MeshStandardMaterial({ color: style === 'white' ? 0xe6e9ef : 0xffffff, map: style === 'color' ? currentTexture ?? null : null, roughness: 0.72, metalness: 0.03, wireframe: style === 'wire', side: THREE.DoubleSide }) }
+function disposeComparisonScenes() { comparisonScenes.forEach((item) => item.children.forEach((child) => { if (child instanceof THREE.Mesh) (child.material as THREE.Material).dispose() })); comparisonScenes = [] }
+function updateComparisonScenes() { disposeComparisonScenes(); if (!current || !currentData) return; for (const style of ['white', 'color', 'wire'] as const) { const item = new THREE.Scene(); item.background = scene.background; item.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4)); const lamp = new THREE.DirectionalLight(0xffffff, 2.2); lamp.position.set(3, 5, 4); item.add(lamp, new THREE.Mesh(current.geometry, materialForMode(style)), directionArrows.clone()); comparisonScenes.push(item) } }
+function updateMaterial() {
+  if (!current) return
+  const started = performance.now()
+  log.debug('material', 'apply_begin', 'Applying material to render scenes', { mode, hasTexture: currentTexture !== undefined })
+  const old = current.material as THREE.Material
+  current.material = materialForMode()
+  old.dispose()
+  updateComparisonScenes()
+  log.debug('material', 'apply_complete', 'Material applied to render scenes', { mode, comparisonScenes: comparisonScenes.length, milliseconds: performance.now() - started })
+}
+function setMode(nextMode: ViewMode) {
+  if (operationGate.current) return
+  mode = nextMode; document.querySelector('.modes .active')?.classList.remove('active'); document.querySelector<HTMLButtonElement>(`[data-mode="${mode}"]`)?.classList.add('active'); stage.dataset.layout = mode; updateMaterial(); if ((mode === 'color' || mode === 'triple-x' || mode === 'triple-y') && renderedEntry) void applyColor(renderedEntry); else { colorAbort?.abort(); colorAbort = undefined }
+}
+modeButtons.forEach((button) => button.addEventListener('click', () => setMode(button.dataset.mode as ViewMode)))
+
+async function applyColor(entry: MeshEntry, parentOperation?: OperationToken) {
+  if (!current || !currentData || !materialResolver || renderedEntry !== entry) return false
+  if (coloredEntry === entry) return true
+  const operation = parentOperation ?? beginOperation('color', '正在读取颜色贴图...')
+  const ownsOperation = parentOperation === undefined
+  colorAbort?.abort(); const abort = new AbortController(); colorAbort = abort
+  const request = ++colorRequest; currentMaterialStatus = '正在解析颜色材质'; meta.textContent = '正在读取颜色贴图...'; setDetails({ materialStatus: currentMaterialStatus })
+  log.info('material', 'color_begin', 'Starting color material load', { request, path: entry.path })
+  try {
+    const resolved = await materialResolver.resolveTexture(entry, { signal: abort.signal, onProgress: ({ current, total }) => {
+      if (request !== colorRequest) return
+      const message = `正在搜索对象材质 ${current.toLocaleString()} / ${total.toLocaleString()}...`
+      meta.textContent = message
+      updateOperation(operation, message)
+      if (parentOperation) updateModelTransition(message)
+    } })
+    log.info('material', 'resolved', 'Material texture resolved', { path: entry.path, source: resolved.source, materialName: resolved.materialName, shader: resolved.shader, diffuseTex: resolved.diffuseTex, imageSource: resolved.imageSource, texturePath: resolved.relativePath, textureBytes: resolved.file.size })
+    const texture = await textureFromFile(resolved.file, (message) => {
+      if (request !== colorRequest || renderedEntry !== entry) return
+      meta.textContent = message
+      updateOperation(operation, message)
+      if (parentOperation) updateModelTransition(message)
+      log.debug('texture', 'progress', message, { request, path: entry.path, texturePath: resolved.relativePath })
+    }, abort.signal)
+    if (request !== colorRequest || renderedEntry !== entry) { texture.dispose(); return false }
+    log.debug('material', 'texture_ready', 'Color texture is ready for material binding', { request, path: entry.path, texturePath: resolved.relativePath, textureType: texture.constructor.name })
+    currentTexture?.dispose(); currentTexture = texture; coloredEntry = entry
+    meta.textContent = '正在应用颜色材质...'
+    pendingTextureFrame = { request, path: entry.path, started: performance.now(), renderStarted: false }
+    updateMaterial()
+    showMaterialDetails(resolved); meta.textContent = `${resolved.shader || resolved.source} · ${resolved.diffuseTex} · 颜色贴图已加载`
+    log.info('material', 'color_complete', 'Color material is ready for first-frame upload', { request, path: entry.path, texturePath: resolved.relativePath })
+    if (ownsOperation) completeOperation(operation, '颜色贴图已加载', 'success')
+    return true
+  } catch (error) {
+    if (request !== colorRequest || error instanceof DOMException && error.name === 'AbortError') return false
+    const message = error instanceof Error ? error.message : '颜色贴图加载失败'
+    currentMaterialStatus = message; currentMaterialInfo = undefined; updateMaterial(); meta.textContent = message; setDetails({ materialStatus: message, materialSource: undefined, shader: undefined, texture: undefined, texturePath: undefined }); log.error('texture', 'color_failed', 'Color texture loading failed', { path: entry.path }, error)
+    if (ownsOperation) completeOperation(operation, message, 'warning')
+    return false
+  } finally { if (colorAbort === abort) colorAbort = undefined }
+}
+
+function clearSelection(force = false) {
+  if (operationGate.current && !force) return
+  renderRequest++
+  colorRequest++
+  colorAbort?.abort()
+  colorAbort = undefined
+  endModelTransition()
+  clearRenderedScene()
   selectedFileInfo = undefined
   currentGeometryInfo = undefined
   currentMaterialInfo = undefined
   currentMaterialStatus = '等待渲染'
   detailSummaryText = '已选择，等待渲染'
   selectedEntry = undefined
-  renderedEntry = undefined
-  coloredEntry = undefined
-  directionArrows.visible = false
   document.querySelector('.mesh.selected')?.classList.remove('selected')
   title.textContent = '未选择模型'
   meta.textContent = ''
@@ -448,9 +743,11 @@ function clearSelection() {
   renderDetails()
   empty.hidden = false
   empty.textContent = '选择左侧模型后点击渲染'
-  renderButton.disabled = true
-  clearButton.disabled = true
   copyInfoButton.disabled = true
   updateCopyInfoButton(false)
-  updateRenderButton(false)
+  updateBusyUi()
 }
+
+window.addEventListener('pagehide', () => {
+  materialResolver?.dispose()
+}, { once: true })

@@ -1,7 +1,9 @@
 /// <reference lib="webworker" />
 import { findObjectMaterial } from './object'
 
-type Input = { type: 'init'; shaderNames: string[] } | { type: 'scan'; id: number; buffer: ArrayBuffer; meshName: string }
+type Input =
+  | { type: 'init'; shaderNames: string[] }
+  | { type: 'scan'; id: number; buffer: ArrayBuffer; meshName: string }
 const scope = self as unknown as DedicatedWorkerGlobalScope
 let shaderNames: string[] = []
 

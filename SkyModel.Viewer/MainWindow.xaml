@@ -103,7 +103,14 @@
                                 Click="ScanButton_Click"
                                 ToolTipService.ToolTip="扫描 Sky 资源中的模型">
                             <StackPanel Orientation="Horizontal" Spacing="7">
-                                <SymbolIcon Symbol="Find" />
+                                <SymbolIcon x:Name="ScanButtonIcon" Symbol="Find" />
+                                <ProgressRing x:Name="ScanProgressRing"
+                                              Width="16"
+                                              Height="16"
+                                              MinWidth="0"
+                                              MinHeight="0"
+                                              IsActive="False"
+                                              Visibility="Collapsed" />
                                 <TextBlock Text="索引资源" />
                             </StackPanel>
                         </Button>
@@ -224,7 +231,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <StackPanel x:Name="SelectionInfoContent" VerticalAlignment="Center" Spacing="2">
                             <TextBlock x:Name="SelectionTitle" Text="未选择模型" FontSize="18" FontWeight="SemiBold" />
                             <TextBlock x:Name="SelectionMeta"
                                        MaxWidth="720"
@@ -232,6 +239,21 @@
                                        FontSize="12"
                                        Opacity="0.62"
                                        TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel x:Name="SelectionLoadingContent"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    Spacing="9"
+                                    Visibility="Collapsed">
+                            <ProgressRing Width="22" Height="22" MinWidth="0" MinHeight="0" IsActive="True" />
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="正在切换模型" FontSize="18" FontWeight="SemiBold" />
+                                <TextBlock x:Name="SelectionLoadingStageText"
+                                           Text="正在读取模型..."
+                                           FontSize="12"
+                                           Opacity="0.62"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
                         </StackPanel>
                         <Grid x:Name="PreviewCommands" Grid.Row="1" ColumnSpacing="12" RowSpacing="8">
                             <Grid.ColumnDefinitions>
@@ -312,7 +334,14 @@
                                         <KeyboardAccelerator Key="Enter" />
                                     </Button.KeyboardAccelerators>
                                     <StackPanel Orientation="Horizontal" Spacing="7">
-                                        <SymbolIcon Symbol="Play" />
+                                        <SymbolIcon x:Name="RenderButtonIcon" Symbol="Play" />
+                                        <ProgressRing x:Name="RenderProgressRing"
+                                                      Width="16"
+                                                      Height="16"
+                                                      MinWidth="0"
+                                                      MinHeight="0"
+                                                      IsActive="False"
+                                                      Visibility="Collapsed" />
                                         <TextBlock Text="渲染选中模型" />
                                     </StackPanel>
                                 </Button>
@@ -401,6 +430,23 @@
                                        VerticalAlignment="Center"
                                        IsHitTestVisible="False"
                                        Text="选择一个模型以预览" />
+
+                            <Grid x:Name="PreviewLoadingOverlay"
+                                  Background="{ThemeResource ViewerPreviewBackground}"
+                                  IsHitTestVisible="False"
+                                  Visibility="Collapsed">
+                                <StackPanel HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Spacing="9">
+                                    <ProgressRing Width="36" Height="36" MinWidth="0" MinHeight="0" IsActive="True" HorizontalAlignment="Center" />
+                                    <TextBlock Text="正在切换模型" HorizontalAlignment="Center" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="PreviewLoadingStageText"
+                                               Text="正在读取模型..."
+                                               HorizontalAlignment="Center"
+                                               FontSize="12"
+                                               Opacity="0.62" />
+                                </StackPanel>
+                            </Grid>
                         </Grid>
                     </Grid>
 
@@ -416,9 +462,16 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                <StackPanel x:Name="ModelInfoHeaderContent" Orientation="Horizontal" Spacing="7">
                                     <SymbolIcon Symbol="Document" />
                                     <TextBlock Text="模型信息" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <StackPanel x:Name="ModelInfoLoadingHeader"
+                                            Orientation="Horizontal"
+                                            Spacing="7"
+                                            Visibility="Collapsed">
+                                    <ProgressRing Width="16" Height="16" MinWidth="0" MinHeight="0" IsActive="True" />
+                                    <TextBlock Text="正在切换模型" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <TextBlock x:Name="InfoSummaryText"
                                            Grid.Column="1"
@@ -443,7 +496,8 @@
                             </Grid>
                         </Expander.Header>
 
-                        <Grid Padding="8,4,8,10" RowSpacing="9">
+                        <Grid Padding="8,4,8,10">
+                            <Grid x:Name="ModelInfoContent" RowSpacing="9">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="1" />
@@ -549,11 +603,42 @@
                                     <TextBlock x:Name="InfoGpuValue" Text="—" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Grid>
+                            </Grid>
+
+                            <StackPanel x:Name="ModelInfoLoadingContent"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal"
+                                        Spacing="9"
+                                        Visibility="Collapsed">
+                                <ProgressRing Width="20" Height="20" MinWidth="0" MinHeight="0" IsActive="True" />
+                                <TextBlock x:Name="ModelInfoLoadingStageText"
+                                           Text="正在读取模型..."
+                                           FontSize="13"
+                                           Opacity="0.72" />
+                            </StackPanel>
                         </Grid>
                     </Expander>
                 </Grid>
             </Border>
         </Grid>
+
+        <InfoBar x:Name="OperationNotificationBar"
+                 Grid.RowSpan="3"
+                 Margin="0,60,16,0"
+                 HorizontalAlignment="Right"
+                 VerticalAlignment="Top"
+                 MaxWidth="520"
+                 MinWidth="320"
+                 Canvas.ZIndex="20"
+                 AutomationProperties.LiveSetting="Polite"
+                 IsOpen="False"
+                 IsClosable="True"
+                 Opacity="0">
+            <InfoBar.RenderTransform>
+                <CompositeTransform x:Name="OperationNotificationTransform" TranslateY="-8" />
+            </InfoBar.RenderTransform>
+        </InfoBar>
 
         <InfoBar x:Name="StatusBar"
                  Grid.Row="2"

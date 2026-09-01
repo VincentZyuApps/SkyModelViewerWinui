@@ -27,7 +27,7 @@ const originalConsole = {
 }
 const sessionId = crypto.randomUUID()
 let sequence = 0
-let config: DebugConfig = { consoleEnabled: false, fileEnabled: false, consoleLevel: 'debug', fileLevel: 'debug' }
+let config: DebugConfig = { consoleEnabled: import.meta.env.DEV, fileEnabled: false, consoleLevel: 'debug', fileLevel: 'debug' }
 let queue: LogEvent[] = []
 let queuedBytes = 0
 let flushTimer: number | undefined
@@ -40,7 +40,7 @@ function queryConfig(base: DebugConfig): DebugConfig {
     return value && value in rank ? value : fallback
   }
   return {
-    consoleEnabled: query.has('debug-console-log') || base.consoleEnabled,
+    consoleEnabled: import.meta.env.DEV || query.has('debug-console-log') || base.consoleEnabled,
     fileEnabled: query.has('debug-file-log') || base.fileEnabled,
     consoleLevel: readLevel('console-log-level', base.consoleLevel),
     fileLevel: readLevel('file-log-level', base.fileLevel),
