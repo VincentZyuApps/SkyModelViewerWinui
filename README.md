@@ -30,17 +30,25 @@ npm run dev
 
 WebUI 提供白模、颜色、线框、三栏左右和三栏上下五种视图，以及方向箭头、主题切换和接近 Blender 习惯的视图控制。颜色模式会从本机材质定义解析贴图，并在浏览器中解码支持的 KTX/BC4/BC7 数据。
 
-> WebUI · Three.js / WebGL ↓ 彩虹斗篷三栏模型预览
+> WebUI · Three.js / WebGL ↓ 猫头鹰发型白模预览
 
-![WebUI Three.js/WebGL 彩虹斗篷三栏模型预览](docs/images/preview/preview.rainbow-cape.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL 猫头鹰发型白模预览](docs/images/preview/preview.owl-hair.webui.threejs.webgl.png)
 
-> WebUI · Three.js / WebGL ↓ 向日葵花盆三栏模型预览
+> WebUI · Three.js / WebGL ↓ 向日葵花盆颜色预览
 
-![WebUI Three.js/WebGL 向日葵花盆三栏模型预览](docs/images/preview/preview.sunflower-pot.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL 向日葵花盆颜色预览](docs/images/preview/preview.sunflower-pot.webui.threejs.webgl.png)
 
-> WebUI · Three.js / WebGL ↓ 鹿头三栏模型预览
+> WebUI · Three.js / WebGL ↓ Kizuna AI TV 线框预览
 
-![WebUI Three.js/WebGL 鹿头三栏模型预览](docs/images/preview/preview.deer-head.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL Kizuna AI TV 线框预览](docs/images/preview/preview.kizunaai-tv.webui.threejs.webgl.png)
+
+> WebUI · Three.js / WebGL ↓ 彩虹斗篷三栏左右预览
+
+![WebUI Three.js/WebGL 彩虹斗篷三栏左右预览](docs/images/preview/preview.rainbow-cape.webui.threejs.webgl.png)
+
+> WebUI · Three.js / WebGL ↓ 鹿头三栏上下预览
+
+![WebUI Three.js/WebGL 鹿头三栏上下预览](docs/images/preview/preview.deer-head.webui.threejs.webgl.png)
 
 调试日志默认关闭。需要排查问题时仍通过开发命令启用：
 
@@ -59,17 +67,25 @@ npm run dev -- --debug-console-log --debug-file-log --console-log-level=debug --
 
 WinUI 应用会把 Sky 路径和 `跟随系统`、`浅色模式`、`深色模式`主题设置保存到可执行文件同级的 `settings.yaml`；首次运行且文件不存在时默认使用 `跟随系统` 并自动创建。
 
-> WinUI 3 · Vortice / Direct3D 11 ↓ 彩虹斗篷三栏模型预览
+> WinUI 3 · Vortice / Direct3D 11 ↓ 猫头鹰发型白模预览
 
-![WinUI Vortice/D3D11 彩虹斗篷三栏模型预览](docs/images/preview/preview.rainbow-cape.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 猫头鹰发型白模预览](docs/images/preview/preview.owl-hair.winui.vortice.d3d11.png)
 
-> WinUI 3 · Vortice / Direct3D 11 ↓ 向日葵花盆三栏模型预览
+> WinUI 3 · Vortice / Direct3D 11 ↓ 向日葵花盆颜色预览
 
-![WinUI Vortice/D3D11 向日葵花盆三栏模型预览](docs/images/preview/preview.sunflower-pot.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 向日葵花盆颜色预览](docs/images/preview/preview.sunflower-pot.winui.vortice.d3d11.png)
 
-> WinUI 3 · Vortice / Direct3D 11 ↓ 鹿头三栏模型预览
+> WinUI 3 · Vortice / Direct3D 11 ↓ Kizuna AI TV 线框预览
 
-![WinUI Vortice/D3D11 鹿头三栏模型预览](docs/images/preview/preview.deer-head.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 Kizuna AI TV 线框预览](docs/images/preview/preview.kizunaai-tv.winui.vortice.d3d11.png)
+
+> WinUI 3 · Vortice / Direct3D 11 ↓ 彩虹斗篷三栏左右预览
+
+![WinUI Vortice/D3D11 彩虹斗篷三栏左右预览](docs/images/preview/preview.rainbow-cape.winui.vortice.d3d11.png)
+
+> WinUI 3 · Vortice / Direct3D 11 ↓ 鹿头三栏上下预览
+
+![WinUI Vortice/D3D11 鹿头三栏上下预览](docs/images/preview/preview.deer-head.winui.vortice.d3d11.png)
 
 ## 🧰 技术栈与依赖
 

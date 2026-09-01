@@ -30,17 +30,25 @@ Open `http://127.0.0.1:62019/` as printed by the terminal, then select the Sky i
 
 The WebUI provides white, color, wireframe, three-column horizontal, and three-row vertical views, plus orientation arrows, theme switching, and Blender-style viewport controls. Color mode resolves local material definitions and decodes supported KTX/BC4/BC7 textures in the browser.
 
-> WebUI · Three.js / WebGL ↓ Rainbow cape three-view model preview
+> WebUI · Three.js / WebGL ↓ Owl hairstyle white model preview
 
-![WebUI Three.js/WebGL rainbow cape three-view model preview](docs/images/preview/preview.rainbow-cape.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL owl hairstyle white model preview](docs/images/preview/preview.owl-hair.webui.threejs.webgl.png)
 
-> WebUI · Three.js / WebGL ↓ Sunflower pot three-view model preview
+> WebUI · Three.js / WebGL ↓ Sunflower pot color preview
 
-![WebUI Three.js/WebGL sunflower pot three-view model preview](docs/images/preview/preview.sunflower-pot.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL sunflower pot color preview](docs/images/preview/preview.sunflower-pot.webui.threejs.webgl.png)
 
-> WebUI · Three.js / WebGL ↓ Deer head three-view model preview
+> WebUI · Three.js / WebGL ↓ Kizuna AI TV wireframe preview
 
-![WebUI Three.js/WebGL deer head three-view model preview](docs/images/preview/preview.deer-head.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL Kizuna AI TV wireframe preview](docs/images/preview/preview.kizunaai-tv.webui.threejs.webgl.png)
+
+> WebUI · Three.js / WebGL ↓ Rainbow cape horizontal three-view preview
+
+![WebUI Three.js/WebGL rainbow cape horizontal three-view preview](docs/images/preview/preview.rainbow-cape.webui.threejs.webgl.png)
+
+> WebUI · Three.js / WebGL ↓ Deer head vertical three-view preview
+
+![WebUI Three.js/WebGL deer head vertical three-view preview](docs/images/preview/preview.deer-head.webui.threejs.webgl.png)
 
 Debug logging is disabled by default. Enable it through the same development command when diagnosing a problem:
 
@@ -59,17 +67,25 @@ File logs rotate at 10 MiB and retain only the newest five files. Configure thei
 
 The WinUI app stores the Sky path and the System, Light, or Dark theme preference in `settings.yaml` beside the executable. It defaults to System on first run and creates the file automatically when it is missing.
 
-> WinUI 3 · Vortice / Direct3D 11 ↓ Rainbow cape three-view model preview
+> WinUI 3 · Vortice / Direct3D 11 ↓ Owl hairstyle white model preview
 
-![WinUI Vortice/D3D11 rainbow cape three-view model preview](docs/images/preview/preview.rainbow-cape.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 owl hairstyle white model preview](docs/images/preview/preview.owl-hair.winui.vortice.d3d11.png)
 
-> WinUI 3 · Vortice / Direct3D 11 ↓ Sunflower pot three-view model preview
+> WinUI 3 · Vortice / Direct3D 11 ↓ Sunflower pot color preview
 
-![WinUI Vortice/D3D11 sunflower pot three-view model preview](docs/images/preview/preview.sunflower-pot.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 sunflower pot color preview](docs/images/preview/preview.sunflower-pot.winui.vortice.d3d11.png)
 
-> WinUI 3 · Vortice / Direct3D 11 ↓ Deer head three-view model preview
+> WinUI 3 · Vortice / Direct3D 11 ↓ Kizuna AI TV wireframe preview
 
-![WinUI Vortice/D3D11 deer head three-view model preview](docs/images/preview/preview.deer-head.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 Kizuna AI TV wireframe preview](docs/images/preview/preview.kizunaai-tv.winui.vortice.d3d11.png)
+
+> WinUI 3 · Vortice / Direct3D 11 ↓ Rainbow cape horizontal three-view preview
+
+![WinUI Vortice/D3D11 rainbow cape horizontal three-view preview](docs/images/preview/preview.rainbow-cape.winui.vortice.d3d11.png)
+
+> WinUI 3 · Vortice / Direct3D 11 ↓ Deer head vertical three-view preview
+
+![WinUI Vortice/D3D11 deer head vertical three-view preview](docs/images/preview/preview.deer-head.winui.vortice.d3d11.png)
 
 ## 🧰 Technology stack and dependencies
 
