@@ -9,15 +9,25 @@ Sky Model Viewer indexes and previews model resources from a local installation 
   <img src="docs/images/brand/sky-model-viewer.logo-03d.png" alt="Sky Model Viewer logo" width="360">
 </p>
 
-## 🌐 WebUI: clone and run locally
+## 🙏 Upstream project and credits
 
-The WebUI is supported only when run from a local clone through the Vite development server. This project does not provide GitHub Pages, a hosted demo, or a web bundle containing game models or textures.
+This project is based on and inspired by **kfhammond/SkyModelViewer**:
+
+**Upstream repository: <https://github.com/kfhammond/SkyModelViewer>**
+
+Thank you to the original author for open-sourcing this Sky model viewer.
+
+> **About the fork relationship**: this repository is maintained independently. Leaving the upstream fork network keeps repository search, collaborator display, and contribution history clear; the upstream source and credit remain in this section.
+
+## 🌐 WebUI: run locally or deploy statically
+
+The WebUI can run through the local Vite development server, or be built as a static site and deployed (for example, to GitHub Pages). The project does not ship a web bundle containing game models or textures; all models and textures are read from your local client.
 
 Requirements:
 
 - Node.js and npm.
 - A Chromium-based browser with the File System Access API, such as Microsoft Edge or Google Chrome.
-- Your own legally installed Steam copy of *Sky: Children of the Light*.
+- Your own legally installed Steam or NetEase (China) copy of *Sky: Children of the Light*.
 
 ```powershell
 git clone https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui.git
@@ -26,9 +36,22 @@ npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:62019/` as printed by the terminal, then select the Sky installation directory containing both `Sky.exe` and `data/assets`. You can index, filter, select, and render models from there. The browser remembers the directory handle locally, although it may ask for permission again after a refresh or browser restart.
+Open `http://127.0.0.1:62019/` as printed by the terminal, then choose the installation directory for your client:
+
+- Steam: the directory containing `Sky.exe` and `data/assets`.
+- NetEase China: the directory containing `Sky.exe` and `pak/initial.pak`.
+
+The WebUI selects the reader automatically: Steam reads `data/assets`, while NetEase China reads `pak/*.pak` (standard ZIP). The browser remembers the directory handle locally, although it may ask for permission again after a refresh or browser restart.
 
 The WebUI provides white, color, wireframe, three-column horizontal, and three-row vertical views, plus orientation arrows, theme switching, and Blender-style viewport controls. Color mode resolves local material definitions and decodes supported KTX/BC4/BC7 textures in the browser.
+
+Local icons: Steam clients can extract warm item icons from `UIPackedAtlas.lua` and `UIPackedAtlas*.ktx`. The NetEase icon mapping lives in the Lua 5.2 bytecode `UIPackedAtlas.lua.luac` and is not parsed yet; the icon panel shows a notice, while NetEase client loading itself works.
+
+### GitHub Pages
+
+Online entry: <https://vincentzyuapps.github.io/SkyModelViewerWinuiAndWebui/>
+
+The hosted page contains only the viewer code, not game models or textures. Use Chrome or Edge and select your local Sky installation directory there.
 
 > WebUI · Three.js / WebGL ↓ Owl hairstyle white model preview
 
