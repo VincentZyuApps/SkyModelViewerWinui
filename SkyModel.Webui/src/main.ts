@@ -11,6 +11,9 @@ import { MaterialResolver, type MeshEntry, type ObjectEntry, type ResolvedTextur
 import { OperationGate, type OperationKind, type OperationToken } from './operation'
 import { textureFromFile } from './texture'
 import { comparisonViewports } from './viewport'
+import { createNeteaseAssets, detectClient } from './client/netease'
+import { asDirectory, type ClientKind, type DirectoryHandleLike } from './client/types'
+import { initIconPanel } from './icons/panel'
 
 void initializeLogger()
 
@@ -19,6 +22,7 @@ app.innerHTML = `
   <header>
     <div class="header-brand"><img class="brand-logo" src="/brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><p id="install">未选择 Sky 安装目录</p></div></div>
     <div class="header-actions">
+      <button id="icons" class="theme">🖼️ 本地图标</button>
       <button id="theme" class="theme">🖥️ 跟随系统</button>
       <button id="restore" class="theme">↩️ 恢复上次目录</button>
       <button id="choose" class="primary">📁 选择 Sky 安装目录</button>
@@ -62,7 +66,19 @@ app.innerHTML = `
         <div id="details-loading" hidden><span class="spinner" aria-hidden="true"></span><span>模型信息将在加载完成后显示</span></div>
       </details>
     </section>
-  </main>`
+  </main>
+  <div id="icon-panel" class="icon-panel" hidden>
+    <div class="icon-backdrop" data-icon-close></div>
+    <div class="icon-dialog" role="dialog" aria-modal="true" aria-labelledby="icon-title">
+      <div class="icon-head">
+        <strong id="icon-title">本地图标</strong>
+        <input id="icon-filter" type="search" placeholder="筛选名称 / 类型 / 季节" aria-label="筛选本地图标">
+        <button id="icon-close" class="theme" type="button">关闭</button>
+      </div>
+      <p id="icon-status" class="icon-status" aria-live="polite"></p>
+      <div id="icon-grid" class="icon-grid"></div>
+    </div>
+  </div>`
 
 const choose = document.querySelector<HTMLButtonElement>('#choose')!
 const restore = document.querySelector<HTMLButtonElement>('#restore')!
@@ -114,6 +130,9 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4)); const light = new
 const directionArrows = new THREE.Group(); directionArrows.visible = false
 directionArrows.add(new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, 0xe34a4a), new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0x43a047), new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 1, 0x4385d8)); scene.add(directionArrows)
 let savedRoot: FileSystemDirectoryHandle | undefined
+let assets: DirectoryHandleLike | undefined
+let clientKind: ClientKind | undefined
+let neteaseDispose: (() => void) | undefined
 let entries: MeshEntry[] = []; let shownEntries: MeshEntry[] = []; let objectEntries: ObjectEntry[] = []; let materialResolver: MaterialResolver | undefined; let selectedEntry: MeshEntry | undefined; let renderedEntry: MeshEntry | undefined; let coloredEntry: MeshEntry | undefined; let current: THREE.Mesh | undefined; let currentData: MeshData | undefined; let currentTexture: THREE.Texture | undefined; let colorAbort: AbortController | undefined; let colorRequest = 0; let renderRequest = 0; let mode: ViewMode = 'triple-x'
 let comparisonScenes: THREE.Scene[] = []
 let pendingTextureFrame: { request: number; path: string; started: number; renderStarted: boolean } | undefined
@@ -134,6 +153,7 @@ const detailLabels: Record<DetailKey, string> = {
   texture: '颜色贴图', texturePath: '贴图路径',
 }
 let detailValues = new Map<DetailKey, string>()
+initIconPanel(() => assets && clientKind ? { assets, kind: clientKind } : undefined)
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes.toLocaleString()} B`
@@ -458,12 +478,12 @@ function resize() { renderer.setSize(stage.clientWidth, stage.clientHeight, fals
 new ResizeObserver(resize).observe(stage); resize(); frame()
 
 type IndexedEntry = ({ kind: 'mesh' } & MeshEntry) | ({ kind: 'object' } & ObjectEntry)
-async function* walk(directory: FileSystemDirectoryHandle, prefix = ''): AsyncGenerator<IndexedEntry> {
+async function* walk(directory: DirectoryHandleLike, prefix = ''): AsyncGenerator<IndexedEntry> {
   for await (const [name, handle] of directory.entries()) {
     const path = prefix ? `${prefix}/${name}` : name
-    if (handle.kind === 'directory') yield* walk(handle as FileSystemDirectoryHandle, path)
-    else if (name.toLowerCase().endsWith('.mesh') && path.includes('Data')) yield { kind: 'mesh', path, handle: handle as FileSystemFileHandle }
-    else if (name.toLowerCase() === 'objects.level.bin') yield { kind: 'object', path, handle: handle as FileSystemFileHandle }
+    if (handle.kind === 'directory') yield* walk(handle, path)
+    else if (name.toLowerCase().endsWith('.mesh') && path.includes('Data')) yield { kind: 'mesh', path, handle }
+    else if (name.toLowerCase() === 'objects.level.bin') yield { kind: 'object', path, handle }
   }
 }
 function openDirectoryDatabase(): Promise<IDBDatabase> {
@@ -488,12 +508,23 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
   try {
     progress.textContent = '正在索引...'
     await nextAnimationFrame()
-    const data = await root.getDirectoryHandle('data')
-    const assets = await data.getDirectoryHandle('assets')
+    const kind = await detectClient(root)
+    neteaseDispose?.(); neteaseDispose = undefined
+    let assetsDir: DirectoryHandleLike
+    if (kind === 'netease') {
+      const created = await createNeteaseAssets(root)
+      assetsDir = created.assets
+      neteaseDispose = created.dispose
+    } else {
+      const data = await root.getDirectoryHandle('data')
+      assetsDir = asDirectory(await data.getDirectoryHandle('assets'))
+    }
+    assets = assetsDir
+    clientKind = kind
     clearSelection(true)
     materialResolver?.dispose(); materialResolver = undefined; entries = []; objectEntries = []
     let visited = 0
-    for await (const entry of walk(assets)) {
+    for await (const entry of walk(assetsDir)) {
       if (entry.kind === 'mesh') entries.push(entry)
       else objectEntries.push(entry)
       visited++
@@ -505,15 +536,15 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
       }
     }
     entries.sort((a, b) => a.path.localeCompare(b.path)); objectEntries.sort((a, b) => a.path.localeCompare(b.path))
-    materialResolver = new MaterialResolver(assets, objectEntries)
-    install.textContent = `已选择 ${root.name}`
+    materialResolver = new MaterialResolver(assetsDir, objectEntries)
+    install.textContent = kind === 'netease' ? `已选择 ${root.name}（网易国服）` : `已选择 ${root.name}`
     filter.value = ''
     renderList()
     progress.textContent = ''
-    log.info('assets', 'index_complete', 'Sky assets indexed', { root: root.name, meshes: entries.length, objectFiles: objectEntries.length, milliseconds: performance.now() - started })
+    log.info('assets', 'index_complete', 'Sky assets indexed', { root: root.name, kind, meshes: entries.length, objectFiles: objectEntries.length, milliseconds: performance.now() - started })
     completeOperation(operation, `已索引 ${entries.length.toLocaleString()} 个模型`, 'success')
   } catch (error) {
-    const message = error instanceof DOMException && error.name === 'AbortError' ? '索引已取消' : '请选择包含 Sky.exe 与 data/assets 的目录'
+    const message = error instanceof DOMException && error.name === 'AbortError' ? '索引已取消' : '请选择包含 Sky.exe 以及 data/assets（国际服）或 pak/initial.pak（网易国服）的目录'
     progress.textContent = message
     log.error('assets', 'index_failed', 'Sky asset indexing failed', { root: root.name }, error)
     completeOperation(operation, message, 'error')
@@ -529,7 +560,7 @@ choose.addEventListener('click', async () => {
     await indexRoot(root, 'choose')
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return
-    progress.textContent = '请选择包含 Sky.exe 与 data/assets 的目录'
+    progress.textContent = '请选择包含 Sky.exe 以及 data/assets 或 pak/initial.pak 的目录'
     showNotification(progress.textContent, 'error')
   }
 })
