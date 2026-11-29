@@ -4,7 +4,10 @@
   "version": "0.3.0-beta.1",
   "type": "module",
   "scripts": {
+    "copy-wasm": "texture2ddecoder-copy-wasm public/wasm",
+    "predev": "npm run copy-wasm",
     "dev": "node scripts/dev.mjs",
+    "prebuild": "npm run copy-wasm",
     "build": "tsc && vite build",
     "test": "vitest run"
   },

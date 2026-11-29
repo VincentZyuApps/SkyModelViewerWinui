@@ -22,7 +22,7 @@ void initializeLogger()
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = `
   <header>
-    <div class="header-brand"><img class="brand-logo" src="/brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><p id="install">未选择 Sky 安装目录</p></div></div>
+    <div class="header-brand"><img class="brand-logo" src="${import.meta.env.BASE_URL}brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><p id="install">未选择 Sky 安装目录</p></div></div>
     <div class="header-actions">
       <button id="icons" class="theme">🖼️ 本地图标</button>
       <button id="theme" class="theme">🖥️ 跟随系统</button>
@@ -34,11 +34,23 @@ app.innerHTML = `
   <main>
     <aside>
       <strong id="count">未加载索引</strong><span id="progress"></span>
+      <div class="page-size-row">
+        <label for="page-size">每页显示</label>
+        <select id="page-size">
+          <option value="10">10</option>
+          <option value="20">20</option>
+          <option value="50">50</option>
+          <option value="100" selected>100</option>
+          <option value="200">200</option>
+        </select>
+      </div>
       <label class="toggle auto-load"><input id="auto-load" type="checkbox"><span></span>启动时自动加载上次目录</label>
       <label class="toggle auto-render"><input id="auto-render" type="checkbox"><span></span>切换模型时立即渲染</label>
       <label class="toggle only-icons"><input id="only-icons" type="checkbox" disabled><span></span>只显示有图标</label>
       <input id="filter" type="search" placeholder="筛选模型名称或路径" disabled>
+      <div id="pagination-top" class="mesh-pagination" aria-label="分页（顶部）"></div>
       <div id="list" aria-keyshortcuts="ArrowUp ArrowDown W S"></div>
+      <div id="pagination-bottom" class="mesh-pagination" aria-label="分页（底部）"></div>
     </aside>
     <section>
       <div class="toolbar">
@@ -92,6 +104,9 @@ const clearButton = document.querySelector<HTMLButtonElement>('#clear')!
 const autoLoad = document.querySelector<HTMLInputElement>('#auto-load')!
 const autoRender = document.querySelector<HTMLInputElement>('#auto-render')!
 const onlyIcons = document.querySelector<HTMLInputElement>('#only-icons')!
+const pageSizeSelect = document.querySelector<HTMLSelectElement>('#page-size')!
+const paginationTop = document.querySelector<HTMLElement>('#pagination-top')!
+const paginationBottom = document.querySelector<HTMLElement>('#pagination-bottom')!
 const showArrows = document.querySelector<HTMLInputElement>('#show-arrows')!
 const filter = document.querySelector<HTMLInputElement>('#filter')!
 const list = document.querySelector<HTMLDivElement>('#list')!
@@ -162,6 +177,11 @@ const detailLabels: Record<DetailKey, string> = {
   texture: '颜色贴图', texturePath: '贴图路径',
 }
 let detailValues = new Map<DetailKey, string>()
+const PAGE_SIZES = [10, 20, 50, 100, 200]
+const storedPageSize = Number(localStorage.getItem('sky-model-viewer-page-size'))
+let pageSize = PAGE_SIZES.includes(storedPageSize) ? storedPageSize : 100
+let page = 1
+pageSizeSelect.value = String(pageSize)
 initIconPanel(
   () => assets && clientKind ? { assets, kind: clientKind } : undefined,
   (entry) => openIconModel(entry),
@@ -555,6 +575,7 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
     materialResolver = new MaterialResolver(assetsDir, objectEntries)
     install.textContent = kind === 'netease' ? `已选择 ${root.name}（网易国服）` : `已选择 ${root.name}`
     filter.value = ''
+    page = 1
     renderList()
     void buildMeshIconSet()
     progress.textContent = ''
@@ -671,14 +692,74 @@ function openIconModel(entry: OutfitEntry) {
   if (!autoRender.checked || alreadySelected) void load(mesh)
 }
 
+function pageSequence(current: number, total: number): Array<number | '…'> {
+  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1)
+  const pages = new Set([1, total, current - 1, current, current + 1])
+  if (current <= 3) pages.add(2).add(3).add(4)
+  if (current >= total - 2) pages.add(total - 1).add(total - 2).add(total - 3)
+  const sorted = [...pages].filter((value) => value >= 1 && value <= total).sort((a, b) => a - b)
+  const result: Array<number | '…'> = []
+  let previous = 0
+  for (const value of sorted) {
+    if (previous && value - previous > 1) result.push('…')
+    result.push(value)
+    previous = value
+  }
+  return result
+}
+
+function pageButton(label: string, target: number, disabled = false, active = false): HTMLButtonElement {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = `page-btn${active ? ' active' : ''}`
+  button.textContent = label
+  button.disabled = disabled
+  if (active) button.setAttribute('aria-current', 'page')
+  button.addEventListener('click', () => {
+    page = target
+    renderList()
+    list.scrollTop = 0
+  })
+  return button
+}
+
+function renderPagination(totalPages: number, total: number) {
+  for (const target of [paginationTop, paginationBottom]) {
+    target.replaceChildren()
+    if (total === 0) {
+      target.hidden = true
+      continue
+    }
+    target.hidden = false
+    target.append(pageButton('上一页', page - 1, page <= 1))
+    for (const item of pageSequence(page, totalPages)) {
+      if (item === '…') {
+        const gap = document.createElement('span')
+        gap.className = 'page-gap'
+        gap.textContent = '…'
+        target.append(gap)
+      } else {
+        target.append(pageButton(String(item), item, false, item === page))
+      }
+    }
+    target.append(pageButton('下一页', page + 1, page >= totalPages))
+  }
+}
+
 function renderList() {
   const query = filter.value.trim().toLowerCase()
   const base = query ? entries.filter((entry) => entry.path.toLowerCase().includes(query)) : entries
   const iconPaths = meshIconPaths
   const matches = onlyIcons.checked ? (iconPaths ? base.filter((entry) => iconPaths.has(entry.path)) : []) : base
-  shownEntries = matches.slice(0, 100)
+  const totalPages = Math.max(1, Math.ceil(matches.length / pageSize))
+  page = Math.min(Math.max(1, page), totalPages)
+  const start = (page - 1) * pageSize
+  shownEntries = matches.slice(start, start + pageSize)
   const noun = onlyIcons.checked ? '个有图标模型' : '个模型'
-  count.textContent = shownEntries.length < matches.length ? `显示前 ${shownEntries.length.toLocaleString()} / ${matches.length.toLocaleString()} ${noun}` : `${matches.length.toLocaleString()} ${noun}`
+  count.textContent = matches.length
+    ? `第 ${page} / ${totalPages} 页 · 共 ${matches.length.toLocaleString()} ${noun}`
+    : `0 ${noun}`
+  renderPagination(totalPages, matches.length)
   meshIconObserver?.disconnect()
   list.replaceChildren(...shownEntries.map((entry) => {
     const button = document.createElement('button')
@@ -700,8 +781,16 @@ function renderList() {
     return button
   }))
 }
-filter.addEventListener('input', renderList)
-onlyIcons.addEventListener('change', renderList)
+filter.addEventListener('input', () => { page = 1; renderList() })
+onlyIcons.addEventListener('change', () => { page = 1; renderList() })
+pageSizeSelect.addEventListener('change', () => {
+  const next = Number(pageSizeSelect.value)
+  if (!PAGE_SIZES.includes(next)) return
+  pageSize = next
+  page = 1
+  localStorage.setItem('sky-model-viewer-page-size', String(next))
+  renderList()
+})
 
 async function buildMeshIconSet() {
   const index = await meshIcons

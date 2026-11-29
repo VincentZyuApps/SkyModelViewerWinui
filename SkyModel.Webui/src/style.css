@@ -1063,3 +1063,83 @@ canvas {
   display: block;
   object-fit: contain;
 }
+
+/* ===== 分页 ===== */
+.page-size-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.page-size-row label {
+  white-space: nowrap;
+}
+
+#page-size {
+  min-width: 74px;
+  padding: 5px 8px;
+  color: var(--text);
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  outline: none;
+  font-family: var(--font-mono);
+}
+
+#page-size:focus {
+  border-color: var(--blue);
+}
+
+.mesh-pagination {
+  flex: 0 0 auto;
+  min-height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.mesh-pagination[hidden] {
+  display: none;
+}
+
+.page-btn {
+  min-width: 24px;
+  padding: 3px 6px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  font-family: var(--font-mono);
+  transition: color .15s, border-color .15s, background-color .15s;
+}
+
+.page-btn:hover:not(:disabled):not(.active) {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--hover);
+}
+
+.page-btn.active {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--selected);
+  font-weight: 700;
+}
+
+.page-btn:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.page-gap {
+  min-width: 18px;
+  color: var(--faint);
+  text-align: center;
+  font-size: 11px;
+}

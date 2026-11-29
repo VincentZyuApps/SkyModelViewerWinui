@@ -48,10 +48,14 @@ function queryConfig(base: DebugConfig): DebugConfig {
 }
 
 export async function initializeLogger() {
-  try {
-    const response = await fetch('/__sky-debug/config')
-    if (response.ok) config = queryConfig(await response.json() as DebugConfig)
-  } catch { config = queryConfig(config) }
+  if (import.meta.env.DEV) {
+    try {
+      const response = await fetch('/__sky-debug/config')
+      if (response.ok) config = queryConfig(await response.json() as DebugConfig)
+    } catch { config = queryConfig(config) }
+  } else {
+    config = queryConfig(config)
+  }
   if (config.fileEnabled) installConsoleBridge()
   if (config.consoleEnabled || config.fileEnabled) {
     window.addEventListener('error', (event) => emit('error', 'window', 'uncaught_error', event.message, undefined, event.error))
