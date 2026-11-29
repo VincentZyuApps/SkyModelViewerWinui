@@ -13,6 +13,7 @@ import { textureFromFile } from './texture'
 import { comparisonViewports } from './viewport'
 import { createNeteaseAssets, detectClient } from './client/netease'
 import { asDirectory, type ClientKind, type DirectoryHandleLike } from './client/types'
+import { LAST_CLIENT_KEY, ROOT_KEYS, isClientKind, pickAutoLoad, type SavedRoots } from './client/saved-roots'
 import { initIconPanel } from './icons/panel'
 import { findMeshEntry, getMeshIconIndex, renderMeshIcon, resetMeshIconCache, type MeshIconIndex } from './icons/mesh'
 import type { OutfitEntry } from './icons/atlas'
@@ -22,11 +23,10 @@ void initializeLogger()
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = `
   <header>
-    <div class="header-brand"><img class="brand-logo" src="${import.meta.env.BASE_URL}brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><p id="install">未选择 Sky 安装目录</p></div></div>
+    <div class="header-brand"><img class="brand-logo" src="${import.meta.env.BASE_URL}brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><div class="brand-status"><p id="install">未选择 Sky 安装目录</p><span id="client-badge" class="client-badge" data-kind="none" aria-live="polite">未选择</span></div></div></div>
     <div class="header-actions">
       <button id="icons" class="theme">🖼️ 本地图标</button>
       <button id="theme" class="theme">🖥️ 跟随系统</button>
-      <button id="restore" class="theme">↩️ 恢复上次目录</button>
       <button id="choose" class="primary">📁 选择 Sky 安装目录</button>
     </div>
   </header>
@@ -34,6 +34,10 @@ app.innerHTML = `
   <main>
     <aside>
       <strong id="count">未加载索引</strong><span id="progress"></span>
+      <div class="restore-row" aria-label="恢复已记住的客户端">
+        <button id="restore-steam" class="theme restore-btn" type="button" disabled>↩️ 恢复国际服</button>
+        <button id="restore-netease" class="theme restore-btn" type="button" disabled>↩️ 恢复网易国服</button>
+      </div>
       <div class="page-size-row">
         <label for="page-size">每页显示</label>
         <select id="page-size">
@@ -44,7 +48,7 @@ app.innerHTML = `
           <option value="200">200</option>
         </select>
       </div>
-      <label class="toggle auto-load"><input id="auto-load" type="checkbox"><span></span>启动时自动加载上次目录</label>
+      <label class="toggle auto-load"><input id="auto-load" type="checkbox"><span></span>启动时自动加载上次使用的客户端</label>
       <label class="toggle auto-render"><input id="auto-render" type="checkbox"><span></span>切换模型时立即渲染</label>
       <label class="toggle only-icons"><input id="only-icons" type="checkbox" disabled><span></span>只显示有图标</label>
       <input id="filter" type="search" placeholder="筛选模型名称或路径" disabled>
@@ -97,7 +101,9 @@ app.innerHTML = `
   </div>`
 
 const choose = document.querySelector<HTMLButtonElement>('#choose')!
-const restore = document.querySelector<HTMLButtonElement>('#restore')!
+const restoreSteam = document.querySelector<HTMLButtonElement>('#restore-steam')!
+const restoreNetease = document.querySelector<HTMLButtonElement>('#restore-netease')!
+const clientBadge = document.querySelector<HTMLElement>('#client-badge')!
 const themeButton = document.querySelector<HTMLButtonElement>('#theme')!
 const renderButton = document.querySelector<HTMLButtonElement>('#render')!
 const clearButton = document.querySelector<HTMLButtonElement>('#clear')!
@@ -150,7 +156,7 @@ renderer.domElement.addEventListener('webglcontextrestored', () => log.info('web
 scene.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4)); const light = new THREE.DirectionalLight(0xffffff, 2.2); light.position.set(3, 5, 4); scene.add(light)
 const directionArrows = new THREE.Group(); directionArrows.visible = false
 directionArrows.add(new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, 0xe34a4a), new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0x43a047), new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 1, 0x4385d8)); scene.add(directionArrows)
-let savedRoot: FileSystemDirectoryHandle | undefined
+let savedRoots: SavedRoots = {}
 let assets: DirectoryHandleLike | undefined
 let clientKind: ClientKind | undefined
 let neteaseDispose: (() => void) | undefined
@@ -186,6 +192,50 @@ initIconPanel(
   () => assets && clientKind ? { assets, kind: clientKind } : undefined,
   (entry) => openIconModel(entry),
 )
+
+function clientLabel(kind: ClientKind): string {
+  return kind === 'netease' ? '网易国服' : '国际服'
+}
+
+function activeRootName(): string {
+  return (clientKind && savedRoots[clientKind]?.name) || 'Sky 安装目录'
+}
+
+function updateClientBadge(kind?: ClientKind) {
+  if (kind) {
+    clientBadge.textContent = clientLabel(kind)
+    clientBadge.dataset.kind = kind
+    return
+  }
+  const hasSaved = Boolean(savedRoots.steam || savedRoots.netease)
+  clientBadge.textContent = hasSaved ? '未加载' : '未选择'
+  clientBadge.dataset.kind = hasSaved ? 'idle' : 'none'
+}
+
+function updateSavedSummary() {
+  if (clientKind) {
+    install.textContent = `已选择 ${activeRootName()}`
+    return
+  }
+  const saved = [
+    savedRoots.steam ? '国际服' : '',
+    savedRoots.netease ? '网易国服' : '',
+  ].filter(Boolean)
+  install.textContent = saved.length
+    ? `已记住：${saved.join(' / ')}，可恢复`
+    : '未选择 Sky 安装目录'
+}
+
+function updateRestoreButtons() {
+  const busy = operationGate.current !== undefined
+  const bind = (button: HTMLButtonElement, kind: ClientKind) => {
+    const root = savedRoots[kind]
+    button.disabled = busy || !root
+    button.title = root ? `恢复 ${root.name}（${clientLabel(kind)}）` : `未记住${clientLabel(kind)}目录`
+  }
+  bind(restoreSteam, 'steam')
+  bind(restoreNetease, 'netease')
+}
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes.toLocaleString()} B`
@@ -257,7 +307,7 @@ function showSelectedDetails(entry: MeshEntry) {
   const parts = entry.path.split('/')
   const packageName = parts[0] || '未知'
   const directory = parts.slice(1, -1).join('/') || '资源包根目录'
-  const rootName = savedRoot?.name ?? 'Sky 安装目录'
+  const rootName = activeRootName()
   selectedFileInfo = undefined; currentGeometryInfo = undefined; currentMaterialInfo = undefined; currentMaterialStatus = '等待渲染'; detailSummaryText = '已选择，等待渲染'
   setDetails({
     package: packageName, directory, format: '.mesh', relativePath: entry.path, materialStatus: '等待渲染',
@@ -329,7 +379,7 @@ copyInfoButton.addEventListener('click', async (event) => {
   if (!selectedEntry) return
   try {
     const json = JSON.stringify(buildModelInfo({
-      rootName: savedRoot?.name ?? 'Sky 安装目录', entryPath: selectedEntry.path, file: selectedFileInfo,
+      rootName: activeRootName(), entryPath: selectedEntry.path, file: selectedFileInfo,
       geometry: currentGeometryInfo, material: currentMaterialInfo, materialStatus: currentMaterialStatus, renderer: rendererInfo(),
     }), null, 2)
     await writeClipboard(json); updateCopyInfoButton(true); window.setTimeout(() => updateCopyInfoButton(false), 1600)
@@ -411,8 +461,7 @@ function updateBusyUi() {
   const loadingModel = active?.kind === 'render'
   const loadingColor = active?.kind === 'color'
   choose.disabled = busy
-  restore.disabled = busy || !savedRoot
-  restore.title = savedRoot ? `恢复 ${savedRoot.name}` : '尚未保存 Sky 安装目录'
+  updateRestoreButtons()
   filter.disabled = busy || entries.length === 0
   list.toggleAttribute('inert', busy)
   list.setAttribute('aria-busy', String(busy))
@@ -421,7 +470,6 @@ function updateBusyUi() {
   for (const button of modeButtons) button.disabled = loadingModel || loadingColor
   modeBusy.classList.toggle('is-active', loadingColor)
   updateHeaderAction(choose, indexing && indexSource === 'choose', '📁 选择 Sky 安装目录')
-  updateHeaderAction(restore, indexing && indexSource === 'restore', '↩️ 恢复上次目录')
   updateRenderButton(loadingModel)
 }
 
@@ -526,21 +574,47 @@ function openDirectoryDatabase(): Promise<IDBDatabase> {
     request.onerror = () => reject(request.error)
   })
 }
-async function readSavedRoot(): Promise<FileSystemDirectoryHandle | undefined> {
-  const db = await openDirectoryDatabase()
-  return await new Promise((resolve, reject) => { const request = db.transaction('settings').objectStore('settings').get('sky-root'); request.onsuccess = () => resolve(request.result as FileSystemDirectoryHandle | undefined); request.onerror = () => reject(request.error) })
+function readSetting<T>(db: IDBDatabase, key: string): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    const request = db.transaction('settings').objectStore('settings').get(key)
+    request.onsuccess = () => resolve(request.result as T | undefined)
+    request.onerror = () => reject(request.error)
+  })
 }
-async function saveRoot(root: FileSystemDirectoryHandle) {
+async function readSavedRoots(): Promise<{ roots: SavedRoots; last?: ClientKind }> {
   const db = await openDirectoryDatabase()
-  await new Promise<void>((resolve, reject) => { const transaction = db.transaction('settings', 'readwrite'); transaction.objectStore('settings').put(root, 'sky-root'); transaction.oncomplete = () => resolve(); transaction.onerror = () => reject(transaction.error) })
+  const [steam, netease, last] = await Promise.all([
+    readSetting<FileSystemDirectoryHandle>(db, ROOT_KEYS.steam),
+    readSetting<FileSystemDirectoryHandle>(db, ROOT_KEYS.netease),
+    readSetting<string>(db, LAST_CLIENT_KEY),
+  ])
+  return { roots: { steam, netease }, last: isClientKind(last) ? last : undefined }
 }
-async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 'restore' | 'startup') {
+async function saveRoot(kind: ClientKind, root: FileSystemDirectoryHandle) {
+  const db = await openDirectoryDatabase()
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction('settings', 'readwrite')
+    transaction.objectStore('settings').put(root, ROOT_KEYS[kind])
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => reject(transaction.error)
+  })
+}
+async function saveLastClient(kind: ClientKind) {
+  const db = await openDirectoryDatabase()
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction('settings', 'readwrite')
+    transaction.objectStore('settings').put(kind, LAST_CLIENT_KEY)
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => reject(transaction.error)
+  })
+}
+async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 'restore' | 'startup', knownKind?: ClientKind) {
   const started = performance.now()
   const operation = beginOperation('index', '正在索引 Sky 资源...', source)
   try {
     progress.textContent = '正在索引...'
     await nextAnimationFrame()
-    const kind = await detectClient(root)
+    const kind = knownKind ?? await detectClient(root)
     neteaseDispose?.(); neteaseDispose = undefined
     let assetsDir: DirectoryHandleLike
     if (kind === 'netease') {
@@ -573,7 +647,9 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
     }
     entries.sort((a, b) => a.path.localeCompare(b.path)); objectEntries.sort((a, b) => a.path.localeCompare(b.path))
     materialResolver = new MaterialResolver(assetsDir, objectEntries)
-    install.textContent = kind === 'netease' ? `已选择 ${root.name}（网易国服）` : `已选择 ${root.name}`
+    updateRestoreButtons()
+    updateSavedSummary()
+    updateClientBadge(kind)
     filter.value = ''
     page = 1
     renderList()
@@ -593,40 +669,60 @@ choose.addEventListener('click', async () => {
   try {
     const root = await window.showDirectoryPicker({ mode: 'read' })
     await root.getFileHandle('Sky.exe')
-    savedRoot = root
-    await saveRoot(root)
-    await indexRoot(root, 'choose')
+    const kind = await detectClient(root)
+    savedRoots[kind] = root
+    await saveRoot(kind, root)
+    updateRestoreButtons()
+    updateSavedSummary()
+    await indexRoot(root, 'choose', kind)
+    await saveLastClient(kind).catch(() => undefined)
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return
     progress.textContent = '请选择包含 Sky.exe 以及 data/assets 或 pak/initial.pak 的目录'
     showNotification(progress.textContent, 'error')
   }
 })
-restore.addEventListener('click', async () => {
-  if (!savedRoot || operationGate.current) return
-  await restoreSavedRoot(true)
+restoreSteam.addEventListener('click', () => {
+  if (!operationGate.current) void restoreSavedRoot('steam', true)
 })
-async function restoreSavedRoot(requestAccess: boolean) {
-  if (!savedRoot) return
+restoreNetease.addEventListener('click', () => {
+  if (!operationGate.current) void restoreSavedRoot('netease', true)
+})
+async function restoreSavedRoot(kind: ClientKind, requestAccess: boolean) {
+  const root = savedRoots[kind]
+  const label = clientLabel(kind)
+  if (!root) {
+    showNotification(`未记住${label}目录`, 'warning')
+    return
+  }
   try {
-    const permission = await savedRoot.queryPermission({ mode: 'read' })
-    if (permission !== 'granted' && (!requestAccess || await savedRoot.requestPermission({ mode: 'read' }) !== 'granted')) {
-      progress.textContent = '已记住上次目录，点击“恢复上次目录”重新授权'
-      showNotification(progress.textContent, 'warning')
+    const permission = await root.queryPermission({ mode: 'read' })
+    if (permission !== 'granted' && (!requestAccess || await root.requestPermission({ mode: 'read' }) !== 'granted')) {
+      install.textContent = `已记住${label}目录，点击恢复以授权`
+      showNotification(`需要授权才能恢复${label}目录`, 'warning')
       return
     }
-    await savedRoot.getFileHandle('Sky.exe'); await indexRoot(savedRoot, requestAccess ? 'restore' : 'startup')
+    await root.getFileHandle('Sky.exe')
+    const detected = await detectClient(root)
+    if (detected !== kind) {
+      showNotification(`该目录检测为${clientLabel(detected)}，请使用对应恢复按钮`, 'error')
+      return
+    }
+    await indexRoot(root, requestAccess ? 'restore' : 'startup', kind)
+    await saveLastClient(kind).catch(() => undefined)
   } catch {
-    progress.textContent = '上次目录不可用，请重新选择 Sky 安装目录'
-    showNotification(progress.textContent, 'error')
+    install.textContent = `${label}目录不可用，请重新选择`
+    showNotification(`${label}目录不可用，请重新选择`, 'error')
   }
 }
-void readSavedRoot().then(async (root) => {
-  savedRoot = root
+void readSavedRoots().then(async ({ roots, last }) => {
+  savedRoots = roots
+  updateRestoreButtons()
+  updateClientBadge()
+  updateSavedSummary()
+  const autoKind = pickAutoLoad(roots, last, autoLoad.checked)
+  if (autoKind) await restoreSavedRoot(autoKind, false)
   updateBusyUi()
-  if (!root) return
-  install.textContent = `已记住 ${root.name}，可恢复目录`
-  if (autoLoad.checked) await restoreSavedRoot(false)
 }).catch(() => undefined)
 const meshIconTargets = new WeakMap<HTMLElement, MeshEntry>()
 const meshIconObserver = typeof IntersectionObserver === 'undefined'

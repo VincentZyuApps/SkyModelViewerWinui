@@ -41,7 +41,7 @@ Open `http://127.0.0.1:62019/` as printed by the terminal, then choose the insta
 - Steam: the directory containing `Sky.exe` and `data/assets`.
 - NetEase China: the directory containing `Sky.exe` and `pak/initial.pak`.
 
-The WebUI selects the reader automatically: Steam reads `data/assets`, while NetEase China reads `pak/*.pak` (standard ZIP). The browser remembers the directory handle locally, although it may ask for permission again after a refresh or browser restart.
+The WebUI selects the reader automatically: Steam reads `data/assets`, while NetEase China reads `pak/*.pak` (standard ZIP). The browser remembers the Steam and NetEase directories separately; use the left-side "Restore Steam" / "Restore NetEase" buttons to switch, and startup restores the last used client by default. The browser may ask for permission again after a refresh or browser restart.
 
 The WebUI provides white, color, wireframe, three-column horizontal, and three-row vertical views, plus orientation arrows, theme switching, and Blender-style viewport controls. Color mode resolves local material definitions and decodes supported KTX/BC4/BC7 textures in the browser.
 

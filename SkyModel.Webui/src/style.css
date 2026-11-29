@@ -1143,3 +1143,62 @@ canvas {
   text-align: center;
   font-size: 11px;
 }
+
+/* ===== 客户端状态 / 双恢复 ===== */
+.brand-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.client-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.client-badge[data-kind="steam"] {
+  color: var(--blue);
+  border-color: var(--selected-border);
+  background: var(--selected);
+}
+
+.client-badge[data-kind="netease"] {
+  color: #a85a00;
+  border-color: #e8bc74;
+  background: #fff4e5;
+}
+
+:root[data-theme="dark"] .client-badge[data-kind="netease"] {
+  color: #ffc06a;
+  border-color: #7a5a2b;
+  background: #3a2c1a;
+}
+
+.restore-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.restore-btn {
+  min-width: 0;
+  padding: 6px 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.restore-btn:disabled {
+  opacity: .45;
+  cursor: default;
+}
