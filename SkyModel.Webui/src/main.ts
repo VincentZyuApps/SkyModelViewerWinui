@@ -471,6 +471,7 @@ function updateBusyUi() {
   modeBusy.classList.toggle('is-active', loadingColor)
   updateHeaderAction(choose, indexing && indexSource === 'choose', '📁 选择 Sky 安装目录')
   updateRenderButton(loadingModel)
+  if (indexing) install.textContent = '⏳ 正在加载...'
 }
 
 function beginOperation(kind: OperationKind, message: string, source?: 'choose' | 'restore' | 'startup') {
