@@ -644,7 +644,8 @@ section {
   min-width: 0;
   flex: 1 1 auto;
   font-size: 13px;
-  line-height: 18px;
+  line-height: 1;
+  box-sizing: border-box;
 }
 
 .notification.success {
@@ -932,7 +933,8 @@ canvas {
 
 .icon-card strong {
   font-size: 12px;
-  line-height: 18px;
+  line-height: 1;
+  box-sizing: border-box;
 }
 
 .icon-card span {
@@ -1150,20 +1152,28 @@ canvas {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-height: 22px;
+}
+
+.brand-status p {
+  margin: 0;
+  line-height: 22px;
 }
 
 .client-badge {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  padding: 1px 8px;
+  height: 22px;
+  padding: 0 8px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface-soft);
   color: var(--muted);
   font-size: 11px;
   font-weight: 700;
-  line-height: 18px;
+  line-height: 1;
+  box-sizing: border-box;
 }
 
 .client-badge[data-kind="steam"] {

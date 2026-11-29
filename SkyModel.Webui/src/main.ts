@@ -25,7 +25,7 @@ app.innerHTML = `
   <header>
     <div class="header-brand"><img class="brand-logo" src="${import.meta.env.BASE_URL}brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><div class="brand-status"><p id="install">未选择 Sky 安装目录</p><span id="client-badge" class="client-badge" data-kind="none" aria-live="polite">未选择</span></div></div></div>
     <div class="header-actions">
-      <button id="icons" class="theme">🖼️ 本地图标</button>
+      <button id="icons" class="theme">🖼️ 本地图标索引</button>
       <button id="theme" class="theme">🖥️ 跟随系统</button>
       <button id="choose" class="primary">📁 选择 Sky 安装目录</button>
     </div>
@@ -35,7 +35,7 @@ app.innerHTML = `
     <aside>
       <strong id="count">未加载索引</strong><span id="progress"></span>
       <div class="restore-row" aria-label="恢复已记住的客户端">
-        <button id="restore-steam" class="theme restore-btn" type="button" disabled>↩️ 恢复国际服</button>
+        <button id="restore-steam" class="theme restore-btn" type="button" disabled>↩️ 恢复TGC国际服</button>
         <button id="restore-netease" class="theme restore-btn" type="button" disabled>↩️ 恢复网易国服</button>
       </div>
       <div class="page-size-row">
@@ -194,7 +194,7 @@ initIconPanel(
 )
 
 function clientLabel(kind: ClientKind): string {
-  return kind === 'netease' ? '网易国服' : '国际服'
+  return kind === 'netease' ? '网易国服' : 'TGC国际服'
 }
 
 function activeRootName(): string {
@@ -203,12 +203,12 @@ function activeRootName(): string {
 
 function updateClientBadge(kind?: ClientKind) {
   if (kind) {
-    clientBadge.textContent = clientLabel(kind)
+    clientBadge.textContent = kind === 'netease' ? '🏮 网易国服' : '🌍 TGC国际服'
     clientBadge.dataset.kind = kind
     return
   }
   const hasSaved = Boolean(savedRoots.steam || savedRoots.netease)
-  clientBadge.textContent = hasSaved ? '未加载' : '未选择'
+  clientBadge.textContent = hasSaved ? '⏳ 未加载' : '❔ 未选择'
   clientBadge.dataset.kind = hasSaved ? 'idle' : 'none'
 }
 
@@ -218,7 +218,7 @@ function updateSavedSummary() {
     return
   }
   const saved = [
-    savedRoots.steam ? '国际服' : '',
+    savedRoots.steam ? 'TGC国际服' : '',
     savedRoots.netease ? '网易国服' : '',
   ].filter(Boolean)
   install.textContent = saved.length
