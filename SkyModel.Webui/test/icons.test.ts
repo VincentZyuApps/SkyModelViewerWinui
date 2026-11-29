@@ -8,6 +8,7 @@ import {
   parseLuaNumber,
   parseOutfitRows,
 } from '../src/icons/atlas'
+import { fnv1a32, neteaseIconUrl } from '../src/icons/library'
 
 describe('icon atlas parsing', () => {
   it('parses ImageRegion entries with fractional UVs', () => {
@@ -76,5 +77,17 @@ describe('NetEase paths', () => {
   it('moves Data entries under the initial package', () => {
     expect(normalizeNeteasePath('Data/Meshes/Bin/A.mesh')).toBe('initial/Data/Meshes/Bin/A.mesh')
     expect(normalizeNeteasePath('initial/Data/Resources/OutfitDefs.json')).toBe('initial/Data/Resources/OutfitDefs.json')
+  })
+})
+
+describe('NetEase icon URLs', () => {
+  it('hashes icon names with FNV-1a 32-bit', () => {
+    expect(fnv1a32('UiOutfitBodyClassicDress')).toBe(3699852091)
+    expect(fnv1a32('UiOutfitMaskAP10QuestGiver')).toBe(3164486327)
+    expect(fnv1a32('UiOutfitPropReskinDundun')).toBe(1497589615)
+  })
+
+  it('builds the CBG icon URL', () => {
+    expect(neteaseIconUrl('UiOutfitBodyClassicDress')).toBe('https://guangyi.vincentzyu233.cn/cbg-icon/3699852091.png')
   })
 })

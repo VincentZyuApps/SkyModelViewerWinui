@@ -48,7 +48,7 @@ WebUI 会按客户端类型自动选择资源读取方式：Steam 直接读取 `
 
 WebUI 提供白模、颜色、线框、三栏左右和三栏上下五种视图，以及方向箭头、主题切换和接近 Blender 习惯的视图控制。颜色模式会从本机材质定义解析贴图，并在浏览器中解码支持的 KTX/BC4/BC7 数据。
 
-本地图标：Steam 客户端可从 `UIPackedAtlas.lua` 与 `UIPackedAtlas*.ktx` 提取并渲染暖色物品图标；网易国服的图标映射保存在 Lua 5.2 字节码 `UIPackedAtlas.lua.luac` 中，当前版本暂未解析，图标面板会明确提示，国服客户端加载本身已经可用。
+本地图标：Steam 客户端从 `UIPackedAtlas.lua` 与 `UIPackedAtlas*.ktx` 提取暖色物品图标；网易国服按 `icon` 名称的 FNV-1a 哈希从网易 CBG 图标库加载（经 `/cbg-icon/` 代理），需要本地网络可访问该图标服务。
 
 ### GitHub Pages
 

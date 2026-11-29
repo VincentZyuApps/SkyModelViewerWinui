@@ -630,7 +630,7 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
     meshIconPaths = undefined
     onlyIcons.disabled = true
     resetMeshIconCache()
-    meshIcons = kind === 'steam' ? getMeshIconIndex({ assets: assetsDir, kind }).catch(() => null) : Promise.resolve(null)
+    meshIcons = getMeshIconIndex({ assets: assetsDir, kind }).catch(() => null)
     clearSelection(true)
     materialResolver?.dispose(); materialResolver = undefined; entries = []; objectEntries = []
     let visited = 0
@@ -900,7 +900,7 @@ async function buildMeshIconSet() {
   const paths = new Set<string>()
   for (const entry of entries) {
     const outfit = index.lookup(entry.path.split('/').at(-1)!)
-    if (outfit && index.library.regions?.has(outfit.icon)) paths.add(entry.path)
+    if (outfit && index.library.supports(outfit.icon)) paths.add(entry.path)
   }
   meshIconPaths = paths
   onlyIcons.disabled = false

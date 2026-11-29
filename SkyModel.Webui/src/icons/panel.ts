@@ -185,13 +185,13 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
   }
 
   async function renderGrid(current: number) {
-    if (!library || !library.regions) {
+    if (!library) {
       grid!.replaceChildren()
       return
     }
     const query = filter!.value.trim().toLowerCase()
     const matching = library.entries.filter((entry) => {
-      if (!library!.regions?.has(entry.icon)) return false
+      if (!library!.supports(entry.icon)) return false
       if (!query) return true
       return `${entry.name} ${entry.type} ${entry.season}`.toLowerCase().includes(query)
     })

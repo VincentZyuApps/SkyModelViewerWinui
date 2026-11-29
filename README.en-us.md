@@ -45,7 +45,7 @@ The WebUI selects the reader automatically: Steam reads `data/assets`, while Net
 
 The WebUI provides white, color, wireframe, three-column horizontal, and three-row vertical views, plus orientation arrows, theme switching, and Blender-style viewport controls. Color mode resolves local material definitions and decodes supported KTX/BC4/BC7 textures in the browser.
 
-Local icons: Steam clients can extract warm item icons from `UIPackedAtlas.lua` and `UIPackedAtlas*.ktx`. The NetEase icon mapping lives in the Lua 5.2 bytecode `UIPackedAtlas.lua.luac` and is not parsed yet; the icon panel shows a notice, while NetEase client loading itself works.
+Local icons: Steam clients extract warm item icons from `UIPackedAtlas.lua` and `UIPackedAtlas*.ktx`; NetEase clients load icons from the NetEase CBG icon library by FNV-1a hashing the icon name (through the `/cbg-icon/` proxy), so the icon service must be reachable.
 
 ### GitHub Pages
 
