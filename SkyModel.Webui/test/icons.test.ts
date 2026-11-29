@@ -31,13 +31,13 @@ describe('icon atlas parsing', () => {
 
   it('filters outfit rows without names or icons', () => {
     const rows = [
-      { name: 'A', icon: 'UiA', type: 'wing', season: 'S1' },
+      { name: 'A', icon: 'UiA', type: 'wing', season: 'S1', mesh: 'Wing_A' },
       { name: '', icon: 'UiB', type: 'body' },
       { name: 'C', icon: '', type: 'body' },
       { name: 'A', icon: 'UiA2', type: 'wing' },
     ]
     expect(parseOutfitRows(rows)).toEqual([
-      { name: 'A', icon: 'UiA', type: 'wing', season: 'S1' },
+      { name: 'A', icon: 'UiA', type: 'wing', season: 'S1', mesh: 'Wing_A' },
     ])
   })
 })

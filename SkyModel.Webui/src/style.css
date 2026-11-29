@@ -142,7 +142,8 @@ aside {
 }
 
 aside .auto-load,
-aside .auto-render {
+aside .auto-render,
+aside .only-icons {
   align-self: flex-start;
   color: var(--text);
 }
@@ -947,4 +948,118 @@ canvas {
   place-items: center;
   color: var(--muted);
   font-size: 20px;
+}
+
+/* ===== 图标卡片操作 / 列表图标 ===== */
+.icon-card {
+  cursor: pointer;
+}
+
+.icon-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.icon-action {
+  grid-column: span 1;
+  min-width: 0;
+  padding: 2px 3px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 1.45;
+  font-family: inherit;
+  transition: color .15s, border-color .15s, background-color .15s;
+}
+
+.icon-action:first-child {
+  grid-column: 1 / -1;
+}
+
+.icon-action:hover:not(:disabled) {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--hover);
+}
+
+.icon-action:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.icon-feedback {
+  margin: 0;
+  padding: 6px 16px;
+  color: var(--blue);
+  font-size: 12px;
+  line-height: 1.5;
+  border-bottom: 1px solid var(--border);
+}
+
+.icon-feedback[hidden] {
+  display: none;
+}
+
+.icon-feedback.bad {
+  color: #d13438;
+}
+
+:root[data-theme="dark"] .icon-feedback.bad {
+  color: #ff8a8a;
+}
+
+.mesh {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.mesh .mesh-icon {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.mesh .mesh-icon canvas {
+  width: 28px;
+  height: 28px;
+  display: block;
+  object-fit: contain;
+}
+
+.mesh .mesh-body {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: block;
+  margin-top: 0;
+}
+
+.model-icon {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.model-icon canvas {
+  width: 24px;
+  height: 24px;
+  display: block;
+  object-fit: contain;
 }

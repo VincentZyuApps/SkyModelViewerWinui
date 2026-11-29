@@ -8,6 +8,7 @@ export type OutfitEntry = {
   icon: string
   type: string
   season: string
+  mesh: string
 }
 
 export type IconImage = {
@@ -55,6 +56,7 @@ export function parseOutfitRows(rows: unknown): OutfitEntry[] {
       icon,
       type: typeof record.type === 'string' ? record.type : '',
       season: typeof record.season === 'string' ? record.season : '',
+      mesh: typeof record.mesh === 'string' ? record.mesh : '',
     })
   }
   return entries

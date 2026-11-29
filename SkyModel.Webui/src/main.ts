@@ -14,6 +14,8 @@ import { comparisonViewports } from './viewport'
 import { createNeteaseAssets, detectClient } from './client/netease'
 import { asDirectory, type ClientKind, type DirectoryHandleLike } from './client/types'
 import { initIconPanel } from './icons/panel'
+import { findMeshEntry, getMeshIconIndex, renderMeshIcon, resetMeshIconCache, type MeshIconIndex } from './icons/mesh'
+import type { OutfitEntry } from './icons/atlas'
 
 void initializeLogger()
 
@@ -34,6 +36,7 @@ app.innerHTML = `
       <strong id="count">未加载索引</strong><span id="progress"></span>
       <label class="toggle auto-load"><input id="auto-load" type="checkbox"><span></span>启动时自动加载上次目录</label>
       <label class="toggle auto-render"><input id="auto-render" type="checkbox"><span></span>切换模型时立即渲染</label>
+      <label class="toggle only-icons"><input id="only-icons" type="checkbox" disabled><span></span>只显示有图标</label>
       <input id="filter" type="search" placeholder="筛选模型名称或路径" disabled>
       <div id="list" aria-keyshortcuts="ArrowUp ArrowDown W S"></div>
     </aside>
@@ -58,7 +61,7 @@ app.innerHTML = `
       <p id="empty">选择左侧模型后点击渲染</p>
       <details id="model-info" hidden>
         <summary class="model-info-header">
-          <div id="detail-info-header"><span id="info-chevron" aria-hidden="true"></span><strong>模型信息</strong><span id="detail-summary">已选择，等待渲染</span></div>
+          <div id="detail-info-header"><span id="info-chevron" aria-hidden="true"></span><span id="model-icon" class="model-icon" title="模型图标" aria-hidden="true">❓</span><strong>模型信息</strong><span id="detail-summary">已选择，等待渲染</span></div>
           <div id="detail-loading-header" hidden><span class="spinner" aria-hidden="true"></span><strong>正在切换模型</strong><span id="detail-loading-stage">正在读取模型...</span></div>
           <button id="copy-info" class="theme" title="将完整模型信息复制为 JSON" disabled></button>
         </summary>
@@ -76,6 +79,7 @@ app.innerHTML = `
         <button id="icon-close" class="theme" type="button">关闭</button>
       </div>
       <p id="icon-status" class="icon-status" aria-live="polite"></p>
+      <p id="icon-feedback" class="icon-feedback" hidden aria-live="polite"></p>
       <div id="icon-grid" class="icon-grid"></div>
     </div>
   </div>`
@@ -87,6 +91,7 @@ const renderButton = document.querySelector<HTMLButtonElement>('#render')!
 const clearButton = document.querySelector<HTMLButtonElement>('#clear')!
 const autoLoad = document.querySelector<HTMLInputElement>('#auto-load')!
 const autoRender = document.querySelector<HTMLInputElement>('#auto-render')!
+const onlyIcons = document.querySelector<HTMLInputElement>('#only-icons')!
 const showArrows = document.querySelector<HTMLInputElement>('#show-arrows')!
 const filter = document.querySelector<HTMLInputElement>('#filter')!
 const list = document.querySelector<HTMLDivElement>('#list')!
@@ -114,6 +119,7 @@ const stageLoadingStage = document.querySelector<HTMLElement>('#stage-loading-st
 const notification = document.querySelector<HTMLElement>('#notification')!
 const modeBusy = document.querySelector<HTMLElement>('#mode-busy')!
 const modeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-mode]')]
+const modelIcon = document.querySelector<HTMLElement>('#model-icon')!
 
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf7f8fa)
 const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 1_000_000)
@@ -133,6 +139,9 @@ let savedRoot: FileSystemDirectoryHandle | undefined
 let assets: DirectoryHandleLike | undefined
 let clientKind: ClientKind | undefined
 let neteaseDispose: (() => void) | undefined
+let meshIcons: Promise<MeshIconIndex | null> | undefined
+let meshIconPaths: Set<string> | undefined
+let modelIconRequest = 0
 let entries: MeshEntry[] = []; let shownEntries: MeshEntry[] = []; let objectEntries: ObjectEntry[] = []; let materialResolver: MaterialResolver | undefined; let selectedEntry: MeshEntry | undefined; let renderedEntry: MeshEntry | undefined; let coloredEntry: MeshEntry | undefined; let current: THREE.Mesh | undefined; let currentData: MeshData | undefined; let currentTexture: THREE.Texture | undefined; let colorAbort: AbortController | undefined; let colorRequest = 0; let renderRequest = 0; let mode: ViewMode = 'triple-x'
 let comparisonScenes: THREE.Scene[] = []
 let pendingTextureFrame: { request: number; path: string; started: number; renderStarted: boolean } | undefined
@@ -153,7 +162,10 @@ const detailLabels: Record<DetailKey, string> = {
   texture: '颜色贴图', texturePath: '贴图路径',
 }
 let detailValues = new Map<DetailKey, string>()
-initIconPanel(() => assets && clientKind ? { assets, kind: clientKind } : undefined)
+initIconPanel(
+  () => assets && clientKind ? { assets, kind: clientKind } : undefined,
+  (entry) => openIconModel(entry),
+)
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes.toLocaleString()} B`
@@ -521,6 +533,10 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
     }
     assets = assetsDir
     clientKind = kind
+    meshIconPaths = undefined
+    onlyIcons.disabled = true
+    resetMeshIconCache()
+    meshIcons = kind === 'steam' ? getMeshIconIndex({ assets: assetsDir, kind }).catch(() => null) : Promise.resolve(null)
     clearSelection(true)
     materialResolver?.dispose(); materialResolver = undefined; entries = []; objectEntries = []
     let visited = 0
@@ -540,6 +556,7 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
     install.textContent = kind === 'netease' ? `已选择 ${root.name}（网易国服）` : `已选择 ${root.name}`
     filter.value = ''
     renderList()
+    void buildMeshIconSet()
     progress.textContent = ''
     log.info('assets', 'index_complete', 'Sky assets indexed', { root: root.name, kind, meshes: entries.length, objectFiles: objectEntries.length, milliseconds: performance.now() - started })
     completeOperation(operation, `已索引 ${entries.length.toLocaleString()} 个模型`, 'success')
@@ -590,16 +607,124 @@ void readSavedRoot().then(async (root) => {
   install.textContent = `已记住 ${root.name}，可恢复目录`
   if (autoLoad.checked) await restoreSavedRoot(false)
 }).catch(() => undefined)
+const meshIconTargets = new WeakMap<HTMLElement, MeshEntry>()
+const meshIconObserver = typeof IntersectionObserver === 'undefined'
+  ? undefined
+  : new IntersectionObserver((items, observer) => {
+      for (const item of items) {
+        if (!item.isIntersecting) continue
+        observer.unobserve(item.target)
+        const entry = meshIconTargets.get(item.target as HTMLElement)
+        if (entry) void fillMeshIcon(item.target as HTMLElement, entry)
+      }
+    }, { root: list, rootMargin: '80px' })
+
+async function fillMeshIcon(element: HTMLElement, entry: MeshEntry) {
+  const index = await meshIcons
+  if (!index) {
+    element.textContent = '❓'
+    return
+  }
+  const outfit = index.lookup(entry.path.split('/').at(-1)!)
+  if (!outfit) {
+    element.textContent = '❓'
+    return
+  }
+  const canvas = await renderMeshIcon(index, outfit.icon, 40)
+  if (!canvas) {
+    element.textContent = '❓'
+    return
+  }
+  element.replaceChildren(canvas)
+}
+
+function scheduleMeshIcon(element: HTMLElement, entry: MeshEntry) {
+  meshIconTargets.set(element, entry)
+  if (meshIconObserver) meshIconObserver.observe(element)
+  else void fillMeshIcon(element, entry)
+}
+
+async function updateModelIcon(entry?: MeshEntry) {
+  const current = ++modelIconRequest
+  modelIcon.textContent = '❓'
+  if (!entry || !meshIcons) return
+  const index = await meshIcons
+  if (current !== modelIconRequest || !index) return
+  const outfit = index.lookup(entry.path.split('/').at(-1)!)
+  if (!outfit) return
+  const canvas = await renderMeshIcon(index, outfit.icon, 44)
+  if (current !== modelIconRequest || !canvas) return
+  modelIcon.replaceChildren(canvas)
+}
+
+function openIconModel(entry: OutfitEntry) {
+  if (operationGate.current) return
+  const mesh = findMeshEntry(entries, entry)
+  if (!mesh) {
+    showNotification(`没有找到 ${entry.name} 对应的模型文件`, 'error')
+    return
+  }
+  const button = [...list.querySelectorAll<HTMLButtonElement>('.mesh')]
+    .find((item) => item.dataset.path === mesh.path)
+  const alreadySelected = selectedEntry === mesh
+  select(mesh, button)
+  if (!autoRender.checked || alreadySelected) void load(mesh)
+}
+
 function renderList() {
-  const query = filter.value.trim().toLowerCase(); const matches = query ? entries.filter((entry) => entry.path.toLowerCase().includes(query)) : entries; shownEntries = matches.slice(0, 100)
-  count.textContent = shownEntries.length < matches.length ? `显示前 ${shownEntries.length.toLocaleString()} / ${matches.length.toLocaleString()} 个模型` : `${matches.length.toLocaleString()} 个模型`
-  list.replaceChildren(...shownEntries.map((entry) => { const button = document.createElement('button'); button.className = `mesh${entry === selectedEntry ? ' selected' : ''}`; button.innerHTML = `<strong>${entry.path.split('/').pop()!.replace(/\.mesh$/i, '')}</strong><span>${entry.path}</span>`; button.addEventListener('click', () => select(entry, button)); return button }))
+  const query = filter.value.trim().toLowerCase()
+  const base = query ? entries.filter((entry) => entry.path.toLowerCase().includes(query)) : entries
+  const iconPaths = meshIconPaths
+  const matches = onlyIcons.checked ? (iconPaths ? base.filter((entry) => iconPaths.has(entry.path)) : []) : base
+  shownEntries = matches.slice(0, 100)
+  const noun = onlyIcons.checked ? '个有图标模型' : '个模型'
+  count.textContent = shownEntries.length < matches.length ? `显示前 ${shownEntries.length.toLocaleString()} / ${matches.length.toLocaleString()} ${noun}` : `${matches.length.toLocaleString()} ${noun}`
+  meshIconObserver?.disconnect()
+  list.replaceChildren(...shownEntries.map((entry) => {
+    const button = document.createElement('button')
+    button.className = `mesh${entry === selectedEntry ? ' selected' : ''}`
+    button.dataset.path = entry.path
+    const icon = document.createElement('span')
+    icon.className = 'mesh-icon'
+    icon.textContent = '❓'
+    const body = document.createElement('span')
+    body.className = 'mesh-body'
+    const name = document.createElement('strong')
+    name.textContent = entry.path.split('/').pop()!.replace(/\.mesh$/i, '')
+    const path = document.createElement('span')
+    path.textContent = entry.path
+    body.append(name, path)
+    button.append(icon, body)
+    button.addEventListener('click', () => select(entry, button))
+    scheduleMeshIcon(icon, entry)
+    return button
+  }))
 }
 filter.addEventListener('input', renderList)
-function select(entry: MeshEntry, selected: HTMLButtonElement) {
+onlyIcons.addEventListener('change', renderList)
+
+async function buildMeshIconSet() {
+  const index = await meshIcons
+  if (!index) {
+    meshIconPaths = undefined
+    onlyIcons.disabled = true
+    onlyIcons.checked = false
+    renderList()
+    return
+  }
+  const paths = new Set<string>()
+  for (const entry of entries) {
+    const outfit = index.lookup(entry.path.split('/').at(-1)!)
+    if (outfit && index.library.regions?.has(outfit.icon)) paths.add(entry.path)
+  }
+  meshIconPaths = paths
+  onlyIcons.disabled = false
+  if (onlyIcons.checked) renderList()
+}
+function select(entry: MeshEntry, selected?: HTMLButtonElement) {
   if (operationGate.current) return
   const changed = selectedEntry !== entry
-  document.querySelector('.mesh.selected')?.classList.remove('selected'); selected.classList.add('selected'); selectedEntry = entry; title.textContent = entry.path.split('/').pop()!.replace(/\.mesh$/i, ''); meta.textContent = '已选择，等待渲染'; showSelectedDetails(entry); updateBusyUi()
+  document.querySelector('.mesh.selected')?.classList.remove('selected'); selected?.classList.add('selected'); selectedEntry = entry; title.textContent = entry.path.split('/').pop()!.replace(/\.mesh$/i, ''); meta.textContent = '已选择，等待渲染'; showSelectedDetails(entry); updateBusyUi(); void updateModelIcon(entry)
   if (changed && autoRender.checked) renderSelection()
 }
 function renderSelection() { if (selectedEntry && !operationGate.current) void load(selectedEntry) }
@@ -767,6 +892,8 @@ function clearSelection(force = false) {
   currentMaterialStatus = '等待渲染'
   detailSummaryText = '已选择，等待渲染'
   selectedEntry = undefined
+  modelIconRequest += 1
+  modelIcon.textContent = '❓'
   document.querySelector('.mesh.selected')?.classList.remove('selected')
   title.textContent = '未选择模型'
   meta.textContent = ''
