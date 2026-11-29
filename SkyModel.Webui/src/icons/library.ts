@@ -8,6 +8,7 @@ import {
   type IconImage,
   type OutfitEntry,
 } from './atlas'
+import { parseLuacRegions } from './luac'
 
 export type IconSource = {
   assets: DirectoryHandleLike
@@ -55,8 +56,41 @@ export async function loadIconLibrary(source: IconSource): Promise<IconLibrary> 
   const entries = parseOutfitRows(JSON.parse(await defsFile.text()))
 
   if (source.kind === 'netease') {
+    // Prefer the local client: parse UIPackedAtlas.lua.luac + BC4 atlas.
+    // Fall back to the remote CBG icon library only if the local assets are
+    // unavailable, so the viewer keeps working without network access.
+    const atlasCache = new Map<string, Promise<{ width: number; height: number; alpha: Uint8Array }>>()
+    function loadAtlas(name: string) {
+      const cached = atlasCache.get(name)
+      if (cached) return cached
+      const loading = (async () => {
+        const file = await readFile(source.assets, `initial/Data/Images/Bin/BC/${name}.ktx`)
+        if (!file) throw new Error(`缺少图标 atlas：${name}`)
+        return parseBc4Ktx(await file.arrayBuffer())
+      })()
+      atlasCache.set(name, loading)
+      return loading
+    }
+
+    const luacFile = await readFile(source.assets, 'initial/Data/Resources/UIPackedAtlas.lua.luac')
+    const regions = luacFile ? parseLuacRegions(await luacFile.arrayBuffer()) : new Map<string, AtlasRegion>()
+    const usableRegions = regions.size ? regions : null
+    const renderable = usableRegions ? entries.filter((entry) => usableRegions.has(entry.icon)).length : 0
+
+    async function render(icon: string, size = 96): Promise<IconImage | null> {
+      const region = usableRegions?.get(icon)
+      if (!region) return null
+      try {
+        const atlas = await loadAtlas(region.atlas)
+        return cropIconRgba(atlas.alpha, atlas.width, atlas.height, region.uv, size)
+      } catch {
+        return null
+      }
+    }
+
+    // Remote CBG fallback, used only when local luac parsing failed.
     const imageCache = new Map<string, Promise<IconImage | null>>()
-    const render = (icon: string, size = 96): Promise<IconImage | null> => {
+    function renderRemote(icon: string, size = 96): Promise<IconImage | null> {
       const key = `${icon}@${size}`
       const cached = imageCache.get(key)
       if (cached) return cached
@@ -88,13 +122,18 @@ export async function loadIconLibrary(source: IconSource): Promise<IconLibrary> 
       imageCache.set(key, loading)
       return loading
     }
+
+    const message = usableRegions
+      ? `网易国服 · 共 ${entries.length.toLocaleString()} 个图标（本地 ${renderable.toLocaleString()} 个可渲染）`
+      : '网易国服 · 本地图标解析失败，回退到网易 CBG 图标库'
+
     return {
       kind: source.kind,
       entries,
-      regions: null,
-      message: `网易国服 · 共 ${entries.length.toLocaleString()} 个图标（网易 CBG 图标库）`,
-      supports: (icon: string) => Boolean(icon),
-      render,
+      regions: usableRegions,
+      message,
+      supports: (icon: string) => (usableRegions ? usableRegions.has(icon) : Boolean(icon)),
+      render: usableRegions ? render : renderRemote,
     }
   }
 
