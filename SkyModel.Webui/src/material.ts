@@ -1,8 +1,9 @@
 import type { ObjectMaterial } from './object'
+import type { DirectoryHandleLike, FileHandleLike } from './client/types'
 import { ObjectScanner } from './scanner'
 
-export type MeshEntry = { path: string; handle: FileSystemFileHandle }
-export type ObjectEntry = { path: string; handle: FileSystemFileHandle }
+export type MeshEntry = { path: string; handle: FileHandleLike }
+export type ObjectEntry = { path: string; handle: FileHandleLike }
 type MaterialInfo = {
   source: 'OutfitDefs' | 'PlaceableDefs' | 'ImageDefs' | 'Objects.level.bin'
   materialName: string
@@ -13,7 +14,7 @@ type MaterialInfo = {
 export type ResolvedTexture = MaterialInfo & { imageSource: string; file: File; relativePath: string }
 export type ResolveProgress = { current: number; total: number; path: string }
 
-export async function getFileAt(directory: FileSystemDirectoryHandle, parts: string[]): Promise<File | undefined> {
+export async function getFileAt(directory: DirectoryHandleLike, parts: string[]): Promise<File | undefined> {
   try {
     let current = directory
     for (const part of parts.slice(0, -1)) current = await current.getDirectoryHandle(part)
@@ -43,13 +44,13 @@ function textureVariants(value: string) {
 function abortIfNeeded(signal?: AbortSignal) { if (signal?.aborted) throw new DOMException('材质扫描已取消', 'AbortError') }
 
 export class MaterialResolver {
-  private readonly assets: FileSystemDirectoryHandle
+  private readonly assets: DirectoryHandleLike
   private readonly objects: ObjectEntry[]
   private resources?: Promise<{ outfits: Array<Record<string, unknown>>; placeables: Array<Record<string, unknown>>; images: Map<string, string>; shaders: string[] }>
   private scanner?: ObjectScanner
   private readonly objectCache = new Map<string, MaterialInfo | null>()
 
-  constructor(assets: FileSystemDirectoryHandle, objects: ObjectEntry[]) { this.assets = assets; this.objects = objects }
+  constructor(assets: DirectoryHandleLike, objects: ObjectEntry[]) { this.assets = assets; this.objects = objects }
 
   dispose() { this.scanner?.dispose(); this.scanner = undefined; this.objectCache.clear() }
 

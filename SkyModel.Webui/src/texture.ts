@@ -34,7 +34,8 @@ async function decode(image: KtxImage, onProgress?: TextureLoadProgress, signal?
   onProgress?.('正在加载纹理解码模块...')
   if (!wasmReady) {
     log.debug('texture', 'decoder_initialize_begin', 'Initializing the texture decoder')
-    wasmReady = initialize({ wasmPath: '/__texture-decoder-wasm' }).then(() => {
+    const wasmPath = import.meta.env.DEV ? '/__texture-decoder-wasm' : `${import.meta.env.BASE_URL}wasm`
+    wasmReady = initialize({ wasmPath }).then(() => {
       log.debug('texture', 'decoder_initialize_complete', 'Texture decoder initialized')
     })
   }

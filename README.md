@@ -9,26 +9,52 @@ Sky Model Viewer 用于在本机索引并预览《Sky: Children of the Light》�
   <img src="docs/images/brand/sky-model-viewer.logo-03d.png" alt="Sky Model Viewer 标志" width="360">
 </p>
 
-## 🌐 WebUI：克隆源码后在本机运行
+## 🙏 上游项目与致谢
 
-WebUI 只支持从本仓库克隆源码后，通过本机 Vite 开发服务器运行。项目不提供 GitHub Pages、在线演示或包含游戏模型与贴图的网页构建包。
+本项目的基础与灵感来自 **kfhammond/SkyModelViewer**：
+
+**上游原始仓库：<https://github.com/kfhammond/SkyModelViewer>**
+
+在此感谢原作者对 Sky 模型查看工具的开源贡献。
+
+> **关于 Fork 关系**：本仓库独立维护。解除与上游的 fork 关系，是为了让仓库搜索、协作者展示和贡献记录更清晰；上游来源与感谢仍保留在上方。
+
+## 🌐 WebUI：本机运行或静态部署
+
+WebUI 支持通过本机 Vite 开发服务器运行，也可以构建为纯静态页面部署（例如 GitHub Pages）。项目不提供包含游戏模型或贴图的网页构建包，所有模型与贴图均由用户从本机客户端读取。
 
 要求：
 
 - Node.js 与 npm。
 - 支持 File System Access API 的 Chromium 系浏览器，例如 Microsoft Edge 或 Google Chrome。
-- 用户本人合法安装的 Steam 版《Sky: Children of the Light》。
+- 用户本人合法安装的 Steam 版或网易国服《Sky: Children of the Light》。
+
+> [!IMPORTANT]
+> 目录选择依赖 File System Access API，目前仅 Chrome / Edge 等 Chromium 浏览器支持；Firefox 与 Safari 不支持 `showDirectoryPicker`，会直接提示目录选择失败。WebUI 暂不支持 Firefox，请改用 Chromium 浏览器或 WinUI 桌面版。
 
 ```powershell
-git clone https://github.com/VincentZyuApps/SkyModelViewerWinui.git
-cd SkyModelViewerWinui/SkyModel.Webui
+git clone https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui.git
+cd SkyModelViewerWinuiAndWebui/SkyModel.Webui
 npm install
 npm run dev
 ```
 
-打开终端显示的 `http://127.0.0.1:62019/`，选择包含 `Sky.exe` 与 `data/assets` 的 Sky 安装目录，然后索引、筛选并渲染模型。网页会在浏览器本地记住目录句柄，但浏览器可能在刷新或重启后要求重新授权。
+打开终端显示的 `http://127.0.0.1:62019/`，按客户端类型选择安装目录：
+
+- Steam 国际服：选择包含 `Sky.exe` 与 `data/assets` 的目录。
+- 网易国服：选择包含 `Sky.exe` 与 `pak/initial.pak` 的目录。
+
+WebUI 会按客户端类型自动选择资源读取方式：Steam 直接读取 `data/assets`，网易国服读取 `pak/*.pak`（标准 ZIP）。网页会在浏览器本地记住目录句柄，但浏览器可能在刷新或重启后要求重新授权。
 
 WebUI 提供白模、颜色、线框、三栏左右和三栏上下五种视图，以及方向箭头、主题切换和接近 Blender 习惯的视图控制。颜色模式会从本机材质定义解析贴图，并在浏览器中解码支持的 KTX/BC4/BC7 数据。
+
+本地图标：Steam 客户端可从 `UIPackedAtlas.lua` 与 `UIPackedAtlas*.ktx` 提取并渲染暖色物品图标；网易国服的图标映射保存在 Lua 5.2 字节码 `UIPackedAtlas.lua.luac` 中，当前版本暂未解析，图标面板会明确提示，国服客户端加载本身已经可用。
+
+### GitHub Pages
+
+在线入口：<https://vincentzyuapps.github.io/SkyModelViewerWinuiAndWebui/>
+
+该页面只托管查看器代码，不包含游戏模型或贴图；仍需使用 Chrome / Edge 在本地选择 Sky 安装目录。
 
 > WebUI · Three.js / WebGL ↓ 猫头鹰发型白模预览
 
@@ -60,7 +86,7 @@ npm run dev -- --debug-console-log --debug-file-log --console-log-level=debug --
 
 ## 🪟 WinUI 应用：从 Releases 下载
 
-1. 打开 [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinui/releases)。
+1. 打开 [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui/releases)。
 2. 下载最新的 `SkyModelViewer-<版本>-win-x64.zip`；GitHub 会在 Release 页面显示文件摘要信息。
 3. 将压缩包完整解压到本地软件目录，然后运行 `SkyModel.Viewer.exe`。
 4. 在应用中点击“寻找 Sky.exe”，选择 Steam 安装目录中的 `Sky.exe`，再点击“索引资源”。

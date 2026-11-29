@@ -11,14 +11,20 @@ import { MaterialResolver, type MeshEntry, type ObjectEntry, type ResolvedTextur
 import { OperationGate, type OperationKind, type OperationToken } from './operation'
 import { textureFromFile } from './texture'
 import { comparisonViewports } from './viewport'
+import { createNeteaseAssets, detectClient } from './client/netease'
+import { asDirectory, type ClientKind, type DirectoryHandleLike } from './client/types'
+import { initIconPanel } from './icons/panel'
+import { findMeshEntry, getMeshIconIndex, renderMeshIcon, resetMeshIconCache, type MeshIconIndex } from './icons/mesh'
+import type { OutfitEntry } from './icons/atlas'
 
 void initializeLogger()
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = `
   <header>
-    <div class="header-brand"><img class="brand-logo" src="/brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><p id="install">未选择 Sky 安装目录</p></div></div>
+    <div class="header-brand"><img class="brand-logo" src="${import.meta.env.BASE_URL}brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><p id="install">未选择 Sky 安装目录</p></div></div>
     <div class="header-actions">
+      <button id="icons" class="theme">🖼️ 本地图标</button>
       <button id="theme" class="theme">🖥️ 跟随系统</button>
       <button id="restore" class="theme">↩️ 恢复上次目录</button>
       <button id="choose" class="primary">📁 选择 Sky 安装目录</button>
@@ -28,10 +34,23 @@ app.innerHTML = `
   <main>
     <aside>
       <strong id="count">未加载索引</strong><span id="progress"></span>
+      <div class="page-size-row">
+        <label for="page-size">每页显示</label>
+        <select id="page-size">
+          <option value="10">10</option>
+          <option value="20">20</option>
+          <option value="50">50</option>
+          <option value="100" selected>100</option>
+          <option value="200">200</option>
+        </select>
+      </div>
       <label class="toggle auto-load"><input id="auto-load" type="checkbox"><span></span>启动时自动加载上次目录</label>
       <label class="toggle auto-render"><input id="auto-render" type="checkbox"><span></span>切换模型时立即渲染</label>
+      <label class="toggle only-icons"><input id="only-icons" type="checkbox" disabled><span></span>只显示有图标</label>
       <input id="filter" type="search" placeholder="筛选模型名称或路径" disabled>
+      <div id="pagination-top" class="mesh-pagination" aria-label="分页（顶部）"></div>
       <div id="list" aria-keyshortcuts="ArrowUp ArrowDown W S"></div>
+      <div id="pagination-bottom" class="mesh-pagination" aria-label="分页（底部）"></div>
     </aside>
     <section>
       <div class="toolbar">
@@ -54,7 +73,7 @@ app.innerHTML = `
       <p id="empty">选择左侧模型后点击渲染</p>
       <details id="model-info" hidden>
         <summary class="model-info-header">
-          <div id="detail-info-header"><span id="info-chevron" aria-hidden="true"></span><strong>模型信息</strong><span id="detail-summary">已选择，等待渲染</span></div>
+          <div id="detail-info-header"><span id="info-chevron" aria-hidden="true"></span><span id="model-icon" class="model-icon" title="模型图标" aria-hidden="true">❓</span><strong>模型信息</strong><span id="detail-summary">已选择，等待渲染</span></div>
           <div id="detail-loading-header" hidden><span class="spinner" aria-hidden="true"></span><strong>正在切换模型</strong><span id="detail-loading-stage">正在读取模型...</span></div>
           <button id="copy-info" class="theme" title="将完整模型信息复制为 JSON" disabled></button>
         </summary>
@@ -62,7 +81,20 @@ app.innerHTML = `
         <div id="details-loading" hidden><span class="spinner" aria-hidden="true"></span><span>模型信息将在加载完成后显示</span></div>
       </details>
     </section>
-  </main>`
+  </main>
+  <div id="icon-panel" class="icon-panel" hidden>
+    <div class="icon-backdrop" data-icon-close></div>
+    <div class="icon-dialog" role="dialog" aria-modal="true" aria-labelledby="icon-title">
+      <div class="icon-head">
+        <strong id="icon-title">本地图标</strong>
+        <input id="icon-filter" type="search" placeholder="筛选名称 / 类型 / 季节" aria-label="筛选本地图标">
+        <button id="icon-close" class="theme" type="button">关闭</button>
+      </div>
+      <p id="icon-status" class="icon-status" aria-live="polite"></p>
+      <p id="icon-feedback" class="icon-feedback" hidden aria-live="polite"></p>
+      <div id="icon-grid" class="icon-grid"></div>
+    </div>
+  </div>`
 
 const choose = document.querySelector<HTMLButtonElement>('#choose')!
 const restore = document.querySelector<HTMLButtonElement>('#restore')!
@@ -71,6 +103,10 @@ const renderButton = document.querySelector<HTMLButtonElement>('#render')!
 const clearButton = document.querySelector<HTMLButtonElement>('#clear')!
 const autoLoad = document.querySelector<HTMLInputElement>('#auto-load')!
 const autoRender = document.querySelector<HTMLInputElement>('#auto-render')!
+const onlyIcons = document.querySelector<HTMLInputElement>('#only-icons')!
+const pageSizeSelect = document.querySelector<HTMLSelectElement>('#page-size')!
+const paginationTop = document.querySelector<HTMLElement>('#pagination-top')!
+const paginationBottom = document.querySelector<HTMLElement>('#pagination-bottom')!
 const showArrows = document.querySelector<HTMLInputElement>('#show-arrows')!
 const filter = document.querySelector<HTMLInputElement>('#filter')!
 const list = document.querySelector<HTMLDivElement>('#list')!
@@ -98,6 +134,7 @@ const stageLoadingStage = document.querySelector<HTMLElement>('#stage-loading-st
 const notification = document.querySelector<HTMLElement>('#notification')!
 const modeBusy = document.querySelector<HTMLElement>('#mode-busy')!
 const modeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-mode]')]
+const modelIcon = document.querySelector<HTMLElement>('#model-icon')!
 
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf7f8fa)
 const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 1_000_000)
@@ -114,6 +151,12 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4)); const light = new
 const directionArrows = new THREE.Group(); directionArrows.visible = false
 directionArrows.add(new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, 0xe34a4a), new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0x43a047), new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 1, 0x4385d8)); scene.add(directionArrows)
 let savedRoot: FileSystemDirectoryHandle | undefined
+let assets: DirectoryHandleLike | undefined
+let clientKind: ClientKind | undefined
+let neteaseDispose: (() => void) | undefined
+let meshIcons: Promise<MeshIconIndex | null> | undefined
+let meshIconPaths: Set<string> | undefined
+let modelIconRequest = 0
 let entries: MeshEntry[] = []; let shownEntries: MeshEntry[] = []; let objectEntries: ObjectEntry[] = []; let materialResolver: MaterialResolver | undefined; let selectedEntry: MeshEntry | undefined; let renderedEntry: MeshEntry | undefined; let coloredEntry: MeshEntry | undefined; let current: THREE.Mesh | undefined; let currentData: MeshData | undefined; let currentTexture: THREE.Texture | undefined; let colorAbort: AbortController | undefined; let colorRequest = 0; let renderRequest = 0; let mode: ViewMode = 'triple-x'
 let comparisonScenes: THREE.Scene[] = []
 let pendingTextureFrame: { request: number; path: string; started: number; renderStarted: boolean } | undefined
@@ -134,6 +177,15 @@ const detailLabels: Record<DetailKey, string> = {
   texture: '颜色贴图', texturePath: '贴图路径',
 }
 let detailValues = new Map<DetailKey, string>()
+const PAGE_SIZES = [10, 20, 50, 100, 200]
+const storedPageSize = Number(localStorage.getItem('sky-model-viewer-page-size'))
+let pageSize = PAGE_SIZES.includes(storedPageSize) ? storedPageSize : 100
+let page = 1
+pageSizeSelect.value = String(pageSize)
+initIconPanel(
+  () => assets && clientKind ? { assets, kind: clientKind } : undefined,
+  (entry) => openIconModel(entry),
+)
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes.toLocaleString()} B`
@@ -458,12 +510,12 @@ function resize() { renderer.setSize(stage.clientWidth, stage.clientHeight, fals
 new ResizeObserver(resize).observe(stage); resize(); frame()
 
 type IndexedEntry = ({ kind: 'mesh' } & MeshEntry) | ({ kind: 'object' } & ObjectEntry)
-async function* walk(directory: FileSystemDirectoryHandle, prefix = ''): AsyncGenerator<IndexedEntry> {
+async function* walk(directory: DirectoryHandleLike, prefix = ''): AsyncGenerator<IndexedEntry> {
   for await (const [name, handle] of directory.entries()) {
     const path = prefix ? `${prefix}/${name}` : name
-    if (handle.kind === 'directory') yield* walk(handle as FileSystemDirectoryHandle, path)
-    else if (name.toLowerCase().endsWith('.mesh') && path.includes('Data')) yield { kind: 'mesh', path, handle: handle as FileSystemFileHandle }
-    else if (name.toLowerCase() === 'objects.level.bin') yield { kind: 'object', path, handle: handle as FileSystemFileHandle }
+    if (handle.kind === 'directory') yield* walk(handle, path)
+    else if (name.toLowerCase().endsWith('.mesh') && path.includes('Data')) yield { kind: 'mesh', path, handle }
+    else if (name.toLowerCase() === 'objects.level.bin') yield { kind: 'object', path, handle }
   }
 }
 function openDirectoryDatabase(): Promise<IDBDatabase> {
@@ -488,12 +540,27 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
   try {
     progress.textContent = '正在索引...'
     await nextAnimationFrame()
-    const data = await root.getDirectoryHandle('data')
-    const assets = await data.getDirectoryHandle('assets')
+    const kind = await detectClient(root)
+    neteaseDispose?.(); neteaseDispose = undefined
+    let assetsDir: DirectoryHandleLike
+    if (kind === 'netease') {
+      const created = await createNeteaseAssets(root)
+      assetsDir = created.assets
+      neteaseDispose = created.dispose
+    } else {
+      const data = await root.getDirectoryHandle('data')
+      assetsDir = asDirectory(await data.getDirectoryHandle('assets'))
+    }
+    assets = assetsDir
+    clientKind = kind
+    meshIconPaths = undefined
+    onlyIcons.disabled = true
+    resetMeshIconCache()
+    meshIcons = kind === 'steam' ? getMeshIconIndex({ assets: assetsDir, kind }).catch(() => null) : Promise.resolve(null)
     clearSelection(true)
     materialResolver?.dispose(); materialResolver = undefined; entries = []; objectEntries = []
     let visited = 0
-    for await (const entry of walk(assets)) {
+    for await (const entry of walk(assetsDir)) {
       if (entry.kind === 'mesh') entries.push(entry)
       else objectEntries.push(entry)
       visited++
@@ -505,15 +572,17 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
       }
     }
     entries.sort((a, b) => a.path.localeCompare(b.path)); objectEntries.sort((a, b) => a.path.localeCompare(b.path))
-    materialResolver = new MaterialResolver(assets, objectEntries)
-    install.textContent = `已选择 ${root.name}`
+    materialResolver = new MaterialResolver(assetsDir, objectEntries)
+    install.textContent = kind === 'netease' ? `已选择 ${root.name}（网易国服）` : `已选择 ${root.name}`
     filter.value = ''
+    page = 1
     renderList()
+    void buildMeshIconSet()
     progress.textContent = ''
-    log.info('assets', 'index_complete', 'Sky assets indexed', { root: root.name, meshes: entries.length, objectFiles: objectEntries.length, milliseconds: performance.now() - started })
+    log.info('assets', 'index_complete', 'Sky assets indexed', { root: root.name, kind, meshes: entries.length, objectFiles: objectEntries.length, milliseconds: performance.now() - started })
     completeOperation(operation, `已索引 ${entries.length.toLocaleString()} 个模型`, 'success')
   } catch (error) {
-    const message = error instanceof DOMException && error.name === 'AbortError' ? '索引已取消' : '请选择包含 Sky.exe 与 data/assets 的目录'
+    const message = error instanceof DOMException && error.name === 'AbortError' ? '索引已取消' : '请选择包含 Sky.exe 以及 data/assets（国际服）或 pak/initial.pak（网易国服）的目录'
     progress.textContent = message
     log.error('assets', 'index_failed', 'Sky asset indexing failed', { root: root.name }, error)
     completeOperation(operation, message, 'error')
@@ -529,7 +598,7 @@ choose.addEventListener('click', async () => {
     await indexRoot(root, 'choose')
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return
-    progress.textContent = '请选择包含 Sky.exe 与 data/assets 的目录'
+    progress.textContent = '请选择包含 Sky.exe 以及 data/assets 或 pak/initial.pak 的目录'
     showNotification(progress.textContent, 'error')
   }
 })
@@ -559,16 +628,192 @@ void readSavedRoot().then(async (root) => {
   install.textContent = `已记住 ${root.name}，可恢复目录`
   if (autoLoad.checked) await restoreSavedRoot(false)
 }).catch(() => undefined)
-function renderList() {
-  const query = filter.value.trim().toLowerCase(); const matches = query ? entries.filter((entry) => entry.path.toLowerCase().includes(query)) : entries; shownEntries = matches.slice(0, 100)
-  count.textContent = shownEntries.length < matches.length ? `显示前 ${shownEntries.length.toLocaleString()} / ${matches.length.toLocaleString()} 个模型` : `${matches.length.toLocaleString()} 个模型`
-  list.replaceChildren(...shownEntries.map((entry) => { const button = document.createElement('button'); button.className = `mesh${entry === selectedEntry ? ' selected' : ''}`; button.innerHTML = `<strong>${entry.path.split('/').pop()!.replace(/\.mesh$/i, '')}</strong><span>${entry.path}</span>`; button.addEventListener('click', () => select(entry, button)); return button }))
+const meshIconTargets = new WeakMap<HTMLElement, MeshEntry>()
+const meshIconObserver = typeof IntersectionObserver === 'undefined'
+  ? undefined
+  : new IntersectionObserver((items, observer) => {
+      for (const item of items) {
+        if (!item.isIntersecting) continue
+        observer.unobserve(item.target)
+        const entry = meshIconTargets.get(item.target as HTMLElement)
+        if (entry) void fillMeshIcon(item.target as HTMLElement, entry)
+      }
+    }, { root: list, rootMargin: '80px' })
+
+async function fillMeshIcon(element: HTMLElement, entry: MeshEntry) {
+  const index = await meshIcons
+  if (!index) {
+    element.textContent = '❓'
+    return
+  }
+  const outfit = index.lookup(entry.path.split('/').at(-1)!)
+  if (!outfit) {
+    element.textContent = '❓'
+    return
+  }
+  const canvas = await renderMeshIcon(index, outfit.icon, 40)
+  if (!canvas) {
+    element.textContent = '❓'
+    return
+  }
+  element.replaceChildren(canvas)
 }
-filter.addEventListener('input', renderList)
-function select(entry: MeshEntry, selected: HTMLButtonElement) {
+
+function scheduleMeshIcon(element: HTMLElement, entry: MeshEntry) {
+  meshIconTargets.set(element, entry)
+  if (meshIconObserver) meshIconObserver.observe(element)
+  else void fillMeshIcon(element, entry)
+}
+
+async function updateModelIcon(entry?: MeshEntry) {
+  const current = ++modelIconRequest
+  modelIcon.textContent = '❓'
+  if (!entry || !meshIcons) return
+  const index = await meshIcons
+  if (current !== modelIconRequest || !index) return
+  const outfit = index.lookup(entry.path.split('/').at(-1)!)
+  if (!outfit) return
+  const canvas = await renderMeshIcon(index, outfit.icon, 44)
+  if (current !== modelIconRequest || !canvas) return
+  modelIcon.replaceChildren(canvas)
+}
+
+function openIconModel(entry: OutfitEntry) {
+  if (operationGate.current) return
+  const mesh = findMeshEntry(entries, entry)
+  if (!mesh) {
+    showNotification(`没有找到 ${entry.name} 对应的模型文件`, 'error')
+    return
+  }
+  const button = [...list.querySelectorAll<HTMLButtonElement>('.mesh')]
+    .find((item) => item.dataset.path === mesh.path)
+  const alreadySelected = selectedEntry === mesh
+  select(mesh, button)
+  if (!autoRender.checked || alreadySelected) void load(mesh)
+}
+
+function pageSequence(current: number, total: number): Array<number | '…'> {
+  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1)
+  const pages = new Set([1, total, current - 1, current, current + 1])
+  if (current <= 3) pages.add(2).add(3).add(4)
+  if (current >= total - 2) pages.add(total - 1).add(total - 2).add(total - 3)
+  const sorted = [...pages].filter((value) => value >= 1 && value <= total).sort((a, b) => a - b)
+  const result: Array<number | '…'> = []
+  let previous = 0
+  for (const value of sorted) {
+    if (previous && value - previous > 1) result.push('…')
+    result.push(value)
+    previous = value
+  }
+  return result
+}
+
+function pageButton(label: string, target: number, disabled = false, active = false): HTMLButtonElement {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = `page-btn${active ? ' active' : ''}`
+  button.textContent = label
+  button.disabled = disabled
+  if (active) button.setAttribute('aria-current', 'page')
+  button.addEventListener('click', () => {
+    page = target
+    renderList()
+    list.scrollTop = 0
+  })
+  return button
+}
+
+function renderPagination(totalPages: number, total: number) {
+  for (const target of [paginationTop, paginationBottom]) {
+    target.replaceChildren()
+    if (total === 0) {
+      target.hidden = true
+      continue
+    }
+    target.hidden = false
+    target.append(pageButton('上一页', page - 1, page <= 1))
+    for (const item of pageSequence(page, totalPages)) {
+      if (item === '…') {
+        const gap = document.createElement('span')
+        gap.className = 'page-gap'
+        gap.textContent = '…'
+        target.append(gap)
+      } else {
+        target.append(pageButton(String(item), item, false, item === page))
+      }
+    }
+    target.append(pageButton('下一页', page + 1, page >= totalPages))
+  }
+}
+
+function renderList() {
+  const query = filter.value.trim().toLowerCase()
+  const base = query ? entries.filter((entry) => entry.path.toLowerCase().includes(query)) : entries
+  const iconPaths = meshIconPaths
+  const matches = onlyIcons.checked ? (iconPaths ? base.filter((entry) => iconPaths.has(entry.path)) : []) : base
+  const totalPages = Math.max(1, Math.ceil(matches.length / pageSize))
+  page = Math.min(Math.max(1, page), totalPages)
+  const start = (page - 1) * pageSize
+  shownEntries = matches.slice(start, start + pageSize)
+  const noun = onlyIcons.checked ? '个有图标模型' : '个模型'
+  count.textContent = matches.length
+    ? `第 ${page} / ${totalPages} 页 · 共 ${matches.length.toLocaleString()} ${noun}`
+    : `0 ${noun}`
+  renderPagination(totalPages, matches.length)
+  meshIconObserver?.disconnect()
+  list.replaceChildren(...shownEntries.map((entry) => {
+    const button = document.createElement('button')
+    button.className = `mesh${entry === selectedEntry ? ' selected' : ''}`
+    button.dataset.path = entry.path
+    const icon = document.createElement('span')
+    icon.className = 'mesh-icon'
+    icon.textContent = '❓'
+    const body = document.createElement('span')
+    body.className = 'mesh-body'
+    const name = document.createElement('strong')
+    name.textContent = entry.path.split('/').pop()!.replace(/\.mesh$/i, '')
+    const path = document.createElement('span')
+    path.textContent = entry.path
+    body.append(name, path)
+    button.append(icon, body)
+    button.addEventListener('click', () => select(entry, button))
+    scheduleMeshIcon(icon, entry)
+    return button
+  }))
+}
+filter.addEventListener('input', () => { page = 1; renderList() })
+onlyIcons.addEventListener('change', () => { page = 1; renderList() })
+pageSizeSelect.addEventListener('change', () => {
+  const next = Number(pageSizeSelect.value)
+  if (!PAGE_SIZES.includes(next)) return
+  pageSize = next
+  page = 1
+  localStorage.setItem('sky-model-viewer-page-size', String(next))
+  renderList()
+})
+
+async function buildMeshIconSet() {
+  const index = await meshIcons
+  if (!index) {
+    meshIconPaths = undefined
+    onlyIcons.disabled = true
+    onlyIcons.checked = false
+    renderList()
+    return
+  }
+  const paths = new Set<string>()
+  for (const entry of entries) {
+    const outfit = index.lookup(entry.path.split('/').at(-1)!)
+    if (outfit && index.library.regions?.has(outfit.icon)) paths.add(entry.path)
+  }
+  meshIconPaths = paths
+  onlyIcons.disabled = false
+  if (onlyIcons.checked) renderList()
+}
+function select(entry: MeshEntry, selected?: HTMLButtonElement) {
   if (operationGate.current) return
   const changed = selectedEntry !== entry
-  document.querySelector('.mesh.selected')?.classList.remove('selected'); selected.classList.add('selected'); selectedEntry = entry; title.textContent = entry.path.split('/').pop()!.replace(/\.mesh$/i, ''); meta.textContent = '已选择，等待渲染'; showSelectedDetails(entry); updateBusyUi()
+  document.querySelector('.mesh.selected')?.classList.remove('selected'); selected?.classList.add('selected'); selectedEntry = entry; title.textContent = entry.path.split('/').pop()!.replace(/\.mesh$/i, ''); meta.textContent = '已选择，等待渲染'; showSelectedDetails(entry); updateBusyUi(); void updateModelIcon(entry)
   if (changed && autoRender.checked) renderSelection()
 }
 function renderSelection() { if (selectedEntry && !operationGate.current) void load(selectedEntry) }
@@ -736,6 +981,8 @@ function clearSelection(force = false) {
   currentMaterialStatus = '等待渲染'
   detailSummaryText = '已选择，等待渲染'
   selectedEntry = undefined
+  modelIconRequest += 1
+  modelIcon.textContent = '❓'
   document.querySelector('.mesh.selected')?.classList.remove('selected')
   title.textContent = '未选择模型'
   meta.textContent = ''

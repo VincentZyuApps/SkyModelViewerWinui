@@ -20,8 +20,8 @@ Requirements:
 - Your own legally installed Steam copy of *Sky: Children of the Light*.
 
 ```powershell
-git clone https://github.com/VincentZyuApps/SkyModelViewerWinui.git
-cd SkyModelViewerWinui/SkyModel.Webui
+git clone https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui.git
+cd SkyModelViewerWinuiAndWebui/SkyModel.Webui
 npm install
 npm run dev
 ```
@@ -60,7 +60,7 @@ File logs rotate at 10 MiB and retain only the newest five files. Configure thei
 
 ## 🪟 WinUI app: download from Releases
 
-1. Open [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinui/releases).
+1. Open [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui/releases).
 2. Download the latest `SkyModelViewer-<version>-win-x64.zip`; GitHub shows the file digest on the Release page.
 3. Extract the complete archive to a local software directory and run `SkyModel.Viewer.exe`.
 4. Select `Sky.exe` with the **Find Sky.exe** button, then choose **Index assets**.
