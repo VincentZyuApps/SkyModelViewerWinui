@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using Windows.Graphics.Imaging;
-using Windows.Storage;
+using Windows.Storage.Streams;
 
 namespace SkyModel.Viewer;
 
@@ -30,13 +30,32 @@ internal sealed record TextureData(
 
     public static async Task<TextureData> LoadAsync(string path)
     {
-        if (Path.GetExtension(path).Equals(".ktx", StringComparison.OrdinalIgnoreCase))
+        var bytes = await File.ReadAllBytesAsync(path);
+        return await LoadAsync(bytes, Path.GetExtension(path));
+    }
+
+    public static async Task<TextureData> LoadAsync(byte[] bytes, string extension)
+    {
+        if (extension.Equals(".ktx", StringComparison.OrdinalIgnoreCase))
         {
-            return await Task.Run(() => KtxTextureReader.Read(File.ReadAllBytes(path)));
+            return await Task.Run(() => KtxTextureReader.Read(bytes));
         }
 
-        var file = await StorageFile.GetFileFromPathAsync(path);
-        using var stream = await file.OpenReadAsync();
+        return await DecodeBitmapAsync(bytes);
+    }
+
+    private static async Task<TextureData> DecodeBitmapAsync(byte[] bytes)
+    {
+        using var stream = new InMemoryRandomAccessStream();
+        using (var writer = new DataWriter(stream))
+        {
+            writer.WriteBytes(bytes);
+            await writer.StoreAsync();
+            await writer.FlushAsync();
+            writer.DetachStream();
+        }
+
+        stream.Seek(0);
         var decoder = await BitmapDecoder.CreateAsync(stream);
         var pixels = await decoder.GetPixelDataAsync(
             BitmapPixelFormat.Rgba8,

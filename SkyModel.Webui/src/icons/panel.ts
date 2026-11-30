@@ -76,9 +76,9 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
     meta.textContent = [entry.type, entry.season].filter(Boolean).join(' · ')
     const actions = document.createElement('div')
     actions.className = 'icon-actions'
-    const jsonButton = actionButton('复制 JSON', '复制 JSON 信息')
-    const copyButton = actionButton('复制图片', '复制图片', true)
-    const downloadButton = actionButton('下载图片', '下载图片', true)
+    const jsonButton = actionButton('📋 复制 JSON', '复制 JSON 信息')
+    const copyButton = actionButton('🖼️ 复制图片', '复制图片', true)
+    const downloadButton = actionButton('💾 保存图片', '保存图片', true)
     actions.append(jsonButton, copyButton, downloadButton)
     card.append(art, title, meta, actions)
 
@@ -167,9 +167,9 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
       link.download = `${safeName(entry.name)}.png`
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 5000)
-      flash(`已下载图片：${entry.name}`)
+      flash(`已保存图片：${entry.name}`)
     } catch (error) {
-      flash(`下载图片失败：${error instanceof Error ? error.message : String(error)}`, true)
+      flash(`保存图片失败：${error instanceof Error ? error.message : String(error)}`, true)
     }
   }
 

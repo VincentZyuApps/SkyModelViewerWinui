@@ -1,3 +1,5 @@
+using SkyModel.Core.Assets;
+using SkyModel.Core.Clients;
 using SkyModel.Core.Models;
 
 namespace SkyModel.Core.Indexing;
@@ -15,48 +17,71 @@ public static class SkyInstallScanner
             throw new DirectoryNotFoundException("Install location does not exist.");
         }
 
-        var installRoot = ResolveInstallRoot(installLocation)
-            ?? throw new DirectoryNotFoundException(
-                "Select the Sky install location. Expected Sky.exe and data/assets in the selected folder.");
-
-        var assetsRoot = Path.Combine(installRoot, "data", "assets");
-
-        var meshFiles = Directory.EnumerateFiles(assetsRoot, "*.mesh", SearchOption.AllDirectories)
-            .Where(path => path.Contains("Data", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase);
-
-        var entries = new List<MeshCatalogEntry>();
-        foreach (var meshFile in meshFiles)
+        var installRoot = ResolveClientRoot(installLocation, out var kind);
+        if (installRoot is null)
         {
-            var name = Path.GetFileNameWithoutExtension(meshFile);
-            var relative = Path.GetRelativePath(assetsRoot, meshFile).Replace('\\', '/');
-            entries.Add(new MeshCatalogEntry
-            {
-                Name = name,
-                FullPath = meshFile,
-                RelativePath = relative,
-                Category = InferCategory(relative, name),
-            });
+            throw new DirectoryNotFoundException(
+                "Select the Sky install location. Expected Sky.exe with data/assets (Steam) or pak/initial.pak (NetEase).");
         }
 
-        return new ScanResult
+        var source = SkyAssetSources.Open(installRoot, kind);
+        try
         {
-            InstallRoot = installRoot,
-            AssetsRoot = assetsRoot,
-            Meshes = entries,
-        };
+            var meshes = new List<MeshCatalogEntry>();
+            foreach (var file in source.Files)
+            {
+                if (!file.RelativePath.EndsWith(".mesh", StringComparison.OrdinalIgnoreCase)
+                    || !file.RelativePath.Contains("Data", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var name = Path.GetFileNameWithoutExtension(file.RelativePath);
+                meshes.Add(new MeshCatalogEntry
+                {
+                    Name = name,
+                    FullPath = file.DisplayPath,
+                    RelativePath = file.RelativePath,
+                    Category = InferCategory(file.RelativePath, name),
+                });
+            }
+
+            meshes.Sort((left, right) => string.Compare(
+                left.RelativePath,
+                right.RelativePath,
+                StringComparison.OrdinalIgnoreCase));
+
+            return new ScanResult
+            {
+                ClientKind = kind,
+                InstallRoot = installRoot,
+                AssetsRoot = source.DisplayName,
+                Source = source,
+                Meshes = meshes,
+            };
+        }
+        catch
+        {
+            source.Dispose();
+            throw;
+        }
+    }
+
+    public static SkyClientKind? DetectClient(string installLocation)
+    {
+        return ResolveClientRoot(installLocation, out var kind) is null ? null : kind;
     }
 
     public static bool IsValidInstallLocation(string installLocation)
     {
-        return ResolveInstallRoot(installLocation) is not null;
+        return ResolveClientRoot(installLocation, out _) is not null;
     }
 
     public static string? FindDefaultInstallLocation()
     {
         foreach (var candidate in EnumerateDefaultInstallCandidates())
         {
-            var installRoot = ResolveInstallRoot(candidate);
+            var installRoot = ResolveClientRoot(candidate, out _);
             if (installRoot is not null)
             {
                 return installRoot;
@@ -66,8 +91,9 @@ public static class SkyInstallScanner
         return null;
     }
 
-    private static string? ResolveInstallRoot(string installLocation)
+    private static string? ResolveClientRoot(string installLocation, out SkyClientKind kind)
     {
+        kind = default;
         string fullPath;
         try
         {
@@ -78,20 +104,63 @@ public static class SkyInstallScanner
             return null;
         }
 
-        if (IsInstallRoot(fullPath))
+        if (TryDetectClient(fullPath, out kind))
         {
             return fullPath;
         }
 
         var nested = Path.Combine(fullPath, InstallDirectoryName);
-        return IsInstallRoot(nested) ? nested : null;
+        return TryDetectClient(nested, out kind) ? nested : null;
     }
 
-    private static bool IsInstallRoot(string path)
+    private static bool TryDetectClient(string path, out SkyClientKind kind)
     {
-        return Directory.Exists(path)
-            && File.Exists(Path.Combine(path, ExecutableName))
-            && Directory.Exists(Path.Combine(path, "data", "assets"));
+        kind = default;
+        if (!Directory.Exists(path) || !File.Exists(Path.Combine(path, ExecutableName)))
+        {
+            return false;
+        }
+
+        var pakRoot = Path.Combine(path, "pak");
+        if (File.Exists(Path.Combine(pakRoot, "initial.pak"))
+            && File.Exists(Path.Combine(pakRoot, "meshes.pak")))
+        {
+            kind = SkyClientKind.Netease;
+            return true;
+        }
+
+        var assetsRoot = Path.Combine(path, "data", "assets");
+        if (HasSteamAssets(assetsRoot))
+        {
+            kind = SkyClientKind.Steam;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasSteamAssets(string assetsRoot)
+    {
+        if (!Directory.Exists(assetsRoot))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (Directory.Exists(Path.Combine(assetsRoot, "initial", "Data"))
+                || Directory.Exists(Path.Combine(assetsRoot, "meshes", "Data")))
+            {
+                return true;
+            }
+
+            return Directory.EnumerateDirectories(assetsRoot)
+                .Any(directory => Directory.Exists(Path.Combine(directory, "Data")));
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static IEnumerable<string> EnumerateDefaultInstallCandidates()
@@ -134,7 +203,7 @@ public static class SkyInstallScanner
             var common = Path.Combine(steamApps, "common");
             yield return Path.Combine(common, InstallDirectoryName);
 
-            var skyManifest = Path.Combine(steamApps, $"appmanifest_{SteamSkyAppId}.acf");
+            var skyManifest = Path.Combine(steamApps, "appmanifest_" + SteamSkyAppId + ".acf");
             foreach (var candidate in EnumerateManifestInstallCandidates(common, skyManifest))
             {
                 yield return candidate;
@@ -206,7 +275,7 @@ public static class SkyInstallScanner
     private static string? ReadVdfLineValue(string line, string key)
     {
         var trimmed = line.Trim();
-        var quotedKey = $"\"{key}\"";
+        var quotedKey = "\"" + key + "\"";
         if (!trimmed.StartsWith(quotedKey, StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -224,7 +293,7 @@ public static class SkyInstallScanner
             return null;
         }
 
-        return remainder[1..end].Replace(@"\\", @"\");
+        return remainder[1..end].Replace("\\\\", "\\");
     }
 
     private static IEnumerable<string> EnumerateFilesSafe(string path, string searchPattern)
@@ -261,7 +330,9 @@ public static class SkyInstallScanner
             return "Character";
         }
 
-        if (lowerName.StartsWith("char") || lowerPath.Contains("/meshes/data/meshes/bin/"))
+        if (lowerName.StartsWith("char")
+            || lowerPath.Contains("/meshes/data/meshes/bin/")
+            || lowerPath.Contains("/data/meshes/bin/"))
         {
             return "Character";
         }

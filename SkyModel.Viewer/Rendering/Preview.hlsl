@@ -55,5 +55,9 @@ float4 PSMain(PixelInput input) : SV_TARGET
     float3 normal = normalize(input.Normal);
     float diffuse = saturate(dot(normal, normalize(-LightDirectionAndTexture.xyz)));
     float3 lit = baseColor * (0.58f + diffuse * 0.42f);
+    if (TextureOptions.z > 0.5f)
+    {
+        lit = baseColor;
+    }
     return float4(LinearToSrgb(lit), 1.0f);
 }

@@ -23,7 +23,7 @@ void initializeLogger()
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = `
   <header>
-    <div class="header-brand"><img class="brand-logo" src="${import.meta.env.BASE_URL}brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><div class="brand-status"><p id="install">未选择 Sky 安装目录</p><span id="client-badge" class="client-badge" data-kind="none" aria-live="polite">未选择</span></div></div></div>
+    <div class="header-brand"><img class="brand-logo" src="${import.meta.env.BASE_URL}brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><div class="brand-status"><p id="install">未选择 Sky 安装目录</p><span id="client-badge" class="client-badge" data-kind="none" aria-live="polite">未选择</span><button id="client-info" class="client-info" type="button">ℹ️ 点击查看当前 Sky 客户端信息</button></div></div></div>
     <div class="header-actions">
       <button id="icons" class="theme">🖼️ 本地图标索引</button>
       <button id="theme" class="theme">🖥️ 跟随系统</button>
@@ -35,8 +35,8 @@ app.innerHTML = `
     <aside>
       <strong id="count">未加载索引</strong><span id="progress"></span>
       <div class="restore-row" aria-label="恢复已记住的客户端">
-        <button id="restore-steam" class="theme restore-btn" type="button" disabled>↩️ 恢复TGC国际服</button>
-        <button id="restore-netease" class="theme restore-btn" type="button" disabled>↩️ 恢复网易国服</button>
+        <button id="restore-steam" class="theme restore-btn" type="button" disabled>↩️ 恢复TGC国际服 🌍</button>
+        <button id="restore-netease" class="theme restore-btn" type="button" disabled>↩️ 恢复网易国服 🏮</button>
       </div>
       <div class="page-size-row">
         <label for="page-size">每页显示</label>
@@ -73,7 +73,7 @@ app.innerHTML = `
           <span id="mode-busy" class="spinner mode-spinner" aria-hidden="true"></span>
         </div>
       </div>
-      <div id="stage" data-layout="triple-x"><div id="compare-labels"><span>白模</span><span>颜色</span><span>线框</span></div><div id="stage-loading" hidden><span class="spinner" aria-hidden="true"></span><strong>正在切换模型</strong><span id="stage-loading-stage">正在读取模型...</span></div></div>
+      <div id="stage" data-layout="triple-x"><div id="compare-labels"><span>白模</span><span>颜色</span><span>线框</span></div><div id="stage-loading" hidden><span class="spinner" aria-hidden="true"></span><strong>正在切换模型</strong><span id="stage-loading-stage">正在读取模型...</span></div><div id="stage-hint">左键拖动平移 · 中键拖动旋转 · 滚轮缩放</div></div>
       <p id="empty">选择左侧模型后点击渲染</p>
       <details id="model-info" hidden>
         <summary class="model-info-header">
@@ -119,6 +119,11 @@ const list = document.querySelector<HTMLDivElement>('#list')!
 const count = document.querySelector<HTMLElement>('#count')!
 const progress = document.querySelector<HTMLElement>('#progress')!
 const install = document.querySelector<HTMLElement>('#install')!
+const clientInfoButton = document.querySelector<HTMLButtonElement>('#client-info')!
+clientInfoButton.addEventListener('click', (event) => {
+  event.stopPropagation()
+  showClientInfoPopover(clientInfoButton)
+})
 const title = document.querySelector<HTMLElement>('#title')!
 const meta = document.querySelector<HTMLElement>('#meta')!
 const selectionInfo = document.querySelector<HTMLElement>('#selection-info')!
@@ -159,11 +164,13 @@ directionArrows.add(new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.
 let savedRoots: SavedRoots = {}
 let assets: DirectoryHandleLike | undefined
 let clientKind: ClientKind | undefined
+type ClientInfo = { appId: string; environment: string; branch: string; channel: string; version: string; buildNumber: string; commitHash: string }
+let clientInfo: ClientInfo | undefined
 let neteaseDispose: (() => void) | undefined
 let meshIcons: Promise<MeshIconIndex | null> | undefined
 let meshIconPaths: Set<string> | undefined
 let modelIconRequest = 0
-let entries: MeshEntry[] = []; let shownEntries: MeshEntry[] = []; let objectEntries: ObjectEntry[] = []; let materialResolver: MaterialResolver | undefined; let selectedEntry: MeshEntry | undefined; let renderedEntry: MeshEntry | undefined; let coloredEntry: MeshEntry | undefined; let current: THREE.Mesh | undefined; let currentData: MeshData | undefined; let currentTexture: THREE.Texture | undefined; let colorAbort: AbortController | undefined; let colorRequest = 0; let renderRequest = 0; let mode: ViewMode = 'triple-x'
+let entries: MeshEntry[] = []; let shownEntries: MeshEntry[] = []; let objectEntries: ObjectEntry[] = []; let materialResolver: MaterialResolver | undefined; let selectedEntry: MeshEntry | undefined; let renderedEntry: MeshEntry | undefined; let coloredEntry: MeshEntry | undefined; let current: THREE.Mesh | undefined; let currentData: MeshData | undefined; let currentTexture: THREE.Texture | undefined; let colorAbort: AbortController | undefined; let colorRequest = 0; let renderRequest = 0; let mode: ViewMode = window.innerWidth < 1100 ? 'triple-y' : 'triple-x'
 let comparisonScenes: THREE.Scene[] = []
 let pendingTextureFrame: { request: number; path: string; started: number; renderStarted: boolean } | undefined
 const operationGate = new OperationGate()
@@ -201,6 +208,27 @@ function activeRootName(): string {
   return (clientKind && savedRoots[clientKind]?.name) || 'Sky 安装目录'
 }
 
+async function loadClientInfo(root: FileSystemDirectoryHandle): Promise<ClientInfo | undefined> {
+  try {
+    const data = await root.getDirectoryHandle('data')
+    const file = await (await data.getFileHandle('AppInfo.tgc')).getFile()
+    const text = await file.text()
+    const lines = text.split(/\r?\n/).map((line) => line.trim())
+    const commitHash = lines.find((line) => /^[0-9a-f]{40}$/i.test(line)) ?? ''
+    return {
+      appId: lines[0] ?? '',
+      environment: lines[1] ?? '',
+      branch: lines[2] ?? '',
+      channel: lines[3] ?? '',
+      version: lines[4] ?? '',
+      buildNumber: lines[5] ?? '',
+      commitHash,
+    }
+  } catch {
+    return undefined
+  }
+}
+
 function updateClientBadge(kind?: ClientKind) {
   if (kind) {
     clientBadge.textContent = kind === 'netease' ? '🏮 网易国服' : '🌍 TGC国际服'
@@ -214,7 +242,7 @@ function updateClientBadge(kind?: ClientKind) {
 
 function updateSavedSummary() {
   if (clientKind) {
-    install.textContent = `已选择 ${activeRootName()}`
+    install.textContent = '已选择'
     return
   }
   const saved = [
@@ -224,6 +252,53 @@ function updateSavedSummary() {
   install.textContent = saved.length
     ? `已记住：${saved.join(' / ')}，可恢复`
     : '未选择 Sky 安装目录'
+}
+
+function showClientInfoPopover(anchor: HTMLElement) {
+  const name = activeRootName()
+  const root = clientKind && savedRoots[clientKind] ? savedRoots[clientKind] : undefined
+  const label = root ? `${clientLabel(clientKind!)} · ${name}` : '未选择 Sky 安装目录'
+  const rows = clientInfo ? [
+    ['游戏版本', clientInfo.version],
+    ['构建号', clientInfo.buildNumber],
+    ['分支', clientInfo.branch],
+    ['渠道', clientInfo.channel],
+    ['环境', clientInfo.environment],
+    ['AppId', clientInfo.appId],
+  ].filter(([, value]) => value).map(([key, value]) => `<div class="info-row"><span>${escapeHtml(key)}</span><strong>${escapeHtml(value)}</strong></div>`).join('')
+    : ''
+  const commit = clientInfo?.commitHash ? `<div class="info-commit">Commit ${clientInfo.commitHash.slice(0, 12)}</div>` : ''
+  const popup = document.createElement('div')
+  popup.className = 'install-path-popover'
+  popup.setAttribute('role', 'dialog')
+  popup.innerHTML = `
+    <strong>${escapeHtml(label)}</strong>
+    ${rows}
+    ${commit}
+    <p>浏览器出于安全限制不提供完整绝对路径，请使用 WinUI 桌面版查看与打开目录。</p>
+    <button id="client-info-copy" type="button">📋 复制目录名</button>
+  `
+  document.body.append(popup)
+  const rect = anchor.getBoundingClientRect()
+  popup.style.top = `${rect.bottom + 6}px`
+  popup.style.left = `${Math.max(8, rect.left)}px`
+
+  const close = () => popup.remove()
+  popup.querySelector('#client-info-copy')!.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(name)
+    } catch { /* ignore */ }
+    close()
+  })
+  window.addEventListener('pointerdown', function handler(event) {
+    if (!popup.contains(event.target as Node)) { close(); window.removeEventListener('pointerdown', handler) }
+  })
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]!
+  ))
 }
 
 function updateRestoreButtons() {
@@ -472,6 +547,7 @@ function updateBusyUi() {
   updateHeaderAction(choose, indexing && indexSource === 'choose', '📁 选择 Sky 安装目录')
   updateRenderButton(loadingModel)
   if (indexing) install.textContent = '⏳ 正在加载...'
+  else if (clientKind) install.textContent = '已选择'
 }
 
 function beginOperation(kind: OperationKind, message: string, source?: 'choose' | 'restore' | 'startup') {
@@ -628,6 +704,7 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
     }
     assets = assetsDir
     clientKind = kind
+    clientInfo = await loadClientInfo(root).catch(() => undefined)
     meshIconPaths = undefined
     onlyIcons.disabled = true
     resetMeshIconCache()
@@ -792,7 +869,7 @@ function openIconModel(entry: OutfitEntry) {
 function pageSequence(current: number, total: number): Array<number | '…'> {
   if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1)
   const pages = new Set([1, total, current - 1, current, current + 1])
-  if (current <= 3) pages.add(2).add(3).add(4)
+  if (current <= 2) pages.add(2).add(3)
   if (current >= total - 2) pages.add(total - 1).add(total - 2).add(total - 3)
   const sorted = [...pages].filter((value) => value >= 1 && value <= total).sort((a, b) => a - b)
   const result: Array<number | '…'> = []
@@ -879,7 +956,8 @@ function renderList() {
   }))
 }
 filter.addEventListener('input', () => { page = 1; renderList() })
-onlyIcons.addEventListener('change', () => { page = 1; renderList() })
+onlyIcons.checked = localStorage.getItem('sky-model-viewer-only-icons') === 'true'
+onlyIcons.addEventListener('change', () => { localStorage.setItem('sky-model-viewer-only-icons', String(onlyIcons.checked)); page = 1; renderList() })
 pageSizeSelect.addEventListener('change', () => {
   const next = Number(pageSizeSelect.value)
   if (!PAGE_SIZES.includes(next)) return

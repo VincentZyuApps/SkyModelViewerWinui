@@ -4,7 +4,14 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:SkyModel.Viewer"
     Title="Sky Model Viewer">
-    <Grid x:Name="RootGrid" Background="{ThemeResource ViewerWindowBackground}" Loaded="RootGrid_Loaded">
+    <Grid x:Name="RootGrid"
+          Background="{ThemeResource ViewerWindowBackground}"
+          Loaded="RootGrid_Loaded"
+          ActualThemeChanged="RootGrid_ActualThemeChanged">
+        <Grid.Resources>
+            <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+            <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="48" />
             <RowDefinition Height="*" />
@@ -25,21 +32,100 @@
                         <TranslateTransform Y="4.5" />
                     </Image.RenderTransform>
                 </Image>
-                <TextBlock Text="Sky Model Viewer" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
-            </StackPanel>
-            <Button x:Name="ThemeButton"
-                    Grid.Column="1"
-                    MinWidth="118"
-                    Height="32"
-                    Padding="10,0"
-                    VerticalAlignment="Center"
-                    Click="ThemeButton_Click"
-                    ToolTipService.ToolTip="在跟随系统、浅色模式和深色模式之间切换">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                    <FontIcon Glyph="&#xE706;" FontSize="14" />
-                    <TextBlock x:Name="ThemeButtonText" VerticalAlignment="Center" />
+                <StackPanel VerticalAlignment="Center" Spacing="0" Margin="0,4,0,0">
+                    <TextBlock Text="Sky Model Viewer" FontSize="15" FontWeight="SemiBold" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,1,0,0">
+                        <TextBlock x:Name="TitleStatusText"
+                                   Text="未选择 Sky 安装目录"
+                                   FontSize="11"
+                                   Opacity="0.62"
+                                   VerticalAlignment="Center" />
+                        <Border x:Name="ClientBadge"
+                                Padding="8,2"
+                                VerticalAlignment="Center"
+                                Background="Transparent"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Tapped="ClientBadge_Tapped">
+                            <TextBlock x:Name="ClientBadgeText"
+                                       Text="❔ 未选择"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       LineHeight="16" />
+                        </Border>
+                        <Button x:Name="ClientInfoButton"
+                                Height="22"
+                                Padding="8,0"
+                                FontSize="11"
+                                VerticalAlignment="Center"
+                                Click="ClientInfoButton_Click"
+                                Content="ℹ️ 点击查看当前 Sky 客户端信息" />
+                    </StackPanel>
                 </StackPanel>
-            </Button>
+            </StackPanel>
+            <StackPanel Grid.Column="1"
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        VerticalAlignment="Center">
+                <Button x:Name="BrowseButton"
+                        Height="32"
+                        Padding="10,0"
+                        Click="BrowseButton_Click"
+                        ToolTipService.ToolTip="选择 Sky 安装目录">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <SymbolIcon Symbol="Folder" />
+                        <TextBlock Text="选择 Sky 安装目录" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ScanButton"
+                        Height="32"
+                        Padding="10,0"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Click="ScanButton_Click"
+                        ToolTipService.ToolTip="扫描 Sky 资源中的模型">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <SymbolIcon x:Name="ScanButtonIcon" Symbol="Find" />
+                        <ProgressRing x:Name="ScanProgressRing"
+                                      Width="16"
+                                      Height="16"
+                                      MinWidth="0"
+                                      MinHeight="0"
+                                      IsActive="False"
+                                      Visibility="Collapsed" />
+                        <TextBlock Text="索引资源" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="IconsButton"
+                        MinWidth="118"
+                        Height="32"
+                        Padding="10,0"
+                        Click="IconsButton_Click"
+                        ToolTipService.ToolTip="浏览客户端本地图标">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <FontIcon x:Name="IconsButtonIcon" Glyph="&#xE8B9;" FontSize="14" />
+                        <ProgressRing x:Name="IconsProgressRing"
+                                      Width="16"
+                                      Height="16"
+                                      MinWidth="0"
+                                      MinHeight="0"
+                                      IsActive="False"
+                                      Visibility="Collapsed" />
+                        <TextBlock Text="本地图标索引" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ThemeButton"
+                        MinWidth="118"
+                        Height="32"
+                        Padding="10,0"
+                        VerticalAlignment="Center"
+                        Click="ThemeButton_Click"
+                        ToolTipService.ToolTip="在跟随系统、浅色模式和深色模式之间切换">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <FontIcon Glyph="&#xE706;" FontSize="14" />
+                        <TextBlock x:Name="ThemeButtonText" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
         </Grid>
 
         <Grid Grid.Row="1" Margin="16,8,16,12" ColumnSpacing="12">
@@ -53,7 +139,7 @@
                     BorderThickness="1"
                     CornerRadius="8"
                     Padding="16">
-                <Grid RowSpacing="10">
+                <Grid RowSpacing="6">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -64,71 +150,50 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <StackPanel Spacing="2">
+                    <StackPanel Spacing="1">
                         <TextBlock Text="资源与模型" FontSize="20" FontWeight="SemiBold" />
                         <TextBlock Text="选择本机 Sky 资源并建立模型索引" FontSize="12" Opacity="0.68" />
                     </StackPanel>
 
-                    <TextBox x:Name="InstallPathBox"
-                             Grid.Row="1"
-                             Header="Sky 安装目录"
-                             PlaceholderText="请选择 Sky.exe" />
-
-                    <Grid Grid.Row="2" ColumnSpacing="8">
+                    <Grid Grid.Row="1" ColumnSpacing="6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="BrowseButton"
-                                Height="36"
+                        <Button x:Name="RestoreSteamButton"
+                                Height="30"
+                                Padding="8,0"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center"
-                                Click="BrowseButton_Click"
-                                ToolTipService.ToolTip="选择 Sky.exe">
-                            <StackPanel Orientation="Horizontal" Spacing="7">
-                                <SymbolIcon Symbol="Folder" />
-                                <TextBlock Text="寻找 Sky.exe" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="ScanButton"
+                                FontSize="12"
+                                IsEnabled="False"
+                                Click="RestoreSteamButton_Click"
+                                Content="↩️ 恢复TGC国际服 🌍" />
+                        <Button x:Name="RestoreNeteaseButton"
                                 Grid.Column="1"
-                                Height="36"
+                                Height="30"
+                                Padding="8,0"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center"
-                                Style="{StaticResource AccentButtonStyle}"
-                                Click="ScanButton_Click"
-                                ToolTipService.ToolTip="扫描 Sky 资源中的模型">
-                            <StackPanel Orientation="Horizontal" Spacing="7">
-                                <SymbolIcon x:Name="ScanButtonIcon" Symbol="Find" />
-                                <ProgressRing x:Name="ScanProgressRing"
-                                              Width="16"
-                                              Height="16"
-                                              MinWidth="0"
-                                              MinHeight="0"
-                                              IsActive="False"
-                                              Visibility="Collapsed" />
-                                <TextBlock Text="索引资源" />
-                            </StackPanel>
-                        </Button>
+                                FontSize="12"
+                                IsEnabled="False"
+                                Click="RestoreNeteaseButton_Click"
+                                Content="↩️ 恢复网易国服 🏮" />
                     </Grid>
 
-                    <Border Grid.Row="3" Height="1" Margin="0,4" Background="{ThemeResource ViewerBorderBrush}" />
+                    <Border Grid.Row="2" Height="1" Margin="0,2" Background="{ThemeResource ViewerBorderBrush}" />
 
-                    <TextBlock Grid.Row="4" Text="行为" FontSize="14" FontWeight="SemiBold" />
-                    <StackPanel Grid.Row="5" Spacing="0">
-                        <Grid Height="46">
+                    <StackPanel Grid.Row="3" Spacing="0">
+                        <Grid Height="30">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center" Spacing="1">
-                                <TextBlock Text="自动恢复资源目录" />
-                                <TextBlock Text="启动时加载上次索引路径" FontSize="11" Opacity="0.62" />
-                            </StackPanel>
+                            <TextBlock Text="自动加载上次客户端" VerticalAlignment="Center" />
                             <ToggleSwitch x:Name="AutoLoadSwitch"
                                           Grid.Column="1"
                                           Width="44"
@@ -139,15 +204,12 @@
                                           VerticalAlignment="Center"
                                           Toggled="AutoLoadSwitch_Toggled" />
                         </Grid>
-                        <Grid Height="46">
+                        <Grid Height="30">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center" Spacing="1">
-                                <TextBlock Text="切换后立即渲染" />
-                                <TextBlock Text="选择模型时自动刷新预览" FontSize="11" Opacity="0.62" />
-                            </StackPanel>
+                            <TextBlock Text="切换后立即渲染" VerticalAlignment="Center" />
                             <ToggleSwitch x:Name="AutoRenderSwitch"
                                           Grid.Column="1"
                                           Width="44"
@@ -158,11 +220,28 @@
                                           VerticalAlignment="Center"
                                           Toggled="AutoRenderSwitch_Toggled" />
                         </Grid>
+                        <Grid Height="30">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="只显示有图标" VerticalAlignment="Center" />
+                            <ToggleSwitch x:Name="OnlyIconsSwitch"
+                                          Grid.Column="1"
+                                          Width="44"
+                                          MinWidth="0"
+                                          MinHeight="0"
+                                          OnContent=""
+                                          OffContent=""
+                                          IsEnabled="False"
+                                          VerticalAlignment="Center"
+                                          Toggled="OnlyIconsSwitch_Toggled" />
+                        </Grid>
                     </StackPanel>
 
-                    <Border Grid.Row="6" Height="1" Margin="0,4" Background="{ThemeResource ViewerBorderBrush}" />
+                    <Border Grid.Row="4" Height="1" Margin="0,2" Background="{ThemeResource ViewerBorderBrush}" />
 
-                    <Grid Grid.Row="7">
+                    <Grid Grid.Row="5">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -179,37 +258,84 @@
                     </Grid>
 
                     <TextBox x:Name="SearchBox"
-                             Grid.Row="8"
+                             Grid.Row="6"
                              PlaceholderText="筛选名称或路径"
                              TextChanged="SearchBox_TextChanged">
                         <TextBox.Header>
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <FontIcon Glyph="&#xE721;" FontSize="12" />
-                                <TextBlock Text="搜索完整索引" />
-                            </StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE721;" FontSize="12" />
+                                    <TextBlock Text="搜索完整索引" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBlock Text="每页显示" FontSize="12" Opacity="0.62" VerticalAlignment="Center" />
+                                    <ComboBox x:Name="PageSizeBox"
+                                              Width="68"
+                                              Height="28"
+                                              SelectionChanged="PageSizeBox_SelectionChanged" />
+                                </StackPanel>
+                            </Grid>
                         </TextBox.Header>
                     </TextBox>
 
-                    <TextBlock Grid.Row="9"
-                               Text="最多显示前 100 项，搜索范围不受限制"
-                               FontSize="11"
-                               Opacity="0.58" />
+                    <StackPanel x:Name="PaginationTop"
+                                Grid.Row="7"
+                                Orientation="Horizontal"
+                                Spacing="4"
+                                HorizontalAlignment="Center"
+                                Visibility="Collapsed" />
 
                     <ListView x:Name="MeshList"
-                              Grid.Row="10"
+                              Grid.Row="8"
                               MinHeight="120"
                               Margin="-8,0"
                               SelectionChanged="MeshList_SelectionChanged"
                               ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="Padding" Value="4,1" />
+                                <Setter Property="MinHeight" Value="40" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel Padding="2,3" Spacing="2">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding RelativePath}" Opacity="0.62" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
+                                <Grid Padding="2,2" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="32" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Width="32" Height="32" VerticalAlignment="Center">
+                                        <Image Source="{Binding IconSource}"
+                                               Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}"
+                                               Stretch="Uniform"
+                                               Loaded="MeshIconImage_Loaded" />
+                                        <TextBlock Text="❓"
+                                                   Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolToVisibility}}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   FontSize="15"
+                                                   Opacity="0.62" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding RelativePath}" Opacity="0.62" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
+
+                    <StackPanel x:Name="PaginationBottom"
+                                Grid.Row="9"
+                                Orientation="Horizontal"
+                                Spacing="4"
+                                HorizontalAlignment="Center"
+                                Visibility="Collapsed" />
                 </Grid>
             </Border>
 
@@ -255,40 +381,42 @@
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </StackPanel>
-                        <Grid x:Name="PreviewCommands" Grid.Row="1" ColumnSpacing="12" RowSpacing="8">
+                        <Grid x:Name="PreviewCommands" Grid.Row="1" ColumnSpacing="12">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <VisualStateManager.VisualStateGroups>
-                                <VisualStateGroup>
-                                    <VisualState x:Name="CompactCommands">
-                                        <VisualState.StateTriggers>
-                                            <AdaptiveTrigger MinWindowWidth="0" />
-                                        </VisualState.StateTriggers>
-                                    </VisualState>
-                                    <VisualState x:Name="WideCommands">
-                                        <VisualState.StateTriggers>
-                                            <AdaptiveTrigger MinWindowWidth="1100" />
-                                        </VisualState.StateTriggers>
-                                        <VisualState.Setters>
-                                            <Setter Target="RenderCommands.(Grid.Row)" Value="0" />
-                                            <Setter Target="RenderCommands.(Grid.Column)" Value="1" />
-                                            <Setter Target="RenderCommands.(Grid.ColumnSpan)" Value="1" />
-                                        </VisualState.Setters>
-                                    </VisualState>
-                                </VisualStateGroup>
-                            </VisualStateManager.VisualStateGroups>
+                            <Border BorderBrush="{ThemeResource ViewerBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="0">
+                                    <ToggleButton x:Name="WhiteModeButton" Tag="0" Content="白模" Padding="12,6" CornerRadius="3,0,0,3" Click="PreviewModeButton_Click" />
+                                    <ToggleButton x:Name="ColorModeButton" Tag="1" Content="颜色" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
+                                    <ToggleButton x:Name="WireModeButton" Tag="2" Content="线框" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
+                                    <ToggleButton x:Name="CompareHorizontalModeButton" Tag="3" Content="三栏左右" Padding="12,6" CornerRadius="0" IsChecked="True" Click="PreviewModeButton_Click" />
+                                    <ToggleButton x:Name="CompareVerticalModeButton" Tag="4" Content="三栏上下" Padding="12,6" CornerRadius="0,3,3,0" Click="PreviewModeButton_Click" />
+                                </StackPanel>
+                            </Border>
 
-                            <StackPanel x:Name="OrbitDirectionCommands"
+                            <StackPanel Grid.Column="2"
                                         Orientation="Horizontal"
-                                        Spacing="14"
-                                        HorizontalAlignment="Right"
+                                        Spacing="8"
                                         VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal"
+                                            Spacing="6"
+                                            ToolTipService.ToolTip="显示红绿蓝方向箭头">
+                                    <TextBlock Text="方向箭头" VerticalAlignment="Center" />
+                                    <ToggleSwitch x:Name="ShowArrowsSwitch"
+                                                  Width="44"
+                                                  MinWidth="0"
+                                                  MinHeight="0"
+                                                  OnContent=""
+                                                  OffContent=""
+                                                  VerticalAlignment="Center"
+                                                  Toggled="ShowArrowsSwitch_Toggled" />
+                                </StackPanel>
                                 <StackPanel Orientation="Horizontal"
                                             Spacing="6"
                                             ToolTipService.ToolTip="反转中键左右拖动的视角旋转方向">
@@ -315,16 +443,8 @@
                                                   VerticalAlignment="Center"
                                                   Toggled="InvertVerticalOrbitSwitch_Toggled" />
                                 </StackPanel>
-                            </StackPanel>
-
-                            <StackPanel x:Name="RenderCommands"
-                                        Grid.Row="1"
-                                        Grid.ColumnSpan="2"
-                                        Orientation="Horizontal"
-                                        Spacing="8"
-                                        HorizontalAlignment="Right">
                                 <Button x:Name="RenderButton"
-                                        Height="36"
+                                        Height="32"
                                         Padding="10,0"
                                         Style="{StaticResource AccentButtonStyle}"
                                         Click="RenderButton_Click"
@@ -342,18 +462,18 @@
                                                       MinHeight="0"
                                                       IsActive="False"
                                                       Visibility="Collapsed" />
-                                        <TextBlock Text="渲染选中模型" />
+                                        <TextBlock Text="渲染选中模型" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
                                 <Button x:Name="ClearButton"
-                                        Height="36"
+                                        Height="32"
                                         Padding="9,0"
                                         Click="ClearButton_Click"
                                         IsEnabled="False"
                                         ToolTipService.ToolTip="取消模型选择并清空预览">
                                     <StackPanel Orientation="Horizontal" Spacing="7">
                                         <SymbolIcon Symbol="Clear" />
-                                        <TextBlock Text="清空选择与预览" />
+                                        <TextBlock Text="清空" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
@@ -361,25 +481,7 @@
                     </Grid>
 
                     <Grid Grid.Row="1" MinHeight="200">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <Border HorizontalAlignment="Left"
-                                BorderBrush="{ThemeResource ViewerBorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="4">
-                            <StackPanel Orientation="Horizontal" Spacing="0">
-                                <ToggleButton x:Name="WhiteModeButton" Tag="0" Content="白模" Padding="12,6" CornerRadius="3,0,0,3" Click="PreviewModeButton_Click" />
-                                <ToggleButton x:Name="ColorModeButton" Tag="1" Content="颜色" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
-                                <ToggleButton x:Name="WireModeButton" Tag="2" Content="线框" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
-                                <ToggleButton x:Name="CompareHorizontalModeButton" Tag="3" Content="三栏左右" Padding="12,6" CornerRadius="0" IsChecked="True" Click="PreviewModeButton_Click" />
-                                <ToggleButton x:Name="CompareVerticalModeButton" Tag="4" Content="三栏上下" Padding="12,6" CornerRadius="0,3,3,0" Click="PreviewModeButton_Click" />
-                            </StackPanel>
-                        </Border>
-
                         <Grid x:Name="PreviewSurface"
-                              Grid.Row="1"
                               Margin="0,8,0,0"
                               Background="{ThemeResource ViewerPreviewBackground}"
                               ActualThemeChanged="PreviewSurface_ActualThemeChanged">
@@ -431,6 +533,14 @@
                                        IsHitTestVisible="False"
                                        Text="选择一个模型以预览" />
 
+                            <TextBlock HorizontalAlignment="Left"
+                                       VerticalAlignment="Bottom"
+                                       Margin="10,0,0,10"
+                                       IsHitTestVisible="False"
+                                       Opacity="0.55"
+                                       FontSize="11"
+                                       Text="左键拖动平移 · 中键拖动旋转 · 滚轮缩放" />
+
                             <Grid x:Name="PreviewLoadingOverlay"
                                   Background="{ThemeResource ViewerPreviewBackground}"
                                   IsHitTestVisible="False"
@@ -462,8 +572,21 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel x:Name="ModelInfoHeaderContent" Orientation="Horizontal" Spacing="7">
-                                    <SymbolIcon Symbol="Document" />
+                                <StackPanel x:Name="ModelInfoHeaderContent" Orientation="Horizontal" Spacing="6">
+                                    <Grid Width="24"
+                                          Height="24"
+                                          VerticalAlignment="Center"
+                                          ToolTipService.ToolTip="模型图标">
+                                        <Image x:Name="ModelIconImage"
+                                               Stretch="Uniform"
+                                               Visibility="Collapsed" />
+                                        <TextBlock x:Name="ModelIconFallback"
+                                                   Text="❓"
+                                                   FontSize="14"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   Opacity="0.7" />
+                                    </Grid>
                                     <TextBlock Text="模型信息" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <StackPanel x:Name="ModelInfoLoadingHeader"
@@ -647,5 +770,164 @@
                  IsClosable="False"
                  Severity="Informational"
                  Title="就绪" />
+
+        <Grid x:Name="IconOverlay"
+              Grid.RowSpan="3"
+              Canvas.ZIndex="30"
+              Visibility="Collapsed">
+            <Grid.KeyboardAccelerators>
+                <KeyboardAccelerator Key="Escape" Invoked="IconEscape_Invoked" />
+            </Grid.KeyboardAccelerators>
+            <Border Background="#80000000" Tapped="IconOverlayBackdrop_Tapped" />
+            <Border MaxWidth="1120"
+                    MaxHeight="760"
+                    Margin="32"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Stretch"
+                    Background="{ThemeResource ViewerPanelBackground}"
+                    BorderBrush="{ThemeResource ViewerBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Padding="16,12" ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="本地图标"
+                                   FontSize="16"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                        <TextBox x:Name="IconFilterBox"
+                                 Grid.Column="1"
+                                 Height="32"
+                                 PlaceholderText="筛选名称 / 类型 / 季节"
+                                 TextChanged="IconFilterBox_TextChanged" />
+                        <Button x:Name="IconCloseButton"
+                                Grid.Column="2"
+                                Height="32"
+                                Padding="10,0"
+                                Click="IconClose_Click"
+                                Content="关闭" />
+                    </Grid>
+
+                    <TextBlock x:Name="IconStatusText"
+                               Grid.Row="1"
+                               Margin="16,0,16,8"
+                               Text="请先选择 Sky 安装目录"
+                               FontSize="12"
+                               Opacity="0.62"
+                               TextWrapping="Wrap" />
+
+                    <TextBlock x:Name="IconFeedbackText"
+                               Grid.Row="2"
+                               Margin="16,0,16,8"
+                               FontSize="12"
+                               Visibility="Collapsed" />
+
+                    <GridView x:Name="IconGrid"
+                              Grid.Row="3"
+                              Margin="16,0,16,16"
+                              SelectionMode="None"
+                              IsItemClickEnabled="True"
+                              ItemClick="IconGrid_ItemClick"
+                              ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <GridView.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <ItemsWrapGrid Orientation="Horizontal"
+                                               ItemWidth="116"
+                                               ItemHeight="186" />
+                            </ItemsPanelTemplate>
+                        </GridView.ItemsPanel>
+                        <GridView.ItemContainerStyle>
+                            <Style TargetType="GridViewItem">
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0,0,8,8" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </GridView.ItemContainerStyle>
+                        <GridView.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Width="108"
+                                      Height="178"
+                                      Padding="6"
+                                      RowSpacing="2"
+                                      Background="{ThemeResource ViewerPanelBackground}"
+                                      BorderBrush="{ThemeResource ViewerBorderBrush}"
+                                      BorderThickness="1"
+                                      CornerRadius="8"
+                                      ToolTipService.ToolTip="点击加载对应模型">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="72" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Grid>
+                                        <Image Source="{Binding IconSource}"
+                                               Visibility="{Binding ImageVisibility}"
+                                               Stretch="Uniform"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                        <TextBlock Text="—"
+                                                   Visibility="{Binding FallbackVisibility}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   Opacity="0.62" />
+                                    </Grid>
+                                    <TextBlock Grid.Row="1"
+                                               Text="{Binding Entry.Name}"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Row="2"
+                                               Text="{Binding Meta}"
+                                               FontSize="10"
+                                               Opacity="0.62"
+                                               HorizontalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Grid.Row="3" Spacing="2" VerticalAlignment="Bottom">
+                                        <Button Content="📋 复制 JSON"
+                                                Height="22"
+                                                Padding="4,0"
+                                                FontSize="10"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Center"
+                                                IsEnabled="{Binding CanCopy}"
+                                                Click="IconCopyJson_Click" />
+                                        <Button Content="🖼️ 复制图片"
+                                                Height="22"
+                                                Padding="4,0"
+                                                FontSize="10"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Center"
+                                                IsEnabled="{Binding CanCopy}"
+                                                Click="IconCopyImage_Click" />
+                                        <Button Content="💾 保存图片"
+                                                Height="22"
+                                                Padding="4,0"
+                                                FontSize="10"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Center"
+                                                IsEnabled="{Binding CanCopy}"
+                                                Click="IconDownload_Click" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

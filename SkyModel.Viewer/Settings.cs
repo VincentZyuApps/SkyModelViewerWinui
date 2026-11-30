@@ -1,3 +1,5 @@
+using SkyModel.Core.Clients;
+using SkyModel.Core.Indexing;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -10,14 +12,93 @@ internal sealed class ViewerSettings
     public AppTheme Theme { get; set; } = AppTheme.System;
     public int ThemeVersion { get; set; }
     public string? SkyInstallPath { get; set; }
+    public string? SteamInstallPath { get; set; }
+    public string? NeteaseInstallPath { get; set; }
+    public string? LastClient { get; set; }
+    public int ClientPathVersion { get; set; }
+    public int MeshPageSize { get; set; } = 100;
     public bool AutoLoadSavedPath { get; set; } = true;
     public bool AutoRenderOnSelection { get; set; } = true;
+    public bool OnlyShowIcons { get; set; }
     public bool InvertHorizontalOrbit { get; set; }
     public bool InvertVerticalOrbit { get; set; }
     public int AutoRenderVersion { get; set; }
     public int WindowWidth { get; set; } = 1920;
     public int WindowHeight { get; set; } = 1080;
     public int WindowSizeVersion { get; set; }
+}
+
+internal static class SavedClients
+{
+    public static readonly int[] PageSizes = [10, 20, 50, 100, 200];
+
+    public static string Key(SkyClientKind kind)
+    {
+        return kind == SkyClientKind.Netease ? "netease" : "steam";
+    }
+
+    public static SkyClientKind? Parse(string? value)
+    {
+        return value?.ToLowerInvariant() switch
+        {
+            "steam" => SkyClientKind.Steam,
+            "netease" => SkyClientKind.Netease,
+            _ => null,
+        };
+    }
+
+    public static string? Path(ViewerSettings settings, SkyClientKind kind)
+    {
+        return kind == SkyClientKind.Netease
+            ? settings.NeteaseInstallPath
+            : settings.SteamInstallPath;
+    }
+
+    public static void SetPath(ViewerSettings settings, SkyClientKind kind, string path)
+    {
+        if (kind == SkyClientKind.Netease)
+        {
+            settings.NeteaseInstallPath = path;
+        }
+        else
+        {
+            settings.SteamInstallPath = path;
+        }
+
+        settings.LastClient = Key(kind);
+    }
+
+    public static SkyClientKind? PickAutoLoad(ViewerSettings settings, bool enabled)
+    {
+        if (!enabled)
+        {
+            return null;
+        }
+
+        var last = Parse(settings.LastClient);
+        if (last is not null && IsValid(settings, last.Value))
+        {
+            return last;
+        }
+
+        var valid = new List<SkyClientKind>();
+        foreach (var kind in new[] { SkyClientKind.Steam, SkyClientKind.Netease })
+        {
+            if (IsValid(settings, kind))
+            {
+                valid.Add(kind);
+            }
+        }
+
+        return valid.Count == 1 ? valid[0] : null;
+    }
+
+    public static bool IsValid(ViewerSettings settings, SkyClientKind kind)
+    {
+        var path = Path(settings, kind);
+        return !string.IsNullOrWhiteSpace(path)
+            && SkyInstallScanner.DetectClient(path) == kind;
+    }
 }
 
 internal static class SettingsStore
@@ -35,7 +116,14 @@ internal static class SettingsStore
     {
         if (!File.Exists(Path))
         {
-            var created = new ViewerSettings { Theme = AppTheme.System, ThemeVersion = 1, AutoRenderVersion = 1, WindowSizeVersion = 2 };
+            var created = new ViewerSettings
+            {
+                Theme = AppTheme.System,
+                ThemeVersion = 1,
+                ClientPathVersion = 1,
+                AutoRenderVersion = 1,
+                WindowSizeVersion = 2,
+            };
             Save(created);
             return created;
         }
@@ -80,13 +168,40 @@ internal static class SettingsStore
                 Save(settings);
             }
 
+            if (settings.ClientPathVersion == 0)
+            {
+                if (!string.IsNullOrWhiteSpace(settings.SkyInstallPath))
+                {
+                    var kind = SkyInstallScanner.DetectClient(settings.SkyInstallPath);
+                    if (kind is not null)
+                    {
+                        SavedClients.SetPath(settings, kind.Value, settings.SkyInstallPath);
+                    }
+                }
+
+                settings.SkyInstallPath = null;
+                settings.ClientPathVersion = 1;
+                Save(settings);
+            }
+
+            if (!SavedClients.PageSizes.Contains(settings.MeshPageSize))
+            {
+                settings.MeshPageSize = 100;
+                Save(settings);
+            }
+
             return settings;
         }
         catch (Exception ex)
         {
             AppLog.Write($"Settings load failed: {ex}");
             try { File.Move(Path, Path + ".invalid", true); } catch { }
-            var recovered = new ViewerSettings { AutoRenderVersion = 1, WindowSizeVersion = 2 };
+            var recovered = new ViewerSettings
+            {
+                ClientPathVersion = 1,
+                AutoRenderVersion = 1,
+                WindowSizeVersion = 2,
+            };
             Save(recovered);
             return recovered;
         }

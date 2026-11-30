@@ -14,4 +14,5 @@ public sealed class MaterialInfo
     public float EmissionScale { get; init; }
     public float NormalScale { get; init; } = 1.0f;
     public string? Source { get; init; }
+    public string? PackageName { get; init; }
 }
