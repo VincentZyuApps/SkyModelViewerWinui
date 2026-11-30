@@ -80,6 +80,7 @@
                 <Button x:Name="BrowseButton"
                         Height="32"
                         Padding="10,0"
+                        Style="{StaticResource AccentButtonStyle}"
                         Click="BrowseButton_Click"
                          local:ViewerLocale.Tip="shared.choose">
                     <StackPanel Orientation="Horizontal" Spacing="7">
@@ -90,7 +91,6 @@
                 <Button x:Name="ScanButton"
                         Height="32"
                         Padding="10,0"
-                        Style="{StaticResource AccentButtonStyle}"
                         Click="ScanButton_Click"
                          local:ViewerLocale.Tip="shared.index">
                     <StackPanel Orientation="Horizontal" Spacing="7">
@@ -177,8 +177,12 @@
                     </Grid.RowDefinitions>
 
                     <StackPanel Spacing="1">
-                        <TextBlock local:ViewerLocale.Key="native.resources" FontSize="20" FontWeight="SemiBold" />
-                        <TextBlock local:ViewerLocale.Key="native.resourcesHint" FontSize="12" Opacity="0.68" TextWrapping="Wrap" />
+                        <TextBlock local:ViewerLocale.Key="shared.resources" FontSize="20" FontWeight="SemiBold" />
+                        <StackPanel x:Name="IndexLoadingPanel" Spacing="4" Margin="0,5,0,0" Visibility="Collapsed">
+                            <TextBlock x:Name="IndexLoadingTitle" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock x:Name="IndexLoadingStage" FontSize="12" Opacity="0.68" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            <ProgressBar x:Name="IndexLoadingBar" Maximum="100" />
+                        </StackPanel>
                     </StackPanel>
 
                     <Grid Grid.Row="1" ColumnSpacing="6">
@@ -215,8 +219,12 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock local:ViewerLocale.Key="shared.autoLoad" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <TextBlock Text="🔁" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock local:ViewerLocale.Key="shared.autoLoad" />
+                            </StackPanel>
                             <ToggleSwitch x:Name="AutoLoadSwitch"
+                                          local:ViewerLocale.Tip="shared.autoLoad"
                                           Grid.Column="1"
                                           Width="44"
                                           MinWidth="0"
@@ -231,8 +239,12 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock local:ViewerLocale.Key="shared.autoRender" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <TextBlock Text="⚡" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock local:ViewerLocale.Key="shared.autoRender" />
+                            </StackPanel>
                             <ToggleSwitch x:Name="AutoRenderSwitch"
+                                          local:ViewerLocale.Tip="shared.autoRender"
                                           Grid.Column="1"
                                           Width="44"
                                           MinWidth="0"
@@ -247,8 +259,12 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock local:ViewerLocale.Key="shared.onlyIcons" VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                <TextBlock Text="🖼️" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock local:ViewerLocale.Key="shared.onlyIcons" />
+                            </StackPanel>
                             <ToggleSwitch x:Name="OnlyIconsSwitch"
+                                          local:ViewerLocale.Tip="shared.onlyIcons"
                                           Grid.Column="1"
                                           Width="44"
                                           MinWidth="0"
@@ -268,7 +284,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock local:ViewerLocale.Key="native.models" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock local:ViewerLocale.Key="shared.models" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <TextBlock x:Name="MeshCountText"
                                    Grid.Column="1"
                                    MaxWidth="220"
@@ -279,31 +295,19 @@
                                    VerticalAlignment="Center" />
                     </Grid>
 
-                    <TextBox x:Name="SearchBox"
-                             Grid.Row="6"
-                             local:ViewerLocale.Key="shared.filter"
-                             TextChanged="SearchBox_TextChanged">
-                        <TextBox.Header>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                    <FontIcon Glyph="&#xE721;" FontSize="12" />
-                                    <TextBlock local:ViewerLocale.Key="native.searchAll" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <TextBlock local:ViewerLocale.Key="shared.perPage" FontSize="12" Opacity="0.62" VerticalAlignment="Center" />
-                                    <ComboBox x:Name="PageSizeBox"
-                                              MinWidth="88"
-                                              Height="28"
-                                              HorizontalContentAlignment="Stretch"
-                                              SelectionChanged="PageSizeBox_SelectionChanged" />
-                                </StackPanel>
-                            </Grid>
-                        </TextBox.Header>
-                    </TextBox>
+                    <Grid Grid.Row="6" ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="SearchBox" VerticalAlignment="Bottom"
+                                 local:ViewerLocale.Key="shared.filter" local:ViewerLocale.Tip="shared.filter" TextChanged="SearchBox_TextChanged" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock local:ViewerLocale.Key="shared.perPage" FontSize="11" Opacity="0.68" />
+                            <ComboBox x:Name="PageSizeBox" MinWidth="70"
+                                      local:ViewerLocale.Tip="shared.perPage" SelectionChanged="PageSizeBox_SelectionChanged" />
+                        </StackPanel>
+                    </Grid>
 
                     <ScrollViewer x:Name="PaginationTopScroller"
                                   Grid.Row="7"
@@ -418,13 +422,18 @@
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </StackPanel>
-                        <Grid x:Name="PreviewCommands" Grid.Row="1" ColumnSpacing="12">
+                        <Grid x:Name="PreviewCommands" Grid.Row="1" ColumnSpacing="8" RowSpacing="5" SizeChanged="PreviewCommands_SizeChanged">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Border BorderBrush="{ThemeResource ViewerBorderBrush}"
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Border x:Name="PreviewModeGroup" HorizontalAlignment="Left" BorderBrush="{ThemeResource ViewerBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="4"
                                     VerticalAlignment="Center">
@@ -437,7 +446,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <StackPanel Grid.Column="2"
+                            <StackPanel x:Name="CameraGroup" Grid.Column="1"
                                         Orientation="Horizontal"
                                         Spacing="8"
                                         VerticalAlignment="Center">
@@ -481,6 +490,8 @@
                                                   VerticalAlignment="Center"
                                                   Toggled="InvertVerticalOrbitSwitch_Toggled" />
                                 </StackPanel>
+                            </StackPanel>
+                            <StackPanel x:Name="RenderGroup" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <Button x:Name="RenderButton"
                                         Height="32"
                                         Padding="10,0"
@@ -500,7 +511,7 @@
                                                       MinHeight="0"
                                                       IsActive="False"
                                                       Visibility="Collapsed" />
-                                        <TextBlock local:ViewerLocale.Key="shared.render" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="RenderButtonText" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
                                 <Button x:Name="ClearButton"
@@ -583,16 +594,11 @@
                                   Background="{ThemeResource ViewerPreviewBackground}"
                                   IsHitTestVisible="False"
                                   Visibility="Collapsed">
-                                <StackPanel HorizontalAlignment="Center"
-                                            VerticalAlignment="Center"
-                                            Spacing="9">
-                                    <ProgressRing Width="36" Height="36" MinWidth="0" MinHeight="0" IsActive="True" HorizontalAlignment="Center" />
-                                    <TextBlock local:ViewerLocale.Key="shared.switching" HorizontalAlignment="Center" FontWeight="SemiBold" />
-                                    <TextBlock x:Name="PreviewLoadingStageText"
-                                               Text="正在读取模型..."
-                                               HorizontalAlignment="Center"
-                                               FontSize="12"
-                                               Opacity="0.62" />
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="256" Spacing="6">
+                                    <TextBlock x:Name="PreviewLoadingTitle" HorizontalAlignment="Center" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="PreviewLoadingStageText" TextAlignment="Center" TextWrapping="Wrap"
+                                               HorizontalAlignment="Center" FontSize="12" Opacity="0.68" AutomationProperties.LiveSetting="Polite" />
+                                    <ProgressBar x:Name="PreviewLoadingBar" Maximum="100" />
                                 </StackPanel>
                             </Grid>
                         </Grid>
@@ -857,13 +863,15 @@
                                  local:ViewerLocale.Key="shared.close" />
                     </Grid>
 
-                    <TextBlock x:Name="IconStatusText"
-                               Grid.Row="1"
-                               Margin="16,0,16,8"
-                               Text="请先选择 Sky 安装目录"
-                               FontSize="12"
-                               Opacity="0.62"
-                               TextWrapping="Wrap" />
+                    <StackPanel Grid.Row="1" Margin="16,0,16,8">
+                        <StackPanel x:Name="IconLoadingPanel" Spacing="4" Visibility="Collapsed">
+                            <TextBlock x:Name="IconLoadingTitle" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock x:Name="IconLoadingStage" FontSize="12" Opacity="0.68" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                            <ProgressBar x:Name="IconLoadingBar" Maximum="100" />
+                        </StackPanel>
+                        <TextBlock x:Name="IconStatusText"
+                                   FontSize="12" Opacity="0.68" TextWrapping="Wrap" />
+                    </StackPanel>
 
                     <TextBlock x:Name="IconFeedbackText"
                                Grid.Row="2"

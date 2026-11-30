@@ -6,13 +6,15 @@ import { Check, ChevronRight, Copy, CornerDownLeft, Eraser, X, createElement as 
 import { initializeLogger, log } from './logger'
 import { buildModelInfo, type FileInfo, type GeometryInfo, type MaterialInfo, type RendererInfo } from './info'
 import { shortcutAction, stepIndex, stepMode, type ViewMode } from './keys'
-import { parseMesh, meshDiagnostics, type MeshData } from './mesh'
+import { meshDiagnostics, type MeshData } from './mesh'
+import { parseMeshInWorker } from './asset-tasks'
+import { bindLoadingView, loadingChunk, yieldToPaint, type LoadingProgress } from './loading'
 import { MaterialResolver, type MeshEntry, type ObjectEntry, type ResolvedTexture } from './material'
 import { OperationGate, type OperationKind, type OperationToken } from './operation'
 import { textureFromFile } from './texture'
 import { comparisonViewports } from './viewport'
 import { createNeteaseAssets, detectClient } from './client/netease'
-import { asDirectory, type ClientKind, type DirectoryHandleLike } from './client/types'
+import { asDirectory, type ClientKind, type DirectoryHandleLike, type FileHandleLike } from './client/types'
 import { LAST_CLIENT_KEY, ROOT_KEYS, isClientKind, pickAutoLoad, type SavedRoots } from './client/saved-roots'
 import { initIconPanel } from './icons/panel'
 import { findMeshEntry, getMeshIconIndex, renderMeshIcon, resetMeshIconCache, type MeshIconIndex } from './icons/mesh'
@@ -40,11 +42,11 @@ app.innerHTML = `
       </div>
     </div>
     <div class="header-actions">
-      <button id="icons" class="theme">🖼️ <span data-i18n="shared.icons"></span></button>
+      <button id="choose" class="primary"></button>
+      <button id="index" class="theme" disabled>🔍 <span data-i18n="shared.index"></span></button>
+      <button id="icons" class="theme"><span class="icons-idle" aria-hidden="true">🖼️</span><span class="spinner icons-busy" aria-hidden="true"></span> <span data-i18n="shared.icons"></span></button>
       <button id="font" class="theme"></button>
       <button id="theme" class="theme"></button>
-      <button id="index" class="theme" disabled>🔍 <span data-i18n="shared.index"></span></button>
-      <button id="choose" class="primary"></button>
     </div>
   </header>
   <div id="about-popover" class="install-path-popover about-popover" role="dialog" aria-labelledby="about-version" tabindex="-1" hidden>
@@ -59,25 +61,29 @@ app.innerHTML = `
   <div id="notification-region" aria-live="polite" aria-atomic="true"><div id="notification" hidden></div></div>
   <main>
     <aside>
-      <strong id="count"></strong><span id="progress"></span>
+      <strong data-i18n="shared.resources"></strong>
+      <div id="index-loading" class="loading-content" hidden><strong data-loading-title></strong><span data-loading-stage aria-live="polite"></span><progress max="100"></progress></div>
       <div class="restore-row">
         <button id="restore-steam" class="theme restore-btn" type="button" disabled></button>
         <button id="restore-netease" class="theme restore-btn" type="button" disabled></button>
       </div>
-      <div class="page-size-row">
-        <label for="page-size" data-i18n="shared.perPage"></label>
-        <select id="page-size">
-          <option value="10">10</option>
-          <option value="20">20</option>
-          <option value="50">50</option>
-          <option value="100" selected>100</option>
-          <option value="200">200</option>
-        </select>
-      </div>
       <label class="toggle auto-load"><input id="auto-load" type="checkbox"><span></span>🔁 <b data-i18n="shared.autoLoad"></b></label>
       <label class="toggle auto-render"><input id="auto-render" type="checkbox"><span></span>⚡ <b data-i18n="shared.autoRender"></b></label>
       <label class="toggle only-icons"><input id="only-icons" type="checkbox" disabled><span></span>🖼️ <b data-i18n="shared.onlyIcons"></b></label>
-      <input id="filter" type="search" data-i18n-attrs="placeholder:shared.filter;aria-label:shared.filter" disabled>
+      <div class="model-list-heading"><strong data-i18n="shared.models"></strong><span id="count"></span></div>
+      <div class="model-search">
+        <input id="filter" type="search" data-i18n-attrs="placeholder:shared.filter;aria-label:shared.filter" disabled>
+        <div class="page-size-row">
+          <label for="page-size" data-i18n="shared.perPage"></label>
+          <select id="page-size">
+            <option value="10">10</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+            <option value="100" selected>100</option>
+            <option value="200">200</option>
+          </select>
+        </div>
+      </div>
       <div id="pagination-top" class="mesh-pagination"></div>
       <div id="list" aria-keyshortcuts="ArrowUp ArrowDown W S"></div>
       <div id="pagination-bottom" class="mesh-pagination"></div>
@@ -89,19 +95,22 @@ app.innerHTML = `
           <div id="selection-loading" hidden><span class="spinner" aria-hidden="true"></span><div><strong data-i18n="shared.switching"></strong><span id="selection-loading-stage"></span></div></div>
         </div>
         <div class="viewer-actions">
-          <label class="toggle"><input id="show-arrows" type="checkbox"><span></span><b data-i18n="shared.arrows"></b></label>
-          <label class="toggle"><input id="invert-h" type="checkbox"><span></span><b data-i18n="shared.invertH"></b></label>
-          <label class="toggle"><input id="invert-v" type="checkbox"><span></span><b data-i18n="shared.invertV"></b></label>
-          <button id="render" class="primary" aria-keyshortcuts="Enter" disabled></button>
-          <button id="clear" class="theme clear-preview" data-i18n-attrs="title:shared.clearTip" disabled></button>
           <div class="modes" aria-keyshortcuts="A D">
             <button data-mode="white" data-i18n="shared.white"></button><button data-mode="color" data-i18n="shared.color"></button><button data-mode="wire" data-i18n="shared.wire"></button>
             <button data-mode="triple-x" class="active" data-i18n="shared.compareH"></button><button data-mode="triple-y" data-i18n="shared.compareV"></button>
           </div>
-          <span id="mode-busy" class="spinner mode-spinner" aria-hidden="true"></span>
-        </div>
+          <div class="camera-actions">
+            <label class="toggle"><input id="show-arrows" type="checkbox"><span></span><b data-i18n="shared.arrows"></b></label>
+            <label class="toggle"><input id="invert-h" type="checkbox"><span></span><b data-i18n="shared.invertH"></b></label>
+            <label class="toggle"><input id="invert-v" type="checkbox"><span></span><b data-i18n="shared.invertV"></b></label>
+          </div>
+          <div class="render-actions">
+            <button id="render" class="primary" aria-keyshortcuts="Enter" disabled></button>
+            <button id="clear" class="theme clear-preview" data-i18n-attrs="title:shared.clearTip" disabled></button>
+          </div>
+                  </div>
       </div>
-      <div id="stage" data-layout="triple-x"><div id="compare-labels"><span data-i18n="shared.white"></span><span data-i18n="shared.color"></span><span data-i18n="shared.wire"></span></div><div id="stage-loading" hidden><span class="spinner" aria-hidden="true"></span><strong data-i18n="shared.switching"></strong><span id="stage-loading-stage"></span></div><div id="stage-hint" data-i18n="shared.mouseHint"></div></div>
+      <div id="stage" data-layout="triple-x"><div id="compare-labels"><span data-i18n="shared.white"></span><span data-i18n="shared.color"></span><span data-i18n="shared.wire"></span></div><div id="stage-loading" hidden><div class="loading-content"><strong data-loading-title></strong><span data-loading-stage aria-live="polite"></span><progress max="100"></progress></div></div><div id="stage-hint" data-i18n="shared.mouseHint"></div></div>
       <p id="empty" data-i18n="shared.chooseModel"></p>
       <details id="model-info" hidden>
         <summary class="model-info-header">
@@ -122,6 +131,7 @@ app.innerHTML = `
         <input id="icon-filter" type="search" data-i18n-attrs="placeholder:shared.iconFilter;aria-label:shared.iconFilter">
         <button id="icon-close" class="theme" type="button" data-i18n="shared.close"></button>
       </div>
+      <div id="icon-loading" class="loading-content" hidden><strong data-loading-title></strong><span data-loading-stage aria-live="polite"></span><progress max="100"></progress></div>
       <p id="icon-status" class="icon-status" aria-live="polite"></p>
       <p id="icon-feedback" class="icon-feedback" hidden aria-live="polite"></p>
       <div id="icon-grid" class="icon-grid"></div>
@@ -159,7 +169,6 @@ const invertVertical = document.querySelector<HTMLInputElement>('#invert-v')!
 const filter = document.querySelector<HTMLInputElement>('#filter')!
 const list = document.querySelector<HTMLDivElement>('#list')!
 const count = document.querySelector<HTMLElement>('#count')!
-const progress = document.querySelector<HTMLElement>('#progress')!
 const install = document.querySelector<HTMLElement>('#install')!
 clientBadge.addEventListener('click', () => showClientInfoPopover(clientBadge))
 const title = document.querySelector<HTMLElement>('#title')!
@@ -179,9 +188,7 @@ const copyInfoButton = document.querySelector<HTMLButtonElement>('#copy-info')!
 const empty = document.querySelector<HTMLElement>('#empty')!
 const stage = document.querySelector<HTMLDivElement>('#stage')!
 const stageLoading = document.querySelector<HTMLElement>('#stage-loading')!
-const stageLoadingStage = document.querySelector<HTMLElement>('#stage-loading-stage')!
 const notification = document.querySelector<HTMLElement>('#notification')!
-const modeBusy = document.querySelector<HTMLElement>('#mode-busy')!
 const modeButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-mode]')]
 const modelIcon = document.querySelector<HTMLElement>('#model-icon')!
 
@@ -225,8 +232,9 @@ let clientInfo: ClientInfo | undefined
 let neteaseDispose: (() => void) | undefined
 let meshIcons: Promise<MeshIconIndex | null> | undefined
 let meshIconPaths: Set<string> | undefined
+let iconIndexError: unknown
 let modelIconRequest = 0
-let entries: MeshEntry[] = []; let shownEntries: MeshEntry[] = []; let objectEntries: ObjectEntry[] = []; let materialResolver: MaterialResolver | undefined; let selectedEntry: MeshEntry | undefined; let renderedEntry: MeshEntry | undefined; let coloredEntry: MeshEntry | undefined; let current: THREE.Mesh | undefined; let currentData: MeshData | undefined; let currentTexture: THREE.Texture | undefined; let colorAbort: AbortController | undefined; let colorRequest = 0; let renderRequest = 0; let mode: ViewMode = window.innerWidth < 1100 ? 'triple-y' : 'triple-x'
+let entries: MeshEntry[] = []; let shownEntries: MeshEntry[] = []; let materialResolver: MaterialResolver | undefined; let selectedEntry: MeshEntry | undefined; let renderedEntry: MeshEntry | undefined; let coloredEntry: MeshEntry | undefined; let current: THREE.Mesh | undefined; let currentData: MeshData | undefined; let currentTexture: THREE.Texture | undefined; let colorAbort: AbortController | undefined; let colorRequest = 0; let renderRequest = 0; let mode: ViewMode = window.innerWidth < 1100 ? 'triple-y' : 'triple-x'
 let comparisonScenes: THREE.Scene[] = []
 let pendingTextureFrame: { request: number; path: string; started: number; renderStarted: boolean } | undefined
 const operationGate = new OperationGate()
@@ -251,8 +259,18 @@ const storedPageSize = Number(localStorage.getItem('sky-model-viewer-page-size')
 let pageSize = PAGE_SIZES.includes(storedPageSize) ? storedPageSize : 100
 let page = 1
 pageSizeSelect.value = String(pageSize)
-const refreshIconLocale = initIconPanel(
+const indexLoading = bindLoadingView(document.querySelector('#index-loading')!)
+const previewLoading = bindLoadingView(stageLoading)
+const iconLoading = bindLoadingView(document.querySelector('#icon-loading')!)
+const iconAction = document.querySelector<HTMLButtonElement>('#icons')!
+let foreground: { token: OperationToken; view: typeof indexLoading; id: number; stage: LoadingProgress['stage'] } | undefined
+const iconPanel = initIconPanel(
   () => assets && clientKind ? { assets, kind: clientKind } : undefined,
+  async () => {
+    const index = await meshIcons
+    if (!index) throw iconIndexError ?? new Error(t('shared.noIconMapping'))
+    return index.library
+  },
   (entry) => openIconModel(entry),
 )
 
@@ -406,14 +424,12 @@ function updateModelTransition(stage: Message) {
   modelTransitionStage = stage
   selectionLoadingStage.textContent = formatMessage(stage)
   detailLoadingStage.textContent = formatMessage(stage)
-  stageLoadingStage.textContent = formatMessage(stage)
 }
 
 function beginModelTransition(stage: Message) {
   updateModelTransition(stage)
   selectionInfo.hidden = true
   selectionLoading.hidden = false
-  stageLoading.hidden = false
   renderDetails()
   updateBusyUi()
 }
@@ -422,7 +438,6 @@ function endModelTransition() {
   modelTransitionStage = undefined
   selectionInfo.hidden = false
   selectionLoading.hidden = true
-  stageLoading.hidden = true
   renderDetails()
   updateBusyUi()
 }
@@ -583,7 +598,7 @@ function showNotification(message: Message, severity: NotificationSeverity) {
 
 function updateHeaderAction(button: HTMLButtonElement, busy: boolean, label: string) {
   button.replaceChildren()
-  if (busy) button.append(createSpinner(), t('shared.indexing'))
+  if (busy) button.append(createSpinner(), label.replace(/^(?:📁|🔍) /, ''))
   else button.append(label)
 }
 
@@ -605,6 +620,9 @@ function updateBusyUi() {
   const loadingColor = active?.kind === 'color'
   choose.disabled = busy
   indexButton.disabled = busy || !clientKind
+  iconAction.disabled = assets === undefined
+  onlyIcons.disabled = busy || !meshIconPaths?.size
+  pageSizeSelect.disabled = busy
   updateRestoreButtons()
   filter.disabled = busy || entries.length === 0
   list.toggleAttribute('inert', busy)
@@ -612,35 +630,45 @@ function updateBusyUi() {
   renderButton.disabled = busy || !selectedEntry
   clearButton.disabled = busy || !selectedEntry
   for (const button of modeButtons) button.disabled = loadingModel || loadingColor
-  modeBusy.classList.toggle('is-active', loadingColor)
   updateHeaderAction(choose, indexing && indexSource === 'choose', `📁 ${t('shared.choose')}`)
+  updateHeaderAction(indexButton, indexing && indexSource !== 'choose', `🔍 ${t('shared.index')}`)
   updateRenderButton(loadingModel)
   if (indexing) install.textContent = `⏳ ${t('shared.loading')}`
   else if (clientKind) install.textContent = t('shared.selected')
 }
 
-function beginOperation(kind: OperationKind, message: Message, source?: 'choose' | 'restore' | 'startup') {
+function beginOperation(kind: OperationKind, initial: LoadingProgress, source?: 'choose' | 'restore' | 'startup') {
   const token = operationGate.begin(kind)
   indexSource = kind === 'index' ? source : undefined
+  const view = kind === 'index' ? indexLoading : previewLoading
+  const title = kind === 'index' ? 'shared.indexing' : kind === 'render' ? 'shared.switching' : 'shared.readingTexture'
+  if (kind !== 'index') stageLoading.classList.toggle('nonblocking', kind === 'color')
+  foreground = { token, view, id: view.begin(title, initial), stage: initial.stage }
   updateBusyUi()
-  showNotification(message, 'progress')
   return token
 }
 
-function updateOperation(token: OperationToken, message: Message) {
-  if (!operationGate.isCurrent(token)) return
-  showNotification(message, 'progress')
+function reportOperation(token: OperationToken, progress: LoadingProgress) {
+  if (foreground?.token !== token || !operationGate.isCurrent(token)) return
+  foreground.view.report(foreground.id, progress)
+  if (foreground.stage !== progress.stage && token.kind === 'render') updateModelTransition(msg('shared.stage' + progress.stage))
+  foreground.stage = progress.stage
 }
 
-function completeOperation(token: OperationToken, message: Message, severity: Exclude<NotificationSeverity, 'progress'>) {
+function endOperation(token: OperationToken) {
   if (!operationGate.finish(token)) return false
+  if (foreground?.token === token) {
+    foreground.view.end(foreground.id)
+    foreground = undefined
+  }
   indexSource = undefined
   updateBusyUi()
-  showNotification(message, severity)
   return true
 }
 
-function nextAnimationFrame() { return new Promise<void>((resolve) => requestAnimationFrame(() => resolve())) }
+function completeOperation(token: OperationToken, message: Message, severity: Exclude<NotificationSeverity, 'progress'>) {
+  if (endOperation(token)) showNotification(message, severity)
+}
 
 updateBusyUi()
 const clearLabel = document.createElement('span'); clearLabel.dataset.i18n = 'shared.clear'; clearLabel.textContent = t('shared.clear')
@@ -704,13 +732,12 @@ function frame() {
 function resize() { renderer.setSize(stage.clientWidth, stage.clientHeight, false); camera.aspect = stage.clientWidth / Math.max(stage.clientHeight, 1); camera.updateProjectionMatrix() }
 new ResizeObserver(resize).observe(stage); resize(); frame()
 
-type IndexedEntry = ({ kind: 'mesh' } & MeshEntry) | ({ kind: 'object' } & ObjectEntry)
-async function* walk(directory: DirectoryHandleLike, prefix = ''): AsyncGenerator<IndexedEntry> {
+type ResourceEntry = { path: string; handle: FileHandleLike }
+async function* walk(directory: DirectoryHandleLike, prefix = ''): AsyncGenerator<ResourceEntry> {
   for await (const [name, handle] of directory.entries()) {
-    const path = prefix ? `${prefix}/${name}` : name
+    const path = prefix ? prefix + '/' + name : name
     if (handle.kind === 'directory') yield* walk(handle, path)
-    else if (name.toLowerCase().endsWith('.mesh') && path.includes('Data')) yield { kind: 'mesh', path, handle }
-    else if (name.toLowerCase() === 'objects.level.bin') yield { kind: 'object', path, handle }
+    else yield { path, handle }
   }
 }
 function openDirectoryDatabase(): Promise<IDBDatabase> {
@@ -755,79 +782,100 @@ async function saveLastClient(kind: ClientKind) {
     transaction.onerror = () => reject(transaction.error)
   })
 }
-async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 'restore' | 'startup', knownKind?: ClientKind) {
+async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 'restore' | 'startup', expectedKind?: ClientKind) {
+  if (operationGate.current) return
   const started = performance.now()
-  const operation = beginOperation('index', msg('shared.indexing'), source)
+  const operation = beginOperation('index', { stage: 'DetectClient' }, source)
+  const report = (progress: LoadingProgress) => reportOperation(operation, progress)
+  let disposePending: (() => void) | undefined
   try {
-    setProgress(msg('shared.indexing'))
-    await nextAnimationFrame()
-    const kind = knownKind ?? await detectClient(root)
-    neteaseDispose?.(); neteaseDispose = undefined
+    await yieldToPaint()
+    await root.getFileHandle('Sky.exe')
+    const kind = await detectClient(root)
+    if (expectedKind && kind !== expectedKind) {
+      completeOperation(operation, msg('shared.clientMismatch', { client: clientLabel(kind) }), 'error')
+      return
+    }
     let assetsDir: DirectoryHandleLike
     if (kind === 'netease') {
-      const created = await createNeteaseAssets(root)
+      const created = await createNeteaseAssets(root, report)
       assetsDir = created.assets
-      neteaseDispose = created.dispose
+      disposePending = created.dispose
     } else {
+      report({ stage: 'ScanFiles', done: 0 })
       const data = await root.getDirectoryHandle('data')
       assetsDir = asDirectory(await data.getDirectoryHandle('assets'))
     }
+    const scanned: ResourceEntry[] = []
+    const pause = loadingChunk()
+    for await (const file of walk(assetsDir)) {
+      scanned.push(file)
+      if (kind === 'steam') report({ stage: 'ScanFiles', done: scanned.length })
+      const wait = pause()
+      if (wait) await wait
+    }
+    const nextEntries: MeshEntry[] = [], nextObjects: ObjectEntry[] = []
+    const total = scanned.length
+    report({ stage: 'IndexModels', done: 0, total })
+    for (const [index, entry] of scanned.entries()) {
+      const name = entry.handle.name.toLowerCase()
+      if (name.endsWith('.mesh') && entry.path.includes('Data')) nextEntries.push(entry)
+      else if (name === 'objects.level.bin') nextObjects.push(entry)
+      report({ stage: 'IndexModels', done: index + 1, total })
+      const wait = pause()
+      if (wait) await wait
+    }
+    report({ stage: 'UpdateList' })
+    await yieldToPaint()
+    nextEntries.sort((a, b) => a.path.localeCompare(b.path))
+    nextObjects.sort((a, b) => a.path.localeCompare(b.path))
+    const nextClientInfo = await loadClientInfo(root).catch(() => undefined)
+    const nextResolver = new MaterialResolver(assetsDir, nextObjects)
+
+    // The old client stays usable until the next index is ready to install.
+    iconPanel?.invalidate()
+    clearSelection(true)
+    materialResolver?.dispose()
+    neteaseDispose?.()
+    neteaseDispose = disposePending
+    disposePending = undefined
     assets = assetsDir
     clientKind = kind
-    clientInfo = await loadClientInfo(root).catch(() => undefined)
+    clientInfo = nextClientInfo
+    entries = nextEntries
+    materialResolver = nextResolver
+    savedRoots[kind] = root
     meshIconPaths = undefined
     onlyIcons.disabled = true
     resetMeshIconCache()
-    meshIcons = getMeshIconIndex({ assets: assetsDir, kind }).catch(() => null)
-    clearSelection(true)
-    materialResolver?.dispose(); materialResolver = undefined; entries = []; objectEntries = []
-    let visited = 0
-    for await (const entry of walk(assetsDir)) {
-      if (entry.kind === 'mesh') entries.push(entry)
-      else objectEntries.push(entry)
-      visited++
-      if (visited % 250 === 0) {
-        const message = msg('shared.indexed', { count: entries.length.toLocaleString() })
-        setProgress(message)
-        updateOperation(operation, message)
-        await nextAnimationFrame()
-      }
-    }
-    entries.sort((a, b) => a.path.localeCompare(b.path)); objectEntries.sort((a, b) => a.path.localeCompare(b.path))
-    materialResolver = new MaterialResolver(assetsDir, objectEntries)
+    meshIcons = buildMeshIconSet(assetsDir, kind, nextEntries)
     updateRestoreButtons()
     updateSavedSummary()
     updateClientBadge(kind)
     filter.value = ''
     page = 1
     renderList()
-    void buildMeshIconSet()
-    setProgress('')
-    log.info('assets', 'index_complete', 'Sky assets indexed', { root: root.name, kind, meshes: entries.length, objectFiles: objectEntries.length, milliseconds: performance.now() - started })
+    log.info('assets', 'index_complete', 'Sky assets indexed', { root: root.name, kind, meshes: entries.length, objectFiles: nextObjects.length, milliseconds: performance.now() - started })
     completeOperation(operation, msg('shared.indexed', { count: entries.length.toLocaleString() }), 'success')
-  } catch (error) {
-    const message = msg(error instanceof DOMException && error.name === 'AbortError' ? 'web.cancelled' : 'shared.invalidDirectory')
-    setProgress(message)
-    log.error('assets', 'index_failed', 'Sky asset indexing failed', { root: root.name }, error)
-    completeOperation(operation, message, 'error')
-  }
-}
-choose.addEventListener('click', async () => {
-  if (operationGate.current) return
-  try {
-    const root = await window.showDirectoryPicker({ mode: 'read' })
-    await root.getFileHandle('Sky.exe')
-    const kind = await detectClient(root)
-    savedRoots[kind] = root
-    await saveRoot(kind, root)
-    updateRestoreButtons()
-    updateSavedSummary()
-    await indexRoot(root, 'choose', kind)
+    if (source === 'choose') await saveRoot(kind, root).catch(() => undefined)
     await saveLastClient(kind).catch(() => undefined)
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return
-    setProgress(msg('shared.invalidDirectory'))
-    showNotification(msg('shared.invalidDirectory'), 'error')
+    if (!(error instanceof DOMException && error.name === 'AbortError')) {
+      const message = msg('shared.indexFailed', { error: error instanceof Error ? error.message : String(error) })
+      log.error('assets', 'index_failed', 'Sky asset indexing failed', { root: root.name }, error)
+      completeOperation(operation, message, 'error')
+    }
+  } finally {
+    disposePending?.()
+    endOperation(operation)
+  }
+}
+
+choose.addEventListener('click', async () => {
+  if (operationGate.current) return
+  try { await indexRoot(await window.showDirectoryPicker({ mode: 'read' }), 'choose') }
+  catch (error) {
+    if (!(error instanceof DOMException && error.name === 'AbortError')) showNotification(msg('shared.invalidDirectory'), 'error')
   }
 })
 indexButton.addEventListener('click', async () => {
@@ -857,14 +905,7 @@ async function restoreSavedRoot(kind: ClientKind, requestAccess: boolean) {
       showNotification(msg('web.permissionNeeded', { client: clientLabel(kind) }), 'warning')
       return
     }
-    await root.getFileHandle('Sky.exe')
-    const detected = await detectClient(root)
-    if (detected !== kind) {
-      showNotification(msg('shared.clientMismatch', { client: clientLabel(detected) }), 'error')
-      return
-    }
     await indexRoot(root, requestAccess ? 'restore' : 'startup', kind)
-    await saveLastClient(kind).catch(() => undefined)
   } catch {
     showNotification(msg('web.folderUnavailable', { client: clientLabel(kind) }), 'error')
   }
@@ -999,7 +1040,7 @@ function renderPagination(totalPages: number, total: number) {
 let matchingCount = 0
 function updateListLabels() {
   const pages = Math.max(1, Math.ceil(matchingCount / pageSize))
-  count.textContent = assets ? t(onlyIcons.checked ? 'shared.iconPage' : 'shared.page', { page, pages, count: matchingCount.toLocaleString() }) : t('shared.noIndex')
+  count.textContent = assets ? t(onlyIcons.checked && meshIconPaths?.size ? 'shared.iconPage' : 'shared.page', { page, pages, count: matchingCount.toLocaleString() }) : t('shared.noIndex')
   renderPagination(pages, matchingCount)
 }
 
@@ -1007,7 +1048,7 @@ function renderList() {
   const query = filter.value.trim().toLowerCase()
   const base = query ? entries.filter((entry) => entry.path.toLowerCase().includes(query)) : entries
   const iconPaths = meshIconPaths
-  const matches = onlyIcons.checked ? (iconPaths ? base.filter((entry) => iconPaths.has(entry.path)) : []) : base
+  const matches = onlyIcons.checked && iconPaths?.size ? base.filter((entry) => iconPaths.has(entry.path)) : base
   const totalPages = Math.max(1, Math.ceil(matches.length / pageSize))
   page = Math.min(Math.max(1, page), totalPages)
   const start = (page - 1) * pageSize
@@ -1047,23 +1088,43 @@ pageSizeSelect.addEventListener('change', () => {
   renderList()
 })
 
-async function buildMeshIconSet() {
-  const index = await meshIcons
-  if (!index) {
-    meshIconPaths = undefined
-    onlyIcons.disabled = true
-    onlyIcons.checked = false
-    renderList()
-    return
+async function buildMeshIconSet(assetsDir: DirectoryHandleLike, kind: ClientKind, models: MeshEntry[]) {
+  iconAction.setAttribute('aria-busy', 'true')
+  iconIndexError = undefined
+  const id = iconLoading.begin('shared.iconsLoading', { stage: 'ReadOutfits' })
+  const report = (progress: LoadingProgress) => iconLoading.report(id, progress)
+  try {
+    const index = await getMeshIconIndex({ assets: assetsDir, kind }, report)
+    if (assets !== assetsDir) return null
+    const paths = new Set<string>()
+    const pause = loadingChunk()
+    const total = models.length
+    report({ stage: 'MatchIcons', done: 0, total })
+    for (const [offset, entry] of models.entries()) {
+      if (assets !== assetsDir) return null
+      const outfit = index.lookup(entry.handle.name)
+      if (outfit && index.library.supports(outfit.icon)) paths.add(entry.path)
+      report({ stage: 'MatchIcons', done: offset + 1, total })
+      const wait = pause()
+      if (wait) await wait
+    }
+    if (assets !== assetsDir) return null
+    meshIconPaths = paths
+    updateBusyUi()
+    if (onlyIcons.checked) renderList()
+    return index
+  } catch (error) {
+    if (assets === assetsDir) {
+      iconIndexError = error
+      onlyIcons.disabled = true
+      if (onlyIcons.checked) renderList()
+      log.warn('icons', 'index_failed', 'Icon index failed', { kind }, error)
+    }
+    return null
+  } finally {
+    iconLoading.end(id)
+    if (assets === assetsDir) iconAction.removeAttribute('aria-busy')
   }
-  const paths = new Set<string>()
-  for (const entry of entries) {
-    const outfit = index.lookup(entry.path.split('/').at(-1)!)
-    if (outfit && index.library.supports(outfit.icon)) paths.add(entry.path)
-  }
-  meshIconPaths = paths
-  onlyIcons.disabled = false
-  if (onlyIcons.checked) renderList()
 }
 function select(entry: MeshEntry, selected?: HTMLButtonElement) {
   if (operationGate.current) return
@@ -1095,21 +1156,20 @@ document.addEventListener('keydown', (event) => {
 })
 async function load(entry: MeshEntry) {
   const request = ++renderRequest, started = performance.now(); colorAbort?.abort(); colorAbort = undefined; colorRequest++
-  const operation = beginOperation('render', msg('shared.loadingNamed', { name: entry.path.split('/').pop()!.replace(/\.mesh$/i, '') }))
-  beginModelTransition(msg('shared.readingMesh'))
+  const operation = beginOperation('render', { stage: 'ReadMesh' })
+  beginModelTransition(msg('shared.stageReadMesh'))
   log.info('mesh', 'load_begin', 'Starting model load', { request, path: entry.path })
   try {
-    await nextAnimationFrame()
+    await yieldToPaint()
     const file = await entry.handle.getFile()
     log.debug('mesh', 'file_read_begin', 'Reading model file', { request, path: entry.path, bytes: file.size })
     selectedFileInfo = describeFile(file)
     const buffer = await file.arrayBuffer()
-    updateModelTransition(msg('shared.parsingMesh'))
-    updateOperation(operation, msg('shared.parsingMesh'))
-    await nextAnimationFrame()
-    const mesh = parseMesh(buffer)
+    reportOperation(operation, { stage: 'ParseMesh' })
+    const mesh = await parseMeshInWorker(buffer)
     log.debug('mesh', 'file_parse_complete', 'Model file parsed', { request, path: entry.path, milliseconds: performance.now() - started })
     if (request !== renderRequest) return
+    reportOperation(operation, { stage: 'PreparePreview' })
     show(mesh, entry)
     const diagnostics = meshDiagnostics(mesh)
     showMeshDetails(diagnostics)
@@ -1119,8 +1179,6 @@ async function load(entry: MeshEntry) {
     empty.hidden = true
     let colorLoaded = true
     if (mode === 'color' || mode === 'triple-x' || mode === 'triple-y') {
-      updateModelTransition(msg('shared.readingTexture'))
-      updateOperation(operation, msg('shared.readingTexture'))
       colorLoaded = await applyColor(entry, operation)
     }
     if (request !== renderRequest) return
@@ -1134,7 +1192,8 @@ async function load(entry: MeshEntry) {
     log.error('mesh', 'render_failed', 'Mesh rendering failed', { path: entry.path }, error)
     completeOperation(operation, msg('shared.loadFailed', { error: message }), 'error')
   } finally {
-    if (request === renderRequest) endModelTransition()
+    if (request === renderRequest && modelTransitionStage) endModelTransition()
+    endOperation(operation)
   }
 }
 
@@ -1182,29 +1241,27 @@ modeButtons.forEach((button) => button.addEventListener('click', () => setMode(b
 async function applyColor(entry: MeshEntry, parentOperation?: OperationToken) {
   if (!current || !currentData || !materialResolver || renderedEntry !== entry) return false
   if (coloredEntry === entry) return true
-  const operation = parentOperation ?? beginOperation('color', msg('shared.readingTexture'))
+  const operation = parentOperation ?? beginOperation('color', { stage: 'FindMaterial' })
   const ownsOperation = parentOperation === undefined
   colorAbort?.abort(); const abort = new AbortController(); colorAbort = abort
   const request = ++colorRequest; currentMaterialStatus = msg('shared.readingTexture'); setMeta(currentMaterialStatus); setDetails({ materialStatus: currentMaterialStatus })
   log.info('material', 'color_begin', 'Starting color material load', { request, path: entry.path })
   try {
-    const resolved = await materialResolver.resolveTexture(entry, { signal: abort.signal, onProgress: ({ current, total }) => {
-      if (request !== colorRequest) return
-      const message = msg('shared.materialSearch', { current: current.toLocaleString(), total: total.toLocaleString() })
-      setMeta(message)
-      updateOperation(operation, message)
-      if (parentOperation) updateModelTransition(message)
-    } })
+    reportOperation(operation, { stage: 'FindMaterial' })
+    const resolved = await materialResolver.resolveTexture(entry, {
+      signal: abort.signal,
+      onProgress: ({ current, total }) => {
+        if (request === colorRequest) reportOperation(operation, { stage: 'ScanMaterial', done: current, total })
+      },
+      onReadTexture: () => { if (request === colorRequest) reportOperation(operation, { stage: 'ReadTexture' }) },
+    })
     log.info('material', 'resolved', 'Material texture resolved', { path: entry.path, source: resolved.source, materialName: resolved.materialName, shader: resolved.shader, diffuseTex: resolved.diffuseTex, imageSource: resolved.imageSource, texturePath: resolved.relativePath, textureBytes: resolved.file.size })
-    const texture = await textureFromFile(resolved.file, (message) => {
-      if (request !== colorRequest || renderedEntry !== entry) return
-      setMeta(message)
-      updateOperation(operation, message)
-      if (parentOperation) updateModelTransition(message)
-      log.debug('texture', 'progress', formatMessage(message), { request, path: entry.path, texturePath: resolved.relativePath })
+    const texture = await textureFromFile(resolved.file, progress => {
+      if (request === colorRequest && renderedEntry === entry) reportOperation(operation, progress)
     }, abort.signal)
     if (request !== colorRequest || renderedEntry !== entry) { texture.dispose(); return false }
     log.debug('material', 'texture_ready', 'Color texture is ready for material binding', { request, path: entry.path, texturePath: resolved.relativePath, textureType: texture.constructor.name })
+    reportOperation(operation, { stage: 'PreparePreview' })
     currentTexture?.dispose(); currentTexture = texture; coloredEntry = entry
     setMeta(msg('shared.readingTexture'))
     pendingTextureFrame = { request, path: entry.path, started: performance.now(), renderStarted: false }
@@ -1219,7 +1276,10 @@ async function applyColor(entry: MeshEntry, parentOperation?: OperationToken) {
     currentMaterialStatus = message; currentMaterialInfo = undefined; updateMaterial(); setMeta(message); setDetails({ materialStatus: message, materialSource: undefined, shader: undefined, texture: undefined, texturePath: undefined }); log.error('texture', 'color_failed', 'Color texture loading failed', { path: entry.path }, error)
     if (ownsOperation) completeOperation(operation, message, 'warning')
     return false
-  } finally { if (colorAbort === abort) colorAbort = undefined }
+  } finally {
+    if (colorAbort === abort) colorAbort = undefined
+    if (ownsOperation) endOperation(operation)
+  }
 }
 
 function clearSelection(force = false) {
@@ -1250,9 +1310,7 @@ function clearSelection(force = false) {
 }
 
 let metaMessage: Message = ''
-let progressMessage: Message = ''
 function setMeta(message: Message) { metaMessage = message; meta.textContent = formatMessage(message) }
-function setProgress(message: Message) { progressMessage = message; progress.textContent = formatMessage(message) }
 
 function refreshLanguage() {
   applyLocale()
@@ -1265,12 +1323,13 @@ function refreshLanguage() {
   updateCopyInfoButton()
   if (!selectedEntry) title.textContent = t('shared.noModel')
   setMeta(metaMessage)
-  setProgress(progressMessage)
+  foreground?.view.refresh()
+  iconLoading.refresh()
   if (modelTransitionStage) updateModelTransition(modelTransitionStage)
   renderDetails()
   refreshNotification?.()
   refreshAbout()
-  refreshIconLocale?.()
+  iconPanel?.refreshLocale()
 }
 languagePopup.addEventListener('beforetoggle', (event) => {
   if (event.newState !== 'open') return

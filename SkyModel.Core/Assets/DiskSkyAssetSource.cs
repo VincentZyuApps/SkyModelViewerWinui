@@ -7,7 +7,7 @@ public sealed class DiskSkyAssetSource : ISkyAssetSource
     private readonly string _assetsRoot;
     private readonly Dictionary<string, SkyAssetFile> _files;
 
-    public DiskSkyAssetSource(string installRoot, string assetsRoot)
+    public DiskSkyAssetSource(string installRoot, string assetsRoot, Action<LoadingProgress>? progress = null)
     {
         InstallRoot = installRoot;
         _assetsRoot = assetsRoot;
@@ -19,6 +19,8 @@ public sealed class DiskSkyAssetSource : ISkyAssetSource
             IgnoreInaccessible = true,
             AttributesToSkip = 0,
         };
+        var scanned = 0;
+        progress?.Invoke(new(LoadingStage.ScanFiles, scanned));
         foreach (var path in Directory.EnumerateFiles(assetsRoot, "*", options))
         {
             var relative = SkyPath.NormalizeRelative(Path.GetRelativePath(assetsRoot, path));
@@ -40,6 +42,8 @@ public sealed class DiskSkyAssetSource : ISkyAssetSource
             {
                 // Ignore files that disappear or cannot be queried during the scan.
             }
+
+            progress?.Invoke(new(LoadingStage.ScanFiles, ++scanned));
         }
 
         _files = files;

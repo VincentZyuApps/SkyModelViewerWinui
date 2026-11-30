@@ -1,4 +1,5 @@
 import type { DirectoryHandleLike, ClientKind } from '../client/types'
+import type { ReportLoading } from '../loading'
 import type { MeshEntry } from '../material'
 import type { OutfitEntry } from './atlas'
 import { loadIconLibrary, type IconLibrary, type IconSource } from './library'
@@ -33,12 +34,12 @@ function entryKeys(entry: OutfitEntry): string[] {
   return [...keys]
 }
 
-export function getMeshIconIndex(source: IconSource): Promise<MeshIconIndex> {
+export function getMeshIconIndex(source: IconSource, progress?: ReportLoading): Promise<MeshIconIndex> {
   if (cachedIndex && cachedAssets === source.assets && cachedKind === source.kind) return cachedIndex
   cachedAssets = source.assets
   cachedKind = source.kind
   cachedIndex = (async () => {
-    const library = await loadIconLibrary(source)
+    const library = await loadIconLibrary(source, progress)
     const lookup = new Map<string, OutfitEntry>()
     for (const entry of library.entries) {
       for (const key of entryKeys(entry)) {

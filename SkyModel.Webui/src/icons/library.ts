@@ -9,6 +9,7 @@ import {
   type OutfitEntry,
 } from './atlas'
 import { parseLuacRegions } from './luac'
+import { yieldToPaint, type ReportLoading } from '../loading'
 
 export type IconSource = {
   assets: DirectoryHandleLike
@@ -50,11 +51,14 @@ async function readFile(assets: DirectoryHandleLike, path: string): Promise<File
   }
 }
 
-export async function loadIconLibrary(source: IconSource): Promise<IconLibrary> {
+export async function loadIconLibrary(source: IconSource, progress?: ReportLoading): Promise<IconLibrary> {
+  progress?.({ stage: 'ReadOutfits' })
   const defsFile = await readFile(source.assets, 'initial/Data/Resources/OutfitDefs.json')
   if (!defsFile) throw new Error('客户端中未找到 OutfitDefs.json')
   const entries = parseOutfitRows(JSON.parse(await defsFile.text()))
 
+  progress?.({ stage: 'ParseAtlas' })
+  if (progress) await yieldToPaint()
   if (source.kind === 'netease') {
     // Prefer the local client: parse UIPackedAtlas.lua.luac + BC4 atlas.
     // Fall back to the remote CBG icon library only if the local assets are

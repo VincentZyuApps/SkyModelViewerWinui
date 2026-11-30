@@ -39,9 +39,10 @@ public sealed class SkyIconLibrary
 
     public static Task<SkyIconLibrary> LoadAsync(
         ISkyAssetSource source,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<LoadingProgress>? progress = null)
     {
-        return Task.Run(() => Load(source), cancellationToken);
+        return Task.Run(() => Load(source, cancellationToken, progress), cancellationToken);
     }
 
     public bool Supports(string icon)
@@ -71,10 +72,14 @@ public sealed class SkyIconLibrary
         }
     }
 
-    private static SkyIconLibrary Load(ISkyAssetSource source)
+    private static SkyIconLibrary Load(ISkyAssetSource source, CancellationToken cancellationToken, Action<LoadingProgress>? progress)
     {
+        progress?.Invoke(new(LoadingStage.ReadOutfits));
         var entries = LoadEntries(source);
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Invoke(new(LoadingStage.ParseAtlas));
         var regions = LoadRegions(source);
+        cancellationToken.ThrowIfCancellationRequested();
         var usable = regions.Count > 0 ? regions : null;
         var renderable = usable is null
             ? 0

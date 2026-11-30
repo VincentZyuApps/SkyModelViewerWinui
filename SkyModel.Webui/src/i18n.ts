@@ -9,6 +9,7 @@ type Bundle = Record<string, Record<string, string>>
 export const bundles: Record<Locale, Bundle> = { 'zh-CN': parse(zhCN), 'zh-TW': parse(zhTW), 'en-US': parse(enUS) }
 const storageKey = 'sky-model-viewer-locale'
 let locale: Locale = 'zh-CN'
+export const currentLocale = () => locale
 
 export function setLocale(id: string | null): Locale {
   locale = id !== null && Object.hasOwn(bundles, id) ? id as Locale : 'zh-CN'

@@ -1,6 +1,6 @@
 import type { DirectoryHandleLike } from '../client/types'
 import type { IconImage, OutfitEntry } from './atlas'
-import { loadIconLibrary, type IconLibrary, type IconSource } from './library'
+import type { IconLibrary, IconSource } from './library'
 import { applyLocale, formatMessage, msg, t, type Message } from '../i18n'
 
 type SourceGetter = () => IconSource | undefined
@@ -15,7 +15,7 @@ type CardTask = {
   downloadButton: HTMLButtonElement
 }
 
-export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEntry) => void): (() => void) | undefined {
+export function initIconPanel(getSource: SourceGetter, getLibrary: () => Promise<IconLibrary>, onPick?: (entry: OutfitEntry) => void) {
   const button = document.querySelector<HTMLButtonElement>('#icons')
   const panel = document.querySelector<HTMLElement>('#icon-panel')
   const closeButton = document.querySelector<HTMLButtonElement>('#icon-close')
@@ -249,8 +249,8 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
     setStatus(msg('shared.iconsLoading'))
     grid!.replaceChildren()
     try {
-      const loaded = await loadIconLibrary(source)
-      if (current !== request) return
+      const loaded = await getLibrary()
+      if (current !== request || getSource()?.assets !== source.assets) return
       library = loaded
       lastAssets = source.assets
       await renderGrid(current)
@@ -278,9 +278,12 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !panel!.hidden) close()
   })
-  return () => {
-    applyLocale(panel)
-    setStatus(...statusMessages)
-    if (!feedback.hidden) feedback.textContent = formatMessage(feedbackMessage)
+  return {
+    invalidate() { close(); library = undefined; lastAssets = undefined },
+    refreshLocale() {
+      applyLocale(panel)
+      setStatus(...statusMessages)
+      if (!feedback.hidden) feedback.textContent = formatMessage(feedbackMessage)
+    },
   }
 }

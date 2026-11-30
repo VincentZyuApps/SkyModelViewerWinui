@@ -1,4 +1,25 @@
 shared:
+  indexFailed: '索引失败：{error}'
+  resources: "资源与模型"
+  models: "模型"
+  progressCount: "{stage} · 已处理 {done} 项"
+  progressTotal: "{stage} · {done} / {total}（{percent}%）"
+  stageDetectClient: "识别客户端"
+  stageScanFiles: "扫描资源文件"
+  stageOpenPaks: "检查 PAK 归档"
+  stageScanPak: "索引 PAK 条目：{item}"
+  stageIndexModels: "建立模型索引"
+  stageUpdateList: "更新模型列表"
+  stageReadMesh: "读取模型"
+  stageParseMesh: "解析网格"
+  stageFindMaterial: "查找材质"
+  stageScanMaterial: "扫描对象材质文件"
+  stageReadTexture: "读取贴图"
+  stageProcessTexture: "处理贴图"
+  stagePreparePreview: "准备预览"
+  stageReadOutfits: "读取物品定义"
+  stageParseAtlas: "解析图集映射"
+  stageMatchIcons: "匹配模型图标"
   about: 关于 Sky Model Viewer
   aboutShort: 关于
   project: 项目主页
@@ -105,7 +126,6 @@ shared:
   jsonDone: 已复制 JSON
   noIconMapping: 客户端没有可用的本地图标映射。
 native:
-  indexFailed: '索引失败：{error}'
   preparingRender: 正在准备渲染数据…
   modelFailed: 模型加载失败
   clayFallback: 白模回退

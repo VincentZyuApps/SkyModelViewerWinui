@@ -1,3 +1,4 @@
+using SkyModel.Core;
 using SkyModel.Core.Clients;
 using SkyModel.Core.Indexing;
 
@@ -56,6 +57,28 @@ public sealed class ScannerTests
         {
             Directory.Delete(root, true);
         }
+    }
+
+    [Fact]
+    public void ReportsSteamEnumerationAndClassifiesAllIndexedFiles()
+    {
+        var root = CreateRoot();
+        try
+        {
+            File.WriteAllBytes(Path.Combine(root, "Sky.exe"), []);
+            var assets = Directory.CreateDirectory(Path.Combine(root, "data", "assets", "initial", "Data")).FullName;
+            File.WriteAllBytes(Path.Combine(assets, "Included.mesh"), []);
+            File.WriteAllBytes(Path.Combine(assets, "NotAModel.txt"), []);
+            var ticks = new List<LoadingProgress>();
+            var result = SkyInstallScanner.Scan(root, ticks.Add);
+            using var source = result.Source;
+            Assert.Single(result.Meshes);
+            Assert.Equal(new LoadingProgress(LoadingStage.DetectClient), ticks[0]);
+            Assert.Contains(new(LoadingStage.ScanFiles, 2), ticks);
+            Assert.Contains(new(LoadingStage.IndexModels, 2, 2), ticks);
+            Assert.Equal(new LoadingProgress(LoadingStage.UpdateList), ticks[^1]);
+        }
+        finally { Directory.Delete(root, true); }
     }
 
     private static string CreateRoot()

@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
+using SkyModel.Core;
 using SkyModel.Core.Assets;
 using SkyModel.Core.Clients;
 using SkyModel.Core.Icons;
@@ -44,6 +45,10 @@ public sealed partial class MainWindow : Window
     private static readonly JsonSerializerOptions ModelInfoJsonOptions = new() { WriteIndented = true };
     private readonly ViewerSettings _settings = SettingsStore.Load();
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _windowSizeSaveTimer;
+    private readonly LoadingView _indexLoading;
+    private readonly LoadingView _previewLoading;
+    private readonly LoadingView _iconLoading;
+    private bool _isClosed;
     private List<MeshListItem> _meshes = [];
     private List<MeshListItem> _filteredItems = [];
     private IReadOnlyList<MeshListItem> _pageItems = [];
@@ -78,6 +83,7 @@ public sealed partial class MainWindow : Window
     private SkyMeshIconIndex? _meshIcons;
     private HashSet<string>? _meshIconPaths;
     private Task? _iconLoadTask;
+    private CancellationTokenSource? _iconCancellation;
     private string? _iconErrorMessage;
     private int _iconRequest;
     private int _iconPanelRequest;
@@ -94,6 +100,14 @@ public sealed partial class MainWindow : Window
     {
         Select(_settings.Locale);
         InitializeComponent();
+        _indexLoading = new(DispatcherQueue, IndexLoadingPanel, IndexLoadingTitle, IndexLoadingStage, IndexLoadingBar);
+        _previewLoading = new(DispatcherQueue, PreviewLoadingOverlay, PreviewLoadingTitle, PreviewLoadingStageText, PreviewLoadingBar, stage =>
+        {
+            var localized = Msg("shared.stage" + stage.Stage);
+            if (_modelStage != localized) UpdateModelTransition(localized);
+        });
+        _iconLoading = new(DispatcherQueue, IconLoadingPanel, IconLoadingTitle, IconLoadingStage, IconLoadingBar, _ =>
+            IconStatusText.Visibility = Visibility.Collapsed);
         RootGrid.Language = ViewerLocale.Current;
         ApplyWindowIcon();
         ExtendsContentIntoTitleBar = true;
@@ -147,6 +161,11 @@ public sealed partial class MainWindow : Window
 
         Closed += (_, _) =>
         {
+            _isClosed = true;
+            _renderRequest++;
+            _indexLoading.End();
+            _previewLoading.End();
+            DisposeAssets();
             _windowSizeSaveTimer.Stop();
             TryCaptureWindowSize();
             SettingsStore.Save(_settings);
@@ -445,25 +464,8 @@ public sealed partial class MainWindow : Window
             if (selectedFile is null) return;
 
             var installDirectory = System.IO.Path.GetDirectoryName(selectedFile);
-            var kind = string.IsNullOrWhiteSpace(installDirectory)
-                ? null
-                : SkyInstallScanner.DetectClient(installDirectory);
-            if (string.IsNullOrWhiteSpace(installDirectory) || kind is null)
-            {
-                var message = Msg("shared.invalidDirectory");
-                SetStatus(message, InfoBarSeverity.Error);
-                ShowTransientNotification(message, InfoBarSeverity.Error);
-                return;
-            }
-
-            _installPath = installDirectory;
-            SaveClientPath(kind.Value, installDirectory);
-            UpdateRestoreButtons();
-            UpdateClientBadge();
-            UpdateInstallStatus();
-            SetStatus(Msg("shared.loaded", ("name", "Sky.exe")));
-            ShowTransientNotification(Msg("shared.loaded", ("name", "Sky.exe")), InfoBarSeverity.Success);
-            await ScanInstallPathAsync(installDirectory, kind.Value);
+            if (string.IsNullOrWhiteSpace(installDirectory)) return;
+            await ScanInstallPathAsync(installDirectory);
         }
         catch (Exception ex)
         {
@@ -486,24 +488,31 @@ public sealed partial class MainWindow : Window
         await ScanInstallPathAsync(path);
     }
 
-    private async Task ScanInstallPathAsync(string path, SkyClientKind? knownKind = null)
+    private async Task ScanInstallPathAsync(string path, SkyClientKind? expectedKind = null)
     {
-        var kind = knownKind ?? SkyInstallScanner.DetectClient(path);
-        if (kind is null)
-        {
-            SetStatus(Msg("shared.invalidDirectory"), InfoBarSeverity.Error);
-            ShowTransientNotification(Msg("shared.invalidDirectory"), InfoBarSeverity.Error);
-            return;
-        }
-
-        var notification = BeginProgressNotification(Msg("shared.indexing"));
+        if (_busyOperation != BusyOperation.None || _isClosed) return;
+        var id = _indexLoading.Begin("shared.indexing", new(LoadingStage.DetectClient));
         SetBusyOperation(BusyOperation.Index);
+        UpdateInstallStatus();
         try
         {
-            SetStatus(Msg("shared.indexing"));
-            UpdateInstallStatus();
-            await Task.Yield();
-            var result = await Task.Run(() => SkyInstallScanner.Scan(path));
+            var report = _indexLoading.BackgroundReporter(id);
+            var result = await Task.Run(() => SkyInstallScanner.Scan(path, report));
+            if (_isClosed)
+            {
+                result.Source.Dispose();
+                return;
+            }
+            if (expectedKind is not null && result.ClientKind != expectedKind)
+            {
+                result.Source.Dispose();
+                var mismatch = Msg("shared.clientMismatch", ("client", ClientLabel(result.ClientKind)));
+                SetStatus(mismatch, InfoBarSeverity.Error);
+                ShowTransientNotification(mismatch, InfoBarSeverity.Error);
+                return;
+            }
+
+            CloseIconOverlay();
             DisposeAssets();
             _assets = result.Source;
             _clientKind = result.ClientKind;
@@ -518,26 +527,29 @@ public sealed partial class MainWindow : Window
             SaveClientPath(result.ClientKind, result.InstallRoot);
             ApplyFilter();
             ShowIndexInfo(result.InstallRoot, result.AssetsRoot, result.Meshes.Count);
-            SetStatus(Msg("shared.indexed", ("count", result.Meshes.Count.ToString("N0"))));
-            CompleteProgressNotification(
-                notification,
-                Msg("shared.indexed", ("count", result.Meshes.Count.ToString("N0"))),
-                InfoBarSeverity.Success);
+            var message = Msg("shared.indexed", ("count", result.Meshes.Count.ToString("N0")));
+            SetStatus(message);
+            ShowTransientNotification(message, InfoBarSeverity.Success);
             UpdateRestoreButtons();
             UpdateClientBadge();
-            UpdateInstallStatus();
             _iconLoadTask = LoadIconIndexAsync(result.Source);
         }
         catch (Exception ex)
         {
+            if (_isClosed) return;
             AppLog.Write(ex.ToString());
-            SetStatus(Msg("native.indexFailed", ("error", ex.Message)), InfoBarSeverity.Error);
-            CompleteProgressNotification(notification, Msg("native.indexFailed", ("error", ex.Message)), InfoBarSeverity.Error);
+            var message = Msg("shared.indexFailed", ("error", ex.Message));
+            SetStatus(message, InfoBarSeverity.Error);
+            ShowTransientNotification(message, InfoBarSeverity.Error);
         }
         finally
         {
-            SetBusyOperation(BusyOperation.None);
-            UpdateInstallStatus();
+            _indexLoading.End(id);
+            if (!_isClosed)
+            {
+                SetBusyOperation(BusyOperation.None);
+                UpdateInstallStatus();
+            }
         }
     }
 
@@ -552,6 +564,11 @@ public sealed partial class MainWindow : Window
     private void DisposeAssets()
     {
         _iconRequest++;
+        _iconCancellation?.Cancel();
+        _iconCancellation = null;
+        _iconLoading.End();
+        SetIconBusy(false);
+        IconStatusText.Visibility = Visibility.Visible;
         _iconLoadTask = null;
         _materialResolver?.Dispose();
         _materialResolver = null;
@@ -582,7 +599,7 @@ public sealed partial class MainWindow : Window
                 || item.RelativePath.Contains(query, StringComparison.OrdinalIgnoreCase));
         }
 
-        if (_onlyIcons && _meshIconPaths is not null)
+        if (_onlyIcons && _meshIconPaths is { Count: > 0 })
         {
             matching = matching.Where(item => _meshIconPaths.Contains(item.Entry.RelativePath));
         }
@@ -794,35 +811,30 @@ public sealed partial class MainWindow : Window
         }
 
         var request = ++_renderRequest;
-        var notification = BeginProgressNotification(Msg("shared.loadingNamed", ("name", item.Name)));
-        var completed = false;
+        var id = _previewLoading.Begin("shared.switching", new(LoadingStage.ReadMesh));
+        var report = _previewLoading.BackgroundReporter(id);
         SetBusyOperation(BusyOperation.Render);
         try
         {
             _modelLoadError = null;
-            BeginModelTransition(Msg("shared.readingMesh"));
-            UpdateProgressNotification(notification, Msg("shared.readingMesh"));
+            BeginModelTransition(Msg("shared.stageReadMesh"));
             SetStatus(Msg("shared.loadingNamed", ("name", item.Name)));
             await Task.Yield();
 
-            UpdateModelTransition(Msg("shared.parsingMesh"));
-            UpdateProgressNotification(notification, Msg("shared.parsingMesh"));
             var resolver = _materialResolver ??= new SkyMaterialResolver(source);
             var loaded = await Task.Run(() =>
             {
                 var relativePath = item.Entry.RelativePath;
-                var mesh = TgcMeshReader.ReadMesh(
-                    source.ReadAllBytes(relativePath),
-                    relativePath,
-                    item.Name);
+                var bytes = source.ReadAllBytes(relativePath);
+                report(new(LoadingStage.ParseMesh));
+                var mesh = TgcMeshReader.ReadMesh(bytes, relativePath, item.Name);
+                report(new(LoadingStage.FindMaterial));
                 var scale = resolver.ResolveScale(relativePath) ?? 1f;
-                var texture = resolver.ResolveTexture(relativePath);
+                var texture = resolver.ResolveTexture(relativePath, report);
                 return (Mesh: mesh, Scale: scale, Texture: texture);
             });
             if (request != _renderRequest) return;
 
-            UpdateModelTransition(Msg("shared.readingTexture"));
-            UpdateProgressNotification(notification, Msg("shared.readingTexture"));
             TextureData? textureData = null;
             string? textureError = null;
             string? textureDisplayPath = null;
@@ -835,8 +847,10 @@ public sealed partial class MainWindow : Window
                 textureDisplayPath = DisplayAssetPath(loaded.Texture.RelativePath);
                 try
                 {
+                    report(new(LoadingStage.ReadTexture));
                     var textureBytes = await Task.Run(
                         () => source.ReadAllBytes(loaded.Texture.RelativePath));
+                    report(new(LoadingStage.ProcessTexture));
                     textureData = await TextureData.LoadAsync(
                         textureBytes,
                         System.IO.Path.GetExtension(loaded.Texture.RelativePath));
@@ -850,9 +864,8 @@ public sealed partial class MainWindow : Window
             }
             if (request != _renderRequest) return;
 
-            UpdateModelTransition(Msg("native.preparingRender"));
-            UpdateProgressNotification(notification, Msg("native.preparingRender"));
-            _payload = await Task.Run(() => ModelPayloadFactory.Create(
+            report(new(LoadingStage.PreparePreview));
+            var payload = await Task.Run(() => ModelPayloadFactory.Create(
                 loaded.Mesh,
                 loaded.Scale,
                 loaded.Texture.Material,
@@ -861,6 +874,7 @@ public sealed partial class MainWindow : Window
                 textureError));
             if (request != _renderRequest) return;
 
+            _payload = payload;
             SelectionTitle.Text = loaded.Mesh.Name;
             SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath}";
             PreviewHint.Visibility = Visibility.Collapsed;
@@ -877,11 +891,9 @@ public sealed partial class MainWindow : Window
             SetStatus(
                 Msg("shared.loaded", ("name", $"{loaded.Mesh.Name} · {textureStatus}")),
                 textureData is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
-            CompleteProgressNotification(
-                notification,
+            ShowTransientNotification(
                 Msg("shared.loaded", ("name", $"{loaded.Mesh.Name} · {textureStatus}")),
                 textureData is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
-            completed = true;
         }
         catch (Exception ex)
         {
@@ -889,13 +901,12 @@ public sealed partial class MainWindow : Window
             AppLog.Write(ex.ToString());
             ShowModelLoadFailure(item, ex.Message);
             SetStatus(Msg("shared.loadFailed", ("error", ex.Message)), InfoBarSeverity.Error);
-            CompleteProgressNotification(notification, Msg("shared.loadFailed", ("error", ex.Message)), InfoBarSeverity.Error);
-            completed = true;
+            ShowTransientNotification(Msg("shared.loadFailed", ("error", ex.Message)), InfoBarSeverity.Error);
         }
         finally
         {
-            if (!completed) CancelProgressNotification(notification);
-            if (_busyOperation == BusyOperation.Render) SetBusyOperation(BusyOperation.None);
+            _previewLoading.End(id);
+            if (request == _renderRequest && !_isClosed) SetBusyOperation(BusyOperation.None);
         }
     }
 
@@ -914,7 +925,6 @@ public sealed partial class MainWindow : Window
         PreviewHint.Visibility = Visibility.Collapsed;
         SelectionInfoContent.Visibility = Visibility.Collapsed;
         SelectionLoadingContent.Visibility = Visibility.Visible;
-        PreviewLoadingOverlay.Visibility = Visibility.Visible;
         ModelInfoHeaderContent.Visibility = Visibility.Collapsed;
         ModelInfoLoadingHeader.Visibility = Visibility.Visible;
         ModelInfoContent.Visibility = Visibility.Collapsed;
@@ -925,7 +935,7 @@ public sealed partial class MainWindow : Window
     private void UpdateModelTransition(Message stage)
     {
         _modelStage = stage;
-        SelectionLoadingStageText.Text = PreviewLoadingStageText.Text = ModelInfoLoadingStageText.Text = InfoSummaryText.Text = stage.Format();
+        SelectionLoadingStageText.Text = ModelInfoLoadingStageText.Text = InfoSummaryText.Text = stage.Format();
         RefreshInteractionState();
     }
 
@@ -935,7 +945,7 @@ public sealed partial class MainWindow : Window
         _modelStage = null;
         SelectionInfoContent.Visibility = Visibility.Visible;
         SelectionLoadingContent.Visibility = Visibility.Collapsed;
-        PreviewLoadingOverlay.Visibility = Visibility.Collapsed;
+        _previewLoading.End();
         ModelInfoHeaderContent.Visibility = Visibility.Visible;
         ModelInfoLoadingHeader.Visibility = Visibility.Collapsed;
         ModelInfoContent.Visibility = Visibility.Visible;
@@ -1173,6 +1183,19 @@ public sealed partial class MainWindow : Window
         };
     }
 
+    private void PreviewCommands_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var wrap = e.NewSize.Width < 810;
+        CameraGroup.Orientation = e.NewSize.Width < 420 ? Orientation.Vertical : Orientation.Horizontal;
+        Grid.SetColumnSpan(PreviewModeGroup, wrap ? 3 : 1);
+        Grid.SetRow(CameraGroup, wrap ? 1 : 0);
+        Grid.SetColumn(CameraGroup, wrap ? 0 : 1);
+        Grid.SetColumnSpan(CameraGroup, wrap ? 3 : 1);
+        Grid.SetRow(RenderGroup, wrap ? 2 : 0);
+        Grid.SetColumn(RenderGroup, wrap ? 0 : 2);
+        Grid.SetColumnSpan(RenderGroup, wrap ? 3 : 1);
+    }
+
     private void PreviewModeButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not ToggleButton button
@@ -1334,13 +1357,13 @@ public sealed partial class MainWindow : Window
         var busy = _busyOperation != BusyOperation.None;
         var hasSelection = _selectedItem is not null;
         BrowseButton.IsEnabled = !busy;
-        ScanButton.IsEnabled = !busy;
+        ScanButton.IsEnabled = !busy && !string.IsNullOrWhiteSpace(_installPath);
         SearchBox.IsEnabled = !busy;
         PageSizeBox.IsEnabled = !busy;
         MeshList.IsEnabled = !busy && _meshes.Count > 0;
         RenderButton.IsEnabled = !busy && hasSelection;
         ClearButton.IsEnabled = !busy && hasSelection;
-        OnlyIconsSwitch.IsEnabled = !busy && _meshIcons is not null && _iconLibrary is not null;
+        OnlyIconsSwitch.IsEnabled = !busy && _meshIconPaths is { Count: > 0 };
         IconsButton.IsEnabled = _assets is not null;
         var previewModeEnabled = _busyOperation != BusyOperation.Render;
         WhiteModeButton.IsEnabled = previewModeEnabled;
@@ -1351,6 +1374,7 @@ public sealed partial class MainWindow : Window
         CopyModelInfoButton.IsEnabled = hasSelection && !_modelTransitionActive;
         SetProgressVisual(ScanButtonIcon, ScanProgressRing, _busyOperation == BusyOperation.Index);
         SetProgressVisual(RenderButtonIcon, RenderProgressRing, _busyOperation == BusyOperation.Render);
+        RenderButtonText.Text = T(_busyOperation == BusyOperation.Render ? "shared.rendering" : "shared.render");
         UpdateRestoreButtons();
     }
 
@@ -1464,76 +1488,76 @@ public sealed partial class MainWindow : Window
     private Task LoadIconIndexAsync(ISkyAssetSource source)
     {
         var request = ++_iconRequest;
-        var task = LoadIconIndexCoreAsync(source, request);
+        _iconCancellation?.Cancel();
+        var cancellation = new CancellationTokenSource();
+        _iconCancellation = cancellation;
+        var task = LoadIconIndexCoreAsync(source, request, cancellation);
         _iconLoadTask = task;
         return task;
     }
 
-    private async Task LoadIconIndexCoreAsync(ISkyAssetSource source, int request)
+    private async Task LoadIconIndexCoreAsync(ISkyAssetSource source, int request, CancellationTokenSource cancellation)
     {
+        var id = _iconLoading.Begin("shared.iconsLoading", new(LoadingStage.ReadOutfits));
+        var report = _iconLoading.BackgroundReporter(id);
+        var token = cancellation.Token;
+        var models = _meshes;
         SetIconBusy(true);
+        SetIconStatus(Msg("shared.iconsLoading"));
         try
         {
-            var library = await SkyIconLibrary.LoadAsync(source);
-            if (request != _iconRequest || !ReferenceEquals(_assets, source))
+            var library = await SkyIconLibrary.LoadAsync(source, token, report);
+            if (request != _iconRequest || !ReferenceEquals(_assets, source)) return;
+            var (index, paths) = await Task.Run(() =>
             {
-                return;
-            }
+                var index = new SkyMeshIconIndex(library);
+                var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                report(new(LoadingStage.MatchIcons, 0, models.Count));
+                for (var offset = 0; offset < models.Count; offset++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var item = models[offset];
+                    var outfit = index.Lookup(item.Name);
+                    if (outfit is not null && library.Supports(outfit.Icon)) paths.Add(item.Entry.RelativePath);
+                    report(new(LoadingStage.MatchIcons, offset + 1, models.Count));
+                }
+                return (index, paths);
+            }, token);
+            if (request != _iconRequest || !ReferenceEquals(_assets, source)) return;
 
             _iconLibrary = library;
             _iconErrorMessage = null;
-            _meshIcons = new SkyMeshIconIndex(library);
-            _meshIconPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var item in _meshes)
-            {
-                var outfit = _meshIcons.Lookup(item.Name);
-                if (outfit is not null && library.Supports(outfit.Icon))
-                {
-                    _meshIconPaths.Add(item.Entry.RelativePath);
-                }
-            }
-
-            AppLog.Write(
-                $"Icon index: kind={source.Kind}; entries={library.Entries.Count}; "
-                + $"regions={library.Regions?.Count ?? 0}; message={library.Message}");
-            SetStatus(library.Regions is null ? Msg("shared.noIconMapping")
+            _meshIcons = index;
+            _meshIconPaths = paths;
+            AppLog.Write($"Icon index: kind={source.Kind}; entries={library.Entries.Count}; regions={library.Regions?.Count ?? 0}; message={library.Message}");
+            SetIconStatus(library.Regions is null ? Msg("shared.noIconMapping")
                 : Msg("shared.iconCount", ("count", library.Entries.Count(entry => library.Supports(entry.Icon)))));
             RefreshInteractionState();
-            if (_onlyIcons)
-            {
-                ApplyFilter();
-            }
-            else
-            {
-                await RefreshPageIconsAsync();
-            }
-
-            if (_selectedItem is not null)
-            {
-                await UpdateModelIconAsync(_selectedItem);
-            }
+            if (_onlyIcons) ApplyFilter();
+            else _ = RefreshPageIconsAsync();
+            if (_selectedItem is not null) _ = UpdateModelIconAsync(_selectedItem);
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            if (request != _iconRequest)
-            {
-                return;
-            }
-
+            if (request != _iconRequest) return;
             AppLog.Write($"Icon index failed: {ex}");
             _iconLibrary = null;
             _iconErrorMessage = ex.Message;
             _meshIcons = null;
             _meshIconPaths = null;
-            OnlyIconsSwitch.IsOn = false;
-            _onlyIcons = false;
-            SetStatus(Msg("shared.iconsFailed", ("error", ex.Message)), InfoBarSeverity.Warning);
+            SetIconStatus(Msg("shared.iconsFailed", ("error", ex.Message)));
+            if (_onlyIcons) ApplyFilter();
             RefreshInteractionState();
         }
         finally
         {
+            if (ReferenceEquals(_iconCancellation, cancellation)) _iconCancellation = null;
+            cancellation.Dispose();
+            _iconLoading.End(id);
             if (request == _iconRequest)
             {
+                IconStatusText.Visibility = Visibility.Visible;
                 SetIconBusy(false);
             }
         }
@@ -1691,16 +1715,6 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var detected = SkyInstallScanner.DetectClient(path);
-        if (detected != kind)
-        {
-            ShowTransientNotification(
-                Msg("shared.clientMismatch", ("client", detected is null ? T("shared.unknown") : ClientLabel(detected.Value))),
-                InfoBarSeverity.Error);
-            return;
-        }
-
-        _installPath = path;
         await ScanInstallPathAsync(path, kind);
     }
 
@@ -1717,9 +1731,10 @@ public sealed partial class MainWindow : Window
         IconOverlay.Visibility = Visibility.Visible;
         IconFilterBox.Text = string.Empty;
         IconFeedbackText.Visibility = Visibility.Collapsed;
-        await EnsureIconLibraryAsync();
-        await RenderIconGridAsync();
+        var source = _assets;
         IconFilterBox.Focus(FocusState.Programmatic);
+        await EnsureIconLibraryAsync();
+        if (IconOverlay.Visibility == Visibility.Visible && ReferenceEquals(source, _assets)) await RenderIconGridAsync();
     }
 
     private async Task EnsureIconLibraryAsync()
@@ -2055,27 +2070,6 @@ public sealed partial class MainWindow : Window
         icon.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
         progress.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         progress.IsActive = active;
-    }
-
-    private int BeginProgressNotification(Message message) => ShowOperationNotification(message, InfoBarSeverity.Informational, persistent: true, autoDismiss: false);
-
-    private void UpdateProgressNotification(int token, Message message)
-    {
-        if (token != _notificationVersion || !_notificationIsPersistent) return;
-        _notificationMessage = message;
-        OperationNotificationBar.Message = message.Format();
-    }
-
-    private void CompleteProgressNotification(int token, Message message, InfoBarSeverity severity)
-    {
-        if (token != _notificationVersion || !_notificationIsPersistent) return;
-        ShowOperationNotification(message, severity, persistent: false, autoDismiss: true);
-    }
-
-    private void CancelProgressNotification(int token)
-    {
-        if (token != _notificationVersion || !_notificationIsPersistent) return;
-        HideOperationNotification();
     }
 
     private void ShowTransientNotification(Message message, InfoBarSeverity severity) =>

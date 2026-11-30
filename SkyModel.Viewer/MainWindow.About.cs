@@ -135,6 +135,9 @@ public sealed partial class MainWindow
 
     private void RefreshLocalizedState()
     {
+        _indexLoading.Refresh();
+        _previewLoading.Refresh();
+        _iconLoading.Refresh();
         StatusBar.Title = _statusMessage?.Format() ?? T("native.ready");
         if (OperationNotificationBar.IsOpen)
         {
