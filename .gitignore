@@ -35,16 +35,13 @@ __pycache__/
 *.py[cod]
 
 # Local or extracted game assets must not be committed
-assets/
-data/
-extracted/
-converted_textures/
+/data/
+/extracted/
+/converted_textures/
 *.mesh
 *.ktx
 *.level.bin
 *.tgc
-!SkyModel.Viewer/Assets/
-!SkyModel.Viewer/Assets/UIEye.ico
 
 # Local build output and per-developer path configuration.
 temp/
