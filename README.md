@@ -44,6 +44,11 @@ npm run dev
 - Steam 国际服：选择包含 `Sky.exe` 与 `data/assets` 的目录。
 - 网易国服：选择包含 `Sky.exe` 与 `pak/initial.pak` 的目录。
 
+> 作者本机的安装路径示例（请按实际安装位置选择）：
+>
+> - Steam 国际服：`G:\GGames\Steam\steamapps\common\Sky Children of the Light`
+> - 网易国服：`G:\GGames\FeverApps\sky`
+
 WebUI 会按客户端类型自动选择资源读取方式：Steam 直接读取 `data/assets`，网易国服读取 `pak/*.pak`（标准 ZIP）。网页会在浏览器本地分别记住国际服和国服目录；左侧「恢复国际服 / 恢复网易国服」可切换，启动时默认恢复上次使用的客户端，浏览器可能在刷新或重启后要求重新授权。
 
 WebUI 提供白模、颜色、线框、三栏左右和三栏上下五种视图，以及方向箭头、主题切换和接近 Blender 习惯的视图控制。颜色模式会从本机材质定义解析贴图，并在浏览器中解码支持的 KTX/BC4/BC7 数据。
@@ -75,6 +80,10 @@ WebUI 提供白模、颜色、线框、三栏左右和三栏上下五种视图�
 > WebUI · Three.js / WebGL ↓ 鹿头三栏上下预览
 
 ![WebUI Three.js/WebGL 鹿头三栏上下预览](docs/images/preview/preview.deer-head.webui.threejs.webgl.png)
+
+> WebUI · Three.js / WebGL ↓ 本地图标面板预览
+
+![WebUI Three.js/WebGL 本地图标面板预览](docs/images/preview/preview.webui.threejs.webgl.icons.png)
 
 调试日志默认关闭。需要排查问题时仍通过开发命令启用：
 
@@ -114,6 +123,10 @@ WinUI 端同样支持 Steam 国际服与网易国服：两套目录会分别保�
 > WinUI 3 · Vortice / Direct3D 11 ↓ 鹿头三栏上下预览
 
 ![WinUI Vortice/D3D11 鹿头三栏上下预览](docs/images/preview/preview.deer-head.winui.vortice.d3d11.png)
+
+> WinUI 3 · Vortice / Direct3D 11 ↓ 本地图标面板预览
+
+![WinUI Vortice/D3D11 本地图标面板预览](docs/images/preview/preview.winui.vortice.d3d11.icons.png)
 
 ## 🧰 技术栈与依赖
 

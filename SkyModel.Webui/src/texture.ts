@@ -101,7 +101,7 @@ export async function textureFromFile(file: File, onProgress?: TextureLoadProgre
   log.debug('texture', 'ktx_header', 'KTX header parsed', { file: file.name, bytes: file.size, width: image.width, height: image.height, internalFormat: `0x${image.internalFormat.toString(16)}`, orientation: image.orientation })
   const rgba = await decode(image, onProgress, signal)
   if (signal?.aborted) throw new DOMException('纹理解码已取消', 'AbortError')
-  onProgress?.(`正在创建 Canvas 颜色纹理 ${image.width}×${image.height}...`)
+  onProgress?.(`正在创建 Canvas 贴图纹理 ${image.width}×${image.height}...`)
   const texture = canvasTextureFromRgba(rgba, image)
   log.info('texture', 'load_complete', 'Texture decoded into a canvas texture', { file: file.name, width: image.width, height: image.height, uploadPath: 'CanvasTexture', milliseconds: performance.now() - started })
   return texture

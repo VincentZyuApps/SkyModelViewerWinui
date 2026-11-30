@@ -8,6 +8,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <controls:XamlControlsResources />
             </ResourceDictionary.MergedDictionaries>
+            <FontFamily x:Key="ViewerDesignFontFamily">ms-appx:///Fonts/LXGWWenKai-Regular.ttf#LXGW WenKai</FontFamily>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="ViewerWindowBackground" Color="#F5F5F5" />

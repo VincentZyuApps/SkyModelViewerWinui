@@ -4,14 +4,23 @@
 
 ## 📋 Overview
 
-CI is driven entirely by **bracketed commit tags**. Push to the repository and GitHub Actions will build, test, or release based on the tag.
+CI is driven by **bracketed commit tags** and split into two pipelines: GitHub Pages deployment for the WebUI, and build/release for WinUI.
 
-## 🔑 Keywords
+## 🌐 WebUI · GitHub Pages deployment
 
-| Keyword in commit message | Build WinUI | Build WebUI | Tests | Upload artifact | Create GitHub Release | Deploy GitHub Pages |
-|--------------------------|:---:|:---:|:---:|:---:|:---:|:---:|
-| `[build-action]` (`[build action]`) | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| `[build-release]` (`[build release]`) | ✅ | ✅ | ✅ | ✅ | ✅ (`main` only) | ❌ |
+| Trigger | Condition | Action |
+|---------|-----------|--------|
+| Push to `main` | Changes touch `SkyModel.Webui/**` or `webui-page.yml`, **and** the commit contains `[pub-page]` | `npm ci` → `npm test` → `npm run build` → deploy to GitHub Pages |
+| Manual `workflow_dispatch` | The input contains `[pub-page]` | Same as above |
+
+> **Trigger format:** Pages are deployed only when the commit contains the complete bracketed tag `[pub-page]`. Changing `SkyModel.Webui/**` without the tag will not update the live site.
+
+## 🪟 WinUI · Build & release
+
+| Commit tag | Build | Tests | Upload artifact | Create GitHub Release |
+|-----------|:---:|:---:|:---:|:---:|
+| `[build-action]` (`[build action]`) | ✅ | ✅ | ✅ | ❌ |
+| `[build-release]` (`[build release]`) | ✅ | ✅ | ✅ | ✅ (`main` only) |
 
 > **Trigger format:** Only complete bracketed tags such as `[build-release]` trigger CI. Bare keywords, wrong casing (e.g. `[BUILD-RELEASE]`), and lookalike tags do not trigger it.
 >
@@ -21,13 +30,16 @@ CI is driven entirely by **bracketed commit tags**. Push to the repository and G
 
 ```bash
 # Build + test only, upload artifact (no release)
-git commit -m "feat: new feature [build-action]"
+git commit -m "feat: describe this change [build-action]"
 
 # Build + test + create GitHub Release (main branch only)
-git commit -m "release: v0.3.1-beta.2 [build-release]"
+git commit -m "release: v<version> [build-release]"
 
-# Regular commit (no build, no release)
-git commit -m "docs: update README"
+# Deploy WebUI to GitHub Pages
+git commit -m "feat(webui): describe this change [pub-page]"
+
+# Regular commit (no build, no release, no page deploy)
+git commit -m "docs: describe this change"
 ```
 
 ## 📦 Pipeline Stages
@@ -40,10 +52,6 @@ prepare ──→ build ──→ release (only [build-release])
               ├─ publish (WinUI self-contained)
               └─ upload artifact
 ```
-
-## 🌐 GitHub Pages
-
-`webui.yml` triggers automatically on **push to `main`** when the changes touch `SkyModel.Webui/**`, building the static site and deploying it to GitHub Pages. It can also be triggered manually via `workflow_dispatch`.
 
 ## 📌 Version
 

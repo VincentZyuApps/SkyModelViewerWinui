@@ -44,6 +44,11 @@ Open `http://127.0.0.1:62019/` as printed by the terminal, then choose the insta
 - Steam: the directory containing `Sky.exe` and `data/assets`.
 - NetEase China: the directory containing `Sky.exe` and `pak/initial.pak`.
 
+> The author's example install paths (choose your actual location):
+>
+> - Steam: `G:\GGames\Steam\steamapps\common\Sky Children of the Light`
+> - NetEase China: `G:\GGames\FeverApps\sky`
+
 The WebUI selects the reader automatically: Steam reads `data/assets`, while NetEase China reads `pak/*.pak` (standard ZIP). The browser remembers the Steam and NetEase directories separately; use the left-side "Restore Steam" / "Restore NetEase" buttons to switch, and startup restores the last used client by default. The browser may ask for permission again after a refresh or browser restart.
 
 The WebUI provides white, color, wireframe, three-column horizontal, and three-row vertical views, plus orientation arrows, theme switching, and Blender-style viewport controls. Color mode resolves local material definitions and decodes supported KTX/BC4/BC7 textures in the browser.
@@ -75,6 +80,10 @@ The hosted page contains only the viewer code, not game models or textures. Use 
 > WebUI · Three.js / WebGL ↓ Deer head vertical three-view preview
 
 ![WebUI Three.js/WebGL deer head vertical three-view preview](docs/images/preview/preview.deer-head.webui.threejs.webgl.png)
+
+> WebUI · Three.js / WebGL ↓ Local icon panel preview
+
+![WebUI Three.js/WebGL local icon panel preview](docs/images/preview/preview.webui.threejs.webgl.icons.png)
 
 Debug logging is disabled by default. Enable it through the same development command when diagnosing a problem:
 
@@ -114,6 +123,10 @@ The WinUI app also supports both Steam and NetEase (China) clients. It stores th
 > WinUI 3 · Vortice / Direct3D 11 ↓ Deer head vertical three-view preview
 
 ![WinUI Vortice/D3D11 deer head vertical three-view preview](docs/images/preview/preview.deer-head.winui.vortice.d3d11.png)
+
+> WinUI 3 · Vortice / Direct3D 11 ↓ Local icon panel preview
+
+![WinUI Vortice/D3D11 local icon panel preview](docs/images/preview/preview.winui.vortice.d3d11.icons.png)
 
 ## 🧰 Technology stack and dependencies
 

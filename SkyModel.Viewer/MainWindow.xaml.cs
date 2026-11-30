@@ -63,6 +63,11 @@ public sealed partial class MainWindow : Window
     private ISkyAssetSource? _assets;
     private SkyClientKind? _clientKind;
     private string? _installPath;
+    private static readonly FontFamily DesignFontFamily =
+        new("ms-appx:///Fonts/LXGWWenKai-Regular.ttf#LXGW WenKai, Segoe UI Emoji, Segoe UI Symbol, Segoe UI");
+    private static readonly FontFamily IconFontFamily =
+        new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    private bool _designFont = true;
     private SkyMaterialResolver? _materialResolver;
     private SkyIconLibrary? _iconLibrary;
     private SkyMeshIconIndex? _meshIcons;
@@ -107,6 +112,7 @@ public sealed partial class MainWindow : Window
         };
 
         ApplyTheme();
+        ApplyFont();
         AutoLoadSwitch.IsOn = _settings.AutoLoadSavedPath;
         AutoRenderSwitch.IsOn = _settings.AutoRenderOnSelection;
         InvertHorizontalOrbitSwitch.IsOn = _settings.InvertHorizontalOrbit;
@@ -169,6 +175,7 @@ public sealed partial class MainWindow : Window
     {
         if (_startupScanStarted) return;
         _startupScanStarted = true;
+        ApplyFont();
         var kind = SavedClients.PickAutoLoad(_settings, _settings.AutoLoadSavedPath);
         if (kind is not null)
         {
@@ -352,6 +359,54 @@ public sealed partial class MainWindow : Window
         ApplyTheme();
     }
 
+    private void FontButton_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.DesignFont = !_settings.DesignFont;
+        SettingsStore.Save(_settings);
+        ApplyFont();
+    }
+
+    private void ApplyFont()
+    {
+        _designFont = _settings.DesignFont;
+        FontButtonText.Text = _designFont ? "设计字体" : "系统字体";
+        var family = _designFont ? DesignFontFamily : FontFamily.XamlAutoFontFamily;
+        // Containers that host data templates: set on the list/grid so newly
+        // realized rows inherit the font without walking every container.
+        MeshList.FontFamily = family;
+        IconGrid.FontFamily = family;
+        ApplyFontToTree(RootGrid, family);
+    }
+
+    private static void ApplyFontToTree(DependencyObject root, FontFamily family)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var index = 0; index < count; index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+
+            // Icon elements render their glyph through an internal TextBlock.
+            // Pin the icon font and never walk into their template, otherwise the
+            // glyph font is replaced and the symbol turns into a tofu box.
+            if (child is IconElement icon)
+            {
+                if (icon is FontIcon fontIcon)
+                {
+                    fontIcon.FontFamily = IconFontFamily;
+                }
+
+                continue;
+            }
+
+            if (child is TextBlock text)
+            {
+                text.FontFamily = family;
+            }
+
+            ApplyFontToTree(child, family);
+        }
+    }
+
     private void ApplyTheme()
     {
         RootGrid.RequestedTheme = _settings.Theme switch
@@ -365,6 +420,12 @@ public sealed partial class MainWindow : Window
             AppTheme.Light => "浅色模式",
             AppTheme.Dark => "深色模式",
             _ => "跟随系统",
+        };
+        ThemeButtonIcon.Text = _settings.Theme switch
+        {
+            AppTheme.Light => "☀️",
+            AppTheme.Dark => "🌙",
+            _ => "🖥️",
         };
         UpdateClientBadge();
         DispatcherQueue.TryEnqueue(UpdateRendererTheme);
@@ -559,18 +620,31 @@ public sealed partial class MainWindow : Window
         _ = RefreshPageIconsAsync();
     }
 
+    private void PaginationScroller_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is not ScrollViewer scroller) return;
+        var delta = e.GetCurrentPoint(scroller).Properties.MouseWheelDelta;
+        scroller.ChangeView(scroller.HorizontalOffset - delta, null, null);
+        e.Handled = true;
+    }
+
     private void BuildPagination(int totalPages)
     {
-        foreach (var panel in new[] { PaginationTop, PaginationBottom })
+        foreach (var (scroller, panel) in new[]
+        {
+            (PaginationTopScroller, PaginationTop),
+            (PaginationBottomScroller, PaginationBottom),
+        })
         {
             panel.Children.Clear();
             if (totalPages == 0)
             {
-                panel.Visibility = Visibility.Collapsed;
+                scroller.Visibility = Visibility.Collapsed;
                 continue;
             }
 
-            panel.Visibility = Visibility.Visible;
+            scroller.Visibility = Visibility.Visible;
+            scroller.ChangeView(0, null, null);
             panel.Children.Add(PageButton("上一页", _page - 1, _page <= 1));
             foreach (var item in PageSequence(_page, totalPages))
             {
@@ -747,8 +821,8 @@ public sealed partial class MainWindow : Window
             });
             if (request != _renderRequest) return;
 
-            UpdateModelTransition("正在读取颜色贴图...");
-            UpdateProgressNotification(notification, "正在读取颜色贴图...");
+            UpdateModelTransition("正在读取贴图...");
+            UpdateProgressNotification(notification, "正在读取贴图...");
             TextureData? textureData = null;
             string? textureError = null;
             string? textureDisplayPath = null;
@@ -795,7 +869,7 @@ public sealed partial class MainWindow : Window
             EndModelTransition();
 
             var textureStatus = textureData is null
-                ? $"颜色模式回退白模: {textureError}"
+                ? $"贴图模式回退白模: {textureError}"
                 : $"{textureData.DisplayFormat} {textureData.Width}x{textureData.Height}";
             AppLog.Write(
                 $"Model loaded: path={loaded.Mesh.SourcePath}; triangles={_payload.TriangleCount}; "

@@ -26,7 +26,9 @@ app.innerHTML = `
     <div class="header-brand"><img class="brand-logo" src="${import.meta.env.BASE_URL}brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><div class="brand-status"><p id="install">未选择 Sky 安装目录</p><span id="client-badge" class="client-badge" data-kind="none" aria-live="polite">未选择</span><button id="client-info" class="client-info" type="button">ℹ️ 点击查看当前 Sky 客户端信息</button></div></div></div>
     <div class="header-actions">
       <button id="icons" class="theme">🖼️ 本地图标索引</button>
+      <button id="font" class="theme">🔤 设计字体</button>
       <button id="theme" class="theme">🖥️ 跟随系统</button>
+      <button id="index" class="theme" disabled>🔍 索引资源</button>
       <button id="choose" class="primary">📁 选择 Sky 安装目录</button>
     </div>
   </header>
@@ -48,9 +50,9 @@ app.innerHTML = `
           <option value="200">200</option>
         </select>
       </div>
-      <label class="toggle auto-load"><input id="auto-load" type="checkbox"><span></span>启动时自动加载上次使用的客户端</label>
-      <label class="toggle auto-render"><input id="auto-render" type="checkbox"><span></span>切换模型时立即渲染</label>
-      <label class="toggle only-icons"><input id="only-icons" type="checkbox" disabled><span></span>只显示有图标</label>
+      <label class="toggle auto-load"><input id="auto-load" type="checkbox"><span></span>🔁 自动加载上次使用的客户端</label>
+      <label class="toggle auto-render"><input id="auto-render" type="checkbox"><span></span>⚡ 切换模型时立即渲染</label>
+      <label class="toggle only-icons"><input id="only-icons" type="checkbox" disabled><span></span>🖼️ 只显示有图标</label>
       <input id="filter" type="search" placeholder="筛选模型名称或路径" disabled>
       <div id="pagination-top" class="mesh-pagination" aria-label="分页（顶部）"></div>
       <div id="list" aria-keyshortcuts="ArrowUp ArrowDown W S"></div>
@@ -64,16 +66,18 @@ app.innerHTML = `
         </div>
         <div class="viewer-actions">
           <label class="toggle"><input id="show-arrows" type="checkbox"><span></span>方向箭头</label>
+          <label class="toggle"><input id="invert-h" type="checkbox"><span></span>水平旋转反转</label>
+          <label class="toggle"><input id="invert-v" type="checkbox"><span></span>垂直旋转反转</label>
           <button id="render" class="primary" aria-keyshortcuts="Enter" disabled></button>
           <button id="clear" class="theme clear-preview" title="取消模型选择并清空预览" disabled></button>
           <div class="modes" aria-keyshortcuts="A D">
-            <button data-mode="white">白模</button><button data-mode="color">颜色</button><button data-mode="wire">线框</button>
+            <button data-mode="white">白模</button><button data-mode="color">贴图</button><button data-mode="wire">线框</button>
             <button data-mode="triple-x" class="active">三栏左右</button><button data-mode="triple-y">三栏上下</button>
           </div>
           <span id="mode-busy" class="spinner mode-spinner" aria-hidden="true"></span>
         </div>
       </div>
-      <div id="stage" data-layout="triple-x"><div id="compare-labels"><span>白模</span><span>颜色</span><span>线框</span></div><div id="stage-loading" hidden><span class="spinner" aria-hidden="true"></span><strong>正在切换模型</strong><span id="stage-loading-stage">正在读取模型...</span></div><div id="stage-hint">左键拖动平移 · 中键拖动旋转 · 滚轮缩放</div></div>
+      <div id="stage" data-layout="triple-x"><div id="compare-labels"><span>白模</span><span>贴图</span><span>线框</span></div><div id="stage-loading" hidden><span class="spinner" aria-hidden="true"></span><strong>正在切换模型</strong><span id="stage-loading-stage">正在读取模型...</span></div><div id="stage-hint">左键拖动平移 · 中键拖动旋转 · 滚轮缩放</div></div>
       <p id="empty">选择左侧模型后点击渲染</p>
       <details id="model-info" hidden>
         <summary class="model-info-header">
@@ -105,6 +109,8 @@ const restoreSteam = document.querySelector<HTMLButtonElement>('#restore-steam')
 const restoreNetease = document.querySelector<HTMLButtonElement>('#restore-netease')!
 const clientBadge = document.querySelector<HTMLElement>('#client-badge')!
 const themeButton = document.querySelector<HTMLButtonElement>('#theme')!
+const fontButton = document.querySelector<HTMLButtonElement>('#font')!
+const indexButton = document.querySelector<HTMLButtonElement>('#index')!
 const renderButton = document.querySelector<HTMLButtonElement>('#render')!
 const clearButton = document.querySelector<HTMLButtonElement>('#clear')!
 const autoLoad = document.querySelector<HTMLInputElement>('#auto-load')!
@@ -114,6 +120,8 @@ const pageSizeSelect = document.querySelector<HTMLSelectElement>('#page-size')!
 const paginationTop = document.querySelector<HTMLElement>('#pagination-top')!
 const paginationBottom = document.querySelector<HTMLElement>('#pagination-bottom')!
 const showArrows = document.querySelector<HTMLInputElement>('#show-arrows')!
+const invertHorizontal = document.querySelector<HTMLInputElement>('#invert-h')!
+const invertVertical = document.querySelector<HTMLInputElement>('#invert-v')!
 const filter = document.querySelector<HTMLInputElement>('#filter')!
 const list = document.querySelector<HTMLDivElement>('#list')!
 const count = document.querySelector<HTMLElement>('#count')!
@@ -155,12 +163,30 @@ const controls = new OrbitControls(camera, renderer.domElement); controls.enable
 controls.mouseButtons.LEFT = THREE.MOUSE.PAN
 controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE
 controls.mouseButtons.RIGHT = -1 as THREE.MOUSE
+const orbitRotateLeft = (controls as unknown as { _rotateLeft(angle: number): void })._rotateLeft.bind(controls)
+const orbitRotateUp = (controls as unknown as { _rotateUp(angle: number): void })._rotateUp.bind(controls)
+;(controls as unknown as { _rotateLeft(angle: number): void })._rotateLeft = (angle: number) => orbitRotateLeft(invertHorizontal.checked ? -angle : angle)
+;(controls as unknown as { _rotateUp(angle: number): void })._rotateUp = (angle: number) => orbitRotateUp(invertVertical.checked ? -angle : angle)
 renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefault())
 renderer.domElement.addEventListener('webglcontextlost', (event) => log.error('webgl', 'context_lost', 'WebGL context lost', { statusMessage: (event as WebGLContextEvent).statusMessage }))
 renderer.domElement.addEventListener('webglcontextrestored', () => log.info('webgl', 'context_restored', 'WebGL context restored'))
 scene.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4)); const light = new THREE.DirectionalLight(0xffffff, 2.2); light.position.set(3, 5, 4); scene.add(light)
-const directionArrows = new THREE.Group(); directionArrows.visible = false
-directionArrows.add(new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, 0xe34a4a), new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, 0x43a047), new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 1, 0x4385d8)); scene.add(directionArrows)
+const directionArrows = new THREE.Group(); directionArrows.visible = true
+const axisArrowLength = 2
+directionArrows.add(new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), axisArrowLength, 0xe34a4a), new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), axisArrowLength, 0x43a047), new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), axisArrowLength, 0x4385d8))
+for (const [axis, color] of [['X', 0xe34a4a], ['Y', 0x43a047], ['Z', 0x4385d8]] as const) {
+  const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 64
+  const context = canvas.getContext('2d')!
+  context.font = '600 44px sans-serif'; context.fillStyle = `#${color.toString(16).padStart(6, '0')}`; context.textAlign = 'center'; context.textBaseline = 'middle'
+  context.fillText(axis, 32, 32)
+  const texture = new THREE.CanvasTexture(canvas)
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false }))
+  sprite.scale.setScalar(0.38)
+  const position = new THREE.Vector3(axis === 'X' ? axisArrowLength + 0.4 : 0, axis === 'Y' ? axisArrowLength + 0.4 : 0, axis === 'Z' ? axisArrowLength + 0.4 : 0)
+  sprite.position.copy(position)
+  directionArrows.add(sprite)
+}
+scene.add(directionArrows)
 let savedRoots: SavedRoots = {}
 let assets: DirectoryHandleLike | undefined
 let clientKind: ClientKind | undefined
@@ -187,7 +213,7 @@ const detailLabels: Record<DetailKey, string> = {
   package: '资源包', directory: '资源目录', format: '文件格式', size: '文件大小', modified: '修改时间',
   relativePath: '资源相对路径', browserPath: '浏览器路径', version: '模型版本', animated: '动画数据',
   vertices: '顶点', faces: '三角面', uvs: 'UV', materialStatus: '材质状态', materialSource: '材质来源', shader: '着色器',
-  texture: '颜色贴图', texturePath: '贴图路径',
+  texture: '贴图', texturePath: '贴图路径',
 }
 let detailValues = new Map<DetailKey, string>()
 const PAGE_SIZES = [10, 20, 50, 100, 200]
@@ -405,15 +431,15 @@ function showMeshDetails(diagnostics: ReturnType<typeof meshDiagnostics>) {
 }
 
 function showMaterialDetails(resolved: ResolvedTexture) {
-  currentMaterialStatus = '颜色贴图已加载'
+  currentMaterialStatus = '贴图已加载'
   currentMaterialInfo = {
     status: currentMaterialStatus, source: resolved.source, materialName: resolved.materialName, shader: resolved.shader,
     diffuseTexture: resolved.diffuseTex, imageSource: resolved.imageSource, textureRelativePath: resolved.relativePath,
     textureFile: describeFile(resolved.file),
   }
-  detailSummaryText = `${detailSummaryText.split(' · 颜色贴图')[0]} · 颜色贴图已加载`
+  detailSummaryText = `${detailSummaryText.split(' · 贴图')[0]} · 贴图已加载`
   setDetails({
-    materialStatus: '颜色贴图已加载', materialSource: resolved.source, shader: resolved.shader || '未声明', texture: resolved.diffuseTex,
+    materialStatus: '贴图已加载', materialSource: resolved.source, shader: resolved.shader || '未声明', texture: resolved.diffuseTex,
     texturePath: resolved.relativePath,
   })
 }
@@ -468,7 +494,17 @@ const systemTheme = matchMedia('(prefers-color-scheme: dark)')
 function applyTheme() { const dark = themeMode === 'dark' || (themeMode === 'system' && systemTheme.matches); const background = new THREE.Color(dark ? 0x202124 : 0xf7f8fa); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; themeButton.textContent = themeMode === 'system' ? '🖥️ 跟随系统' : themeMode === 'light' ? '☀️ 浅色模式' : '🌙 深色模式'; scene.background = background; comparisonScenes.forEach((item) => { item.background = background }) }
 themeButton.addEventListener('click', () => { themeMode = themeMode === 'system' ? 'light' : themeMode === 'light' ? 'dark' : 'system'; localStorage.setItem('sky-model-viewer-theme', themeMode); applyTheme() })
 systemTheme.addEventListener('change', () => { if (themeMode === 'system') applyTheme() }); applyTheme()
+type FontMode = 'design' | 'system'
+let fontMode = (localStorage.getItem('sky-model-viewer-font') as FontMode | null) ?? 'design'
+function applyFont() { document.documentElement.dataset.font = fontMode; fontButton.textContent = fontMode === 'design' ? '🔤 设计字体' : '🔤 系统字体' }
+fontButton.addEventListener('click', () => { fontMode = fontMode === 'design' ? 'system' : 'design'; localStorage.setItem('sky-model-viewer-font', fontMode); applyFont() })
+applyFont()
+showArrows.checked = true
 showArrows.addEventListener('change', () => { directionArrows.visible = showArrows.checked && current !== undefined })
+invertHorizontal.checked = localStorage.getItem('sky-model-viewer-invert-h') === 'true'
+invertVertical.checked = localStorage.getItem('sky-model-viewer-invert-v') === 'true'
+invertHorizontal.addEventListener('change', () => localStorage.setItem('sky-model-viewer-invert-h', String(invertHorizontal.checked)))
+invertVertical.addEventListener('change', () => localStorage.setItem('sky-model-viewer-invert-v', String(invertVertical.checked)))
 autoLoad.checked = localStorage.getItem('sky-model-viewer-auto-load') !== 'false'
 autoLoad.addEventListener('change', () => localStorage.setItem('sky-model-viewer-auto-load', String(autoLoad.checked)))
 autoRender.checked = localStorage.getItem('sky-model-viewer-auto-render') !== 'false'
@@ -536,6 +572,7 @@ function updateBusyUi() {
   const loadingModel = active?.kind === 'render'
   const loadingColor = active?.kind === 'color'
   choose.disabled = busy
+  indexButton.disabled = busy || !clientKind
   updateRestoreButtons()
   filter.disabled = busy || entries.length === 0
   list.toggleAttribute('inert', busy)
@@ -759,6 +796,14 @@ choose.addEventListener('click', async () => {
     progress.textContent = '请选择包含 Sky.exe 以及 data/assets 或 pak/initial.pak 的目录'
     showNotification(progress.textContent, 'error')
   }
+})
+indexButton.addEventListener('click', async () => {
+  if (operationGate.current) return
+  if (!clientKind || !savedRoots[clientKind]) {
+    showNotification('请先选择 Sky 安装目录', 'warning')
+    return
+  }
+  await indexRoot(savedRoots[clientKind]!, 'restore', clientKind)
 })
 restoreSteam.addEventListener('click', () => {
   if (!operationGate.current) void restoreSavedRoot('steam', true)
@@ -1039,13 +1084,13 @@ async function load(entry: MeshEntry) {
     empty.hidden = true
     let colorLoaded = true
     if (mode === 'color' || mode === 'triple-x' || mode === 'triple-y') {
-      updateModelTransition('正在读取颜色贴图...')
-      updateOperation(operation, '正在读取颜色贴图...')
+      updateModelTransition('正在读取贴图...')
+      updateOperation(operation, '正在读取贴图...')
       colorLoaded = await applyColor(entry, operation)
     }
     if (request !== renderRequest) return
     endModelTransition()
-    const message = colorLoaded ? `已加载 ${entry.path.split('/').pop()!.replace(/\.mesh$/i, '')}` : '模型已加载，颜色贴图不可用'
+    const message = colorLoaded ? `已加载 ${entry.path.split('/').pop()!.replace(/\.mesh$/i, '')}` : '模型已加载，贴图不可用'
     completeOperation(operation, message, colorLoaded ? 'success' : 'warning')
   } catch (error) {
     if (request !== renderRequest || error instanceof DOMException && error.name === 'AbortError') return
@@ -1102,10 +1147,10 @@ modeButtons.forEach((button) => button.addEventListener('click', () => setMode(b
 async function applyColor(entry: MeshEntry, parentOperation?: OperationToken) {
   if (!current || !currentData || !materialResolver || renderedEntry !== entry) return false
   if (coloredEntry === entry) return true
-  const operation = parentOperation ?? beginOperation('color', '正在读取颜色贴图...')
+  const operation = parentOperation ?? beginOperation('color', '正在读取贴图...')
   const ownsOperation = parentOperation === undefined
   colorAbort?.abort(); const abort = new AbortController(); colorAbort = abort
-  const request = ++colorRequest; currentMaterialStatus = '正在解析颜色材质'; meta.textContent = '正在读取颜色贴图...'; setDetails({ materialStatus: currentMaterialStatus })
+  const request = ++colorRequest; currentMaterialStatus = '正在解析贴图材质'; meta.textContent = '正在读取贴图...'; setDetails({ materialStatus: currentMaterialStatus })
   log.info('material', 'color_begin', 'Starting color material load', { request, path: entry.path })
   try {
     const resolved = await materialResolver.resolveTexture(entry, { signal: abort.signal, onProgress: ({ current, total }) => {
@@ -1126,16 +1171,16 @@ async function applyColor(entry: MeshEntry, parentOperation?: OperationToken) {
     if (request !== colorRequest || renderedEntry !== entry) { texture.dispose(); return false }
     log.debug('material', 'texture_ready', 'Color texture is ready for material binding', { request, path: entry.path, texturePath: resolved.relativePath, textureType: texture.constructor.name })
     currentTexture?.dispose(); currentTexture = texture; coloredEntry = entry
-    meta.textContent = '正在应用颜色材质...'
+    meta.textContent = '正在应用贴图材质...'
     pendingTextureFrame = { request, path: entry.path, started: performance.now(), renderStarted: false }
     updateMaterial()
-    showMaterialDetails(resolved); meta.textContent = `${resolved.shader || resolved.source} · ${resolved.diffuseTex} · 颜色贴图已加载`
+    showMaterialDetails(resolved); meta.textContent = `${resolved.shader || resolved.source} · ${resolved.diffuseTex} · 贴图已加载`
     log.info('material', 'color_complete', 'Color material is ready for first-frame upload', { request, path: entry.path, texturePath: resolved.relativePath })
-    if (ownsOperation) completeOperation(operation, '颜色贴图已加载', 'success')
+    if (ownsOperation) completeOperation(operation, '贴图已加载', 'success')
     return true
   } catch (error) {
     if (request !== colorRequest || error instanceof DOMException && error.name === 'AbortError') return false
-    const message = error instanceof Error ? error.message : '颜色贴图加载失败'
+    const message = error instanceof Error ? error.message : '贴图加载失败'
     currentMaterialStatus = message; currentMaterialInfo = undefined; updateMaterial(); meta.textContent = message; setDetails({ materialStatus: message, materialSource: undefined, shader: undefined, texture: undefined, texturePath: undefined }); log.error('texture', 'color_failed', 'Color texture loading failed', { path: entry.path }, error)
     if (ownsOperation) completeOperation(operation, message, 'warning')
     return false

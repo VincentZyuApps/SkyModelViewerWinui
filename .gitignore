@@ -45,3 +45,7 @@ __pycache__/
 
 # Local build output and per-developer path configuration.
 temp/
+
+# Design fonts are fetched from GitHub Releases at build time (see scripts/fonts/fetch_fonts.py).
+# The SIL OFL license text lives at the repository root and IS committed.
+SkyModel.Viewer/Fonts/*.ttf

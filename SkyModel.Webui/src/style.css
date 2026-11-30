@@ -11,10 +11,16 @@
   --selected-border: #99c9f4;
   --blue: #0067c0;
   --blue-dark: #005da9;
-  font-family: "LXGW WenKai", "Segoe UI", sans-serif;
+  --font-system: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-ui: "LXGW WenKai", var(--font-system);
+  font-family: var(--font-ui);
   color: var(--text);
   background: var(--page);
   font-synthesis: none;
+}
+
+:root[data-font="system"] {
+  --font-ui: var(--font-system);
 }
 
 :root[data-theme="dark"] {

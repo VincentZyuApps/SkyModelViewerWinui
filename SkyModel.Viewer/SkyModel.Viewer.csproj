@@ -26,6 +26,14 @@
     <Content Include="Assets\Brand\SkyModelViewer.64.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="Fonts\*.ttf">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="Fonts\*-OFL.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
   </ItemGroup>
 
   <PropertyGroup>
@@ -42,6 +50,11 @@
     <Platforms>x64</Platforms>
     <ApplicationIcon>Assets\Brand\SkyModelViewer.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <Target Name="EnsureDesignFont" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('Fonts\LXGWWenKai-Regular.ttf')"
+           Text="Design font 'Fonts\LXGWWenKai-Regular.ttf' is missing. Run 'uv run python scripts/fonts/fetch_fonts.py' to download it from the fonts-v1 release." />
+  </Target>
 
   <Target Name="CopyProjectPriToPublish" AfterTargets="Publish" Condition="Exists('$(TargetDir)$(TargetName).pri')">
     <Copy SourceFiles="$(TargetDir)$(TargetName).pri" DestinationFolder="$(PublishDir)" />

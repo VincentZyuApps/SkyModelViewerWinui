@@ -123,7 +123,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     private PreviewMode _mode = PreviewMode.CompareHorizontal;
     private Color4 _background = new(0.97f, 0.97f, 0.97f, 1.0f);
     private Vector4 _wireColor = new(0.12f, 0.12f, 0.12f, 1.0f);
-    private bool _showArrows;
+    private bool _showArrows = true;
     private float _yaw = -2.356f;
     private float _pitch = -0.35f;
     private float _zoom = 1.0f;
@@ -502,14 +502,24 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         if (_device is null || _scene is null) return;
 
         var radius = Math.Max(_scene.Radius, 0.0001f);
-        var length = radius * 1.25f;
-        var thickness = radius * 0.03f;
-        _arrowVertexBufferX = BuildArrowBuffer(_scene.Center, Vector3.UnitX, length, thickness);
-        _arrowVertexBufferY = BuildArrowBuffer(_scene.Center, Vector3.UnitY, length, thickness);
-        _arrowVertexBufferZ = BuildArrowBuffer(_scene.Center, Vector3.UnitZ, length, thickness);
+        var length = radius * 1.5f;
+        var thickness = radius * 0.012f;
+        var labelFacing = Vector3.Normalize(new Vector3(-1f, 0f, -1f));
+        var labelUp = Vector3.UnitY;
+        var labelSide = Vector3.Normalize(Vector3.Cross(labelFacing, labelUp));
+        _arrowVertexBufferX = BuildArrowBuffer(_scene.Center, Vector3.UnitX, length, thickness, "X", labelUp, labelSide);
+        _arrowVertexBufferY = BuildArrowBuffer(_scene.Center, Vector3.UnitY, length, thickness, "Y", labelUp, labelSide);
+        _arrowVertexBufferZ = BuildArrowBuffer(_scene.Center, Vector3.UnitZ, length, thickness, "Z", labelUp, labelSide);
     }
 
-    private ID3D11Buffer BuildArrowBuffer(Vector3 origin, Vector3 axis, float length, float thickness)
+    private ID3D11Buffer BuildArrowBuffer(
+        Vector3 origin,
+        Vector3 axis,
+        float length,
+        float thickness,
+        string label,
+        Vector3 labelUp,
+        Vector3 labelSide)
     {
         var vertices = new List<PreviewVertex>();
         var right = axis.X != 0f ? Vector3.UnitY : Vector3.UnitX;
@@ -517,34 +527,91 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         var side = Vector3.Normalize(Vector3.Cross(up, axis));
         var tip = origin + axis * length;
         var shaftStart = origin + axis * (length * 0.05f);
-        var shaftEnd = origin + axis * (length * 0.7f);
+        var shaftEnd = origin + axis * (length * 0.85f);
         var p0 = shaftStart - side * thickness + up * thickness;
         var p1 = shaftStart - side * thickness - up * thickness;
         var p2 = shaftEnd - side * thickness - up * thickness;
         var p3 = shaftEnd - side * thickness + up * thickness;
         AddQuad(vertices, p0, p1, p2, p3);
-        var headLeft = shaftEnd - side * (thickness * 3f);
-        var headRight = shaftEnd + side * (thickness * 3f);
-        var headUp = shaftEnd + up * (thickness * 3f);
-        var headDown = shaftEnd - up * (thickness * 3f);
+        var headLeft = shaftEnd - side * (thickness * 2.2f);
+        var headRight = shaftEnd + side * (thickness * 2.2f);
+        var headUp = shaftEnd + up * (thickness * 2.2f);
+        var headDown = shaftEnd - up * (thickness * 2.2f);
         AddTriangle(vertices, tip, headLeft, headUp);
         AddTriangle(vertices, tip, headUp, headRight);
         AddTriangle(vertices, tip, headRight, headDown);
         AddTriangle(vertices, tip, headDown, headLeft);
+
+        AddAxisLabel(vertices, tip, labelUp, labelSide, thickness, label);
+
         return _device!.CreateBuffer(vertices.ToArray().AsSpan(), BindFlags.VertexBuffer);
+    }
 
-        static void AddQuad(List<PreviewVertex> target, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
-        {
-            AddTriangle(target, a, b, c);
-            AddTriangle(target, a, c, d);
-        }
+    private static void AddSegment(
+        List<PreviewVertex> target,
+        Vector3 a,
+        Vector3 b,
+        Vector3 planeNormal,
+        float width)
+    {
+        var direction = b - a;
+        var normal = Vector3.Normalize(Vector3.Cross(direction, planeNormal));
+        if (normal.LengthSquared() < 1e-6f) return;
+        var half = normal * width;
+        AddQuad(target, a - half, a + half, b + half, b - half);
+    }
 
-        static void AddTriangle(List<PreviewVertex> target, Vector3 a, Vector3 b, Vector3 c)
+    private static void AddQuad(List<PreviewVertex> target, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+    {
+        AddTriangle(target, a, b, c);
+        AddTriangle(target, a, c, d);
+    }
+
+    private static void AddTriangle(List<PreviewVertex> target, Vector3 a, Vector3 b, Vector3 c)
+    {
+        var normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+        target.Add(new PreviewVertex(a, normal, Vector2.Zero));
+        target.Add(new PreviewVertex(b, normal, Vector2.Zero));
+        target.Add(new PreviewVertex(c, normal, Vector2.Zero));
+    }
+
+    private static void AddAxisLabel(
+        List<PreviewVertex> target,
+        Vector3 tip,
+        Vector3 up,
+        Vector3 side,
+        float thickness,
+        string label)
+    {
+        var width = thickness * 1.2f;
+        var offset = tip + side * (thickness * 6f) + up * (thickness * 2f);
+        var scale = thickness * 10f;
+        var half = scale * 0.5f;
+        var planeNormal = Vector3.Normalize(Vector3.Cross(side, up));
+
+        var top = offset + up * half;
+        var bottom = offset - up * half;
+        var left = offset - side * half;
+        var right = offset + side * half;
+
+        void Segment(Vector3 a, Vector3 b) => AddSegment(target, a, b, planeNormal, width);
+
+        switch (label)
         {
-            var normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
-            target.Add(new PreviewVertex(a, normal, Vector2.Zero));
-            target.Add(new PreviewVertex(b, normal, Vector2.Zero));
-            target.Add(new PreviewVertex(c, normal, Vector2.Zero));
+            case "X":
+                Segment(top + side * -half, bottom + side * half);
+                Segment(top + side * half, bottom + side * -half);
+                break;
+            case "Y":
+                Segment(top + side * -half, offset);
+                Segment(top + side * half, offset);
+                Segment(offset, bottom);
+                break;
+            case "Z":
+                Segment(top + side * -half, top + side * half);
+                Segment(top + side * half, bottom + side * -half);
+                Segment(bottom + side * -half, bottom + side * half);
+                break;
         }
     }
 

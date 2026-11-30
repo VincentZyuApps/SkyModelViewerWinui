@@ -32,9 +32,9 @@
                         <TranslateTransform Y="4.5" />
                     </Image.RenderTransform>
                 </Image>
-                <StackPanel VerticalAlignment="Center" Spacing="0" Margin="0,4,0,0">
+                <StackPanel VerticalAlignment="Center" Spacing="0" Margin="0,9,0,0">
                     <TextBlock Text="Sky Model Viewer" FontSize="15" FontWeight="SemiBold" />
-                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,1,0,0">
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,3,0,0">
                         <TextBlock x:Name="TitleStatusText"
                                    Text="未选择 Sky 安装目录"
                                    FontSize="11"
@@ -73,7 +73,7 @@
                         Click="BrowseButton_Click"
                         ToolTipService.ToolTip="选择 Sky 安装目录">
                     <StackPanel Orientation="Horizontal" Spacing="7">
-                        <SymbolIcon Symbol="Folder" />
+                        <TextBlock Text="📁" FontSize="14" VerticalAlignment="Center" />
                         <TextBlock Text="选择 Sky 安装目录" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
@@ -84,7 +84,7 @@
                         Click="ScanButton_Click"
                         ToolTipService.ToolTip="扫描 Sky 资源中的模型">
                     <StackPanel Orientation="Horizontal" Spacing="7">
-                        <SymbolIcon x:Name="ScanButtonIcon" Symbol="Find" />
+                        <TextBlock x:Name="ScanButtonIcon" Text="🔍" FontSize="14" VerticalAlignment="Center" />
                         <ProgressRing x:Name="ScanProgressRing"
                                       Width="16"
                                       Height="16"
@@ -102,7 +102,7 @@
                         Click="IconsButton_Click"
                         ToolTipService.ToolTip="浏览客户端本地图标">
                     <StackPanel Orientation="Horizontal" Spacing="7">
-                        <FontIcon x:Name="IconsButtonIcon" Glyph="&#xE8B9;" FontSize="14" />
+                        <TextBlock x:Name="IconsButtonIcon" Text="🖼️" FontSize="14" VerticalAlignment="Center" />
                         <ProgressRing x:Name="IconsProgressRing"
                                       Width="16"
                                       Height="16"
@@ -113,6 +113,18 @@
                         <TextBlock Text="本地图标索引" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
+                <Button x:Name="FontButton"
+                        MinWidth="118"
+                        Height="32"
+                        Padding="10,0"
+                        VerticalAlignment="Center"
+                        Click="FontButton_Click"
+                        ToolTipService.ToolTip="在设计字体与系统字体之间循环切换">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <TextBlock Text="🔤" FontSize="14" VerticalAlignment="Center" />
+                        <TextBlock x:Name="FontButtonText" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <Button x:Name="ThemeButton"
                         MinWidth="118"
                         Height="32"
@@ -121,7 +133,7 @@
                         Click="ThemeButton_Click"
                         ToolTipService.ToolTip="在跟随系统、浅色模式和深色模式之间切换">
                     <StackPanel Orientation="Horizontal" Spacing="7">
-                        <FontIcon Glyph="&#xE706;" FontSize="14" />
+                        <TextBlock x:Name="ThemeButtonIcon" Text="🖥️" FontSize="14" VerticalAlignment="Center" />
                         <TextBlock x:Name="ThemeButtonText" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
@@ -141,7 +153,6 @@
                     Padding="16">
                 <Grid RowSpacing="6">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -193,7 +204,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="自动加载上次客户端" VerticalAlignment="Center" />
+                            <TextBlock Text="🔁 自动加载上次客户端" VerticalAlignment="Center" />
                             <ToggleSwitch x:Name="AutoLoadSwitch"
                                           Grid.Column="1"
                                           Width="44"
@@ -209,7 +220,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="切换后立即渲染" VerticalAlignment="Center" />
+                            <TextBlock Text="⚡ 切换后立即渲染" VerticalAlignment="Center" />
                             <ToggleSwitch x:Name="AutoRenderSwitch"
                                           Grid.Column="1"
                                           Width="44"
@@ -225,7 +236,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="只显示有图标" VerticalAlignment="Center" />
+                            <TextBlock Text="🖼️ 只显示有图标" VerticalAlignment="Center" />
                             <ToggleSwitch x:Name="OnlyIconsSwitch"
                                           Grid.Column="1"
                                           Width="44"
@@ -274,20 +285,28 @@
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                     <TextBlock Text="每页显示" FontSize="12" Opacity="0.62" VerticalAlignment="Center" />
                                     <ComboBox x:Name="PageSizeBox"
-                                              Width="68"
+                                              MinWidth="88"
                                               Height="28"
+                                              HorizontalContentAlignment="Stretch"
                                               SelectionChanged="PageSizeBox_SelectionChanged" />
                                 </StackPanel>
                             </Grid>
                         </TextBox.Header>
                     </TextBox>
 
-                    <StackPanel x:Name="PaginationTop"
-                                Grid.Row="7"
-                                Orientation="Horizontal"
-                                Spacing="4"
-                                HorizontalAlignment="Center"
-                                Visibility="Collapsed" />
+                    <ScrollViewer x:Name="PaginationTopScroller"
+                                  Grid.Row="7"
+                                  HorizontalScrollMode="Enabled"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollMode="Disabled"
+                                  VerticalScrollBarVisibility="Disabled"
+                                  Visibility="Collapsed"
+                                  PointerWheelChanged="PaginationScroller_PointerWheelChanged">
+                        <StackPanel x:Name="PaginationTop"
+                                    Orientation="Horizontal"
+                                    Spacing="4"
+                                    HorizontalAlignment="Left" />
+                    </ScrollViewer>
 
                     <ListView x:Name="MeshList"
                               Grid.Row="8"
@@ -330,12 +349,19 @@
                         </ListView.ItemTemplate>
                     </ListView>
 
-                    <StackPanel x:Name="PaginationBottom"
-                                Grid.Row="9"
-                                Orientation="Horizontal"
-                                Spacing="4"
-                                HorizontalAlignment="Center"
-                                Visibility="Collapsed" />
+                    <ScrollViewer x:Name="PaginationBottomScroller"
+                                  Grid.Row="9"
+                                  HorizontalScrollMode="Enabled"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollMode="Disabled"
+                                  VerticalScrollBarVisibility="Disabled"
+                                  Visibility="Collapsed"
+                                  PointerWheelChanged="PaginationScroller_PointerWheelChanged">
+                        <StackPanel x:Name="PaginationBottom"
+                                    Orientation="Horizontal"
+                                    Spacing="4"
+                                    HorizontalAlignment="Left" />
+                    </ScrollViewer>
                 </Grid>
             </Border>
 
@@ -393,7 +419,7 @@
                                     VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Spacing="0">
                                     <ToggleButton x:Name="WhiteModeButton" Tag="0" Content="白模" Padding="12,6" CornerRadius="3,0,0,3" Click="PreviewModeButton_Click" />
-                                    <ToggleButton x:Name="ColorModeButton" Tag="1" Content="颜色" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
+                                    <ToggleButton x:Name="ColorModeButton" Tag="1" Content="贴图" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
                                     <ToggleButton x:Name="WireModeButton" Tag="2" Content="线框" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
                                     <ToggleButton x:Name="CompareHorizontalModeButton" Tag="3" Content="三栏左右" Padding="12,6" CornerRadius="0" IsChecked="True" Click="PreviewModeButton_Click" />
                                     <ToggleButton x:Name="CompareVerticalModeButton" Tag="4" Content="三栏上下" Padding="12,6" CornerRadius="0,3,3,0" Click="PreviewModeButton_Click" />
@@ -414,13 +440,14 @@
                                                   MinHeight="0"
                                                   OnContent=""
                                                   OffContent=""
+                                                  IsOn="True"
                                                   VerticalAlignment="Center"
                                                   Toggled="ShowArrowsSwitch_Toggled" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal"
                                             Spacing="6"
                                             ToolTipService.ToolTip="反转中键左右拖动的视角旋转方向">
-                                    <TextBlock Text="水平翻转" VerticalAlignment="Center" />
+                                    <TextBlock Text="水平旋转反转" VerticalAlignment="Center" />
                                     <ToggleSwitch x:Name="InvertHorizontalOrbitSwitch"
                                                   Width="44"
                                                   MinWidth="0"
@@ -433,7 +460,7 @@
                                 <StackPanel Orientation="Horizontal"
                                             Spacing="6"
                                             ToolTipService.ToolTip="反转中键上下拖动的视角旋转方向">
-                                    <TextBlock Text="垂直翻转" VerticalAlignment="Center" />
+                                    <TextBlock Text="垂直旋转反转" VerticalAlignment="Center" />
                                     <ToggleSwitch x:Name="InvertVerticalOrbitSwitch"
                                                   Width="44"
                                                   MinWidth="0"
@@ -503,7 +530,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Margin="10,8" Text="白模" FontWeight="SemiBold" Opacity="0.8" />
                                 <Border Grid.Column="1" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="1,0,0,0">
-                                    <TextBlock Margin="10,8" Text="颜色" FontWeight="SemiBold" Opacity="0.8" />
+                                    <TextBlock Margin="10,8" Text="贴图" FontWeight="SemiBold" Opacity="0.8" />
                                 </Border>
                                 <Border Grid.Column="2" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="1,0,0,0">
                                     <TextBlock Margin="10,8" Text="线框" FontWeight="SemiBold" Opacity="0.8" />
@@ -520,7 +547,7 @@
                                 </Grid.RowDefinitions>
                                 <TextBlock Margin="10,8" Text="白模" FontWeight="SemiBold" Opacity="0.8" />
                                 <Border Grid.Row="1" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="0,1,0,0">
-                                    <TextBlock Margin="10,8" Text="颜色" FontWeight="SemiBold" Opacity="0.8" />
+                                    <TextBlock Margin="10,8" Text="贴图" FontWeight="SemiBold" Opacity="0.8" />
                                 </Border>
                                 <Border Grid.Row="2" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="0,1,0,0">
                                     <TextBlock Margin="10,8" Text="线框" FontWeight="SemiBold" Opacity="0.8" />
@@ -651,7 +678,7 @@
                                     <TextBlock x:Name="InfoTriangleValue" Text="—" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="3" Padding="4,0" Spacing="2">
-                                    <TextBlock Text="颜色贴图" FontSize="11" Opacity="0.58" />
+                                    <TextBlock Text="贴图" FontSize="11" Opacity="0.58" />
                                     <TextBlock x:Name="InfoTextureValue" Text="—" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Grid>
@@ -844,7 +871,7 @@
                             <ItemsPanelTemplate>
                                 <ItemsWrapGrid Orientation="Horizontal"
                                                ItemWidth="116"
-                                               ItemHeight="186" />
+                                               ItemHeight="220" />
                             </ItemsPanelTemplate>
                         </GridView.ItemsPanel>
                         <GridView.ItemContainerStyle>
@@ -858,7 +885,7 @@
                         <GridView.ItemTemplate>
                             <DataTemplate>
                                 <Grid Width="108"
-                                      Height="178"
+                                      Height="212"
                                       Padding="6"
                                       RowSpacing="2"
                                       Background="{ThemeResource ViewerPanelBackground}"

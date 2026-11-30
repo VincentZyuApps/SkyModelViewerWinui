@@ -10,8 +10,10 @@ CI 由 **commit 信息中的方括号触发词** 驱动，分为 WebUI 的 GitHu
 
 | 触发方式 | 条件 | 行为 |
 |---------|------|------|
-| 推送到 `main` | 改动涉及 `SkyModel.Webui/**` 或 `webui.yml` | `npm ci` → `npm test` → `npm run build` → 部署到 GitHub Pages |
-| 手动 `workflow_dispatch` | 无 | 同上 |
+| 推送到 `main` | 改动涉及 `SkyModel.Webui/**` 或 `webui-page.yml`，且 commit 含 `[pub-page]` | `npm ci` → `npm test` → `npm run build` → 部署到 GitHub Pages |
+| 手动 `workflow_dispatch` | 输入参数含 `[pub-page]` | 同上 |
+
+> **触发格式**：只有包含完整方括号触发词 `[pub-page]` 的 commit 才会部署 Pages；即使改动了 `SkyModel.Webui/**`，没有该触发词也不会更新线上页面。
 
 ## 🪟 WinUI · 构建与发布
 
@@ -28,13 +30,16 @@ CI 由 **commit 信息中的方括号触发词** 驱动，分为 WebUI 的 GitHu
 
 ```bash
 # 仅构建 + 测试，并上传构建产物（不发 Release）
-git commit -m "feat: 新增功能 [build-action]"
+git commit -m "feat: 在此填写本次改动说明 [build-action]"
 
 # 构建 + 测试 + 创建 GitHub Release（仅 main 分支）
-git commit -m "release: v0.3.1-beta.2 [build-release]"
+git commit -m "release: v<版本号> [build-release]"
 
-# 常规提交（不触发构建/发布）
-git commit -m "docs: 更新 README"
+# 部署 WebUI 到 GitHub Pages
+git commit -m "feat(webui): 在此填写本次改动说明 [pub-page]"
+
+# 常规提交（不触发构建/发布/Pages）
+git commit -m "docs: 在此填写本次改动说明"
 ```
 
 ## 📌 版本号

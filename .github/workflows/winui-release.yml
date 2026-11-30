@@ -123,6 +123,9 @@ jobs:
       - name: Verify synchronized version
         run: python scripts/version/bump.py --check
 
+      - name: Fetch design font
+        run: python scripts/fonts/fetch_fonts.py
+
       - name: Restore .NET dependencies
         run: dotnet restore SkyModelViewer.sln -r win-x64
 

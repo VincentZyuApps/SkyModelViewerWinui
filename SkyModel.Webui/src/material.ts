@@ -108,7 +108,7 @@ export class MaterialResolver {
       if (key) material = { source: 'ImageDefs', materialName: key, shader: 'Mesh', diffuseTex: key }
     }
     material ??= await this.objectMaterial(entry, resources.shaders, options.signal, options.onProgress)
-    if (!material?.diffuseTex) throw new Error('颜色模式：未找到关联材质')
+    if (!material?.diffuseTex) throw new Error('贴图模式：未找到关联材质')
     const imageSource = resources.images.get(material.diffuseTex.toLowerCase()) ?? material.diffuseTex
     const meshPackage = entry.path.split('/')[0]
     for (const packagePart of [...new Set([material.packageName, meshPackage, 'images', 'initial'].filter((value): value is string => Boolean(value)))]) {
@@ -123,6 +123,6 @@ export class MaterialResolver {
         }
       }
     }
-    throw new Error(`颜色模式：找不到贴图文件 (${material.diffuseTex} -> ${imageSource})`)
+    throw new Error(`贴图模式：找不到贴图文件 (${material.diffuseTex} -> ${imageSource})`)
   }
 }
