@@ -181,9 +181,10 @@ WinUI 端同样支持 Steam 国际服与网易国服：两套目录会分别保�
 
 ## ⚙️ 自动构建
 
-提交信息包含 `[build-action]` 或 `[build action]` 时，GitHub Actions 会构建并上传保留 7 天的 Windows Artifact。`main` 分支的提交包含 `[build-release]` 或 `[build release]` 时，同一次构建还会自动创建与仓库版本一致的 `v<版本>` 标签和 GitHub Release，并将其标记为 Latest；即使 SemVer 包含预发布标识，也不会创建 GitHub Pre-release。两类标记同时存在时按 Release 处理。
+- **WinUI**：提交信息带 `[build-action]` 构建并上传保留 7 天的 Windows Artifact；`main` 分支带 `[build-release]` 还会创建 `v<版本>` 标签与 GitHub Release。
+- **WebUI**：推送到 `main` 且改动涉及 `SkyModel.Webui/**` 时，自动构建并部署到 GitHub Pages。
 
-WinUI 与 WebUI 共用同一产品版本。修改版本时运行 `uv run python scripts/version/bump.py <SemVer>`，提交前可用 `uv run python scripts/version/bump.py --check` 检查三处版本是否一致。
+详细的触发词、流水线阶段与版本号规范见 [.github/workflows/ci.md](.github/workflows/ci.md)。
 
 ## ⚖️ 使用边界与声明
 

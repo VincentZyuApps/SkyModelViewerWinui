@@ -10,7 +10,7 @@ CI 由 **commit 信息中的方括号触发词** 驱动，分为 WebUI 的 GitHu
 
 | 触发方式 | 条件 | 行为 |
 |---------|------|------|
-| 推送到 `main` | 改动涉及 `SkyModel.Webui/**` 或 `pages.yml` | `npm ci` → `npm test` → `npm run build` → 部署到 GitHub Pages |
+| 推送到 `main` | 改动涉及 `SkyModel.Webui/**` 或 `webui.yml` | `npm ci` → `npm test` → `npm run build` → 部署到 GitHub Pages |
 | 手动 `workflow_dispatch` | 无 | 同上 |
 
 ## 🪟 WinUI · 构建与发布

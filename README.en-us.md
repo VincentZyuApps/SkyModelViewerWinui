@@ -181,9 +181,10 @@ Platform capabilities and direct dependencies are listed separately. Only explic
 
 ## ⚙️ Build automation
 
-A commit containing `[build-action]` or `[build action]` triggers GitHub Actions and uploads a Windows artifact retained for 7 days. On `main`, `[build-release]` or `[build release]` also creates the matching `v<version>` tag and GitHub Release from the same build and marks it as Latest. Versions with a SemVer prerelease identifier are still published as regular GitHub Releases, not GitHub Pre-releases. Release takes precedence when both trigger types are present.
+- **WinUI**: a commit containing `[build-action]` builds and uploads a Windows artifact retained for 7 days; on `main`, `[build-release]` also creates the matching `v<version>` tag and GitHub Release.
+- **WebUI**: pushes to `main` that touch `SkyModel.Webui/**` build and deploy to GitHub Pages.
 
-WinUI and WebUI share one product version. Update it with `uv run python scripts/version/bump.py <SemVer>`, then run `uv run python scripts/version/bump.py --check` before committing to verify all three version fields remain synchronized.
+See [.github/workflows/ci.md](.github/workflows/ci.md) for the full triggers, pipeline stages, and versioning rules.
 
 ## ⚖️ Scope and legal notice
 

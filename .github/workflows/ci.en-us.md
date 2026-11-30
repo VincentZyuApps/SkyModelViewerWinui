@@ -43,7 +43,7 @@ prepare ──→ build ──→ release (only [build-release])
 
 ## 🌐 GitHub Pages
 
-`pages.yml` triggers automatically on **push to `main`** when the changes touch `SkyModel.Webui/**`, building the static site and deploying it to GitHub Pages. It can also be triggered manually via `workflow_dispatch`.
+`webui.yml` triggers automatically on **push to `main`** when the changes touch `SkyModel.Webui/**`, building the static site and deploying it to GitHub Pages. It can also be triggered manually via `workflow_dispatch`.
 
 ## 📌 Version
 

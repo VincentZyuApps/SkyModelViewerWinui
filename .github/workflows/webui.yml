@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - "SkyModel.Webui/**"
-      - ".github/workflows/pages.yml"
+      - ".github/workflows/webui.yml"
   workflow_dispatch:
 
 permissions:
