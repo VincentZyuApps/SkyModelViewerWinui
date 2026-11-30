@@ -98,8 +98,8 @@ File logs rotate at 10 MiB and retain only the newest five files. Configure thei
 ## 🪟 WinUI app: download from Releases
 
 1. Open [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui/releases).
-2. Download the latest `SkyModelViewer-<version>-win-x64.zip`; GitHub shows the file digest on the Release page.
-3. Extract the complete archive to a local software directory and run `SkyModel.Viewer.exe`.
+2. **Installer:** Run `SkyModelViewer-<version>-win-x64-setup.exe`. You can choose an empty, writable folder on first install without administrator rights. Launch from the Start menu, or opt into a desktop shortcut on the final setup page. Later installers reuse the original directory and preserve `settings.yaml` and logs.
+3. **Portable:** Alternatively, download `SkyModelViewer-<version>-win-x64.zip`, extract the complete archive, and run `SkyModel.Viewer.exe`. Setup does not scan for or take over extracted copies. GitHub shows the digest for both files on the Release page.
 4. Select `Sky.exe` with the **Find Sky.exe** button from a Steam or NetEase installation, then choose **Index assets**.
 
 The WinUI app stores the Sky path and the System, Light, or Dark theme preference in `settings.yaml` beside the executable. It defaults to System on first run and creates the file automatically when it is missing.

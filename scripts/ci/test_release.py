@@ -14,7 +14,8 @@ sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
 
 TEMPLATE = """[downloads](https://img.shields.io/github/downloads/__REPOSITORY__/__TAG__/total)
-[windows](__ASSET_URL__)
+[windows portable](__ASSET_URL__)
+[windows setup](__SETUP_ASSET_URL__)
 version=__VERSION__
 sha=__SHA__
 previous=__PREVIOUS_RELEASE__
@@ -37,6 +38,10 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIn("downloads/VincentZyuApps/SkyModelViewerWinui/v0.2.2-beta.3/total", rendered)
         self.assertIn(
             "releases/download/v0.2.2-beta.3/SkyModelViewer-0.2.2-beta.3-win-x64.zip",
+            rendered,
+        )
+        self.assertIn(
+            "releases/download/v0.2.2-beta.3/SkyModelViewer-0.2.2-beta.3-win-x64-setup.exe",
             rendered,
         )
         self.assertIn(f"sha={SHA}", rendered)

@@ -98,8 +98,8 @@ npm run dev -- --debug-console-log --debug-file-log --console-log-level=debug --
 ## 🪟 WinUI 应用：从 Releases 下载
 
 1. 打开 [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui/releases)。
-2. 下载最新的 `SkyModelViewer-<版本>-win-x64.zip`；GitHub 会在 Release 页面显示文件摘要信息。
-3. 将压缩包完整解压到本地软件目录，然后运行 `SkyModel.Viewer.exe`。
+2. **安装版**：运行 `SkyModelViewer-<版本>-win-x64-setup.exe`。首次可选择当前用户可写的空目录，无需管理员权限；安装完成页可勾选创建桌面快捷方式，也可从开始菜单启动。后续安装包自动找到原目录并覆盖升级，保留 `settings.yaml` 和日志。
+3. **便携版**：也可以下载 `SkyModelViewer-<版本>-win-x64.zip`，完整解压后运行 `SkyModel.Viewer.exe`。安装器不会扫描或接管手动解压的目录。两种文件的摘要可在 Release 页面查看。
 4. 在应用中点击“寻找 Sky.exe”，选择 Steam 或网易国服安装目录中的 `Sky.exe`，再点击“索引资源”。
 
 WinUI 应用会把 Sky 路径和 `跟随系统`、`浅色模式`、`深色模式`主题设置保存到可执行文件同级的 `settings.yaml`；首次运行且文件不存在时默认使用 `跟随系统` 并自动创建。
