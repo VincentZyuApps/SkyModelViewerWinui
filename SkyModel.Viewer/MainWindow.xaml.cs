@@ -20,6 +20,7 @@ using Windows.Graphics.Imaging;
 using Windows.Storage.Pickers;
 using Windows.Storage.Streams;
 using WinRT.Interop;
+using static SkyModel.Viewer.ViewerLocale;
 
 namespace SkyModel.Viewer;
 
@@ -60,6 +61,10 @@ public sealed partial class MainWindow : Window
     private int _notificationVersion;
     private bool _notificationIsPersistent;
     private Storyboard? _notificationStoryboard;
+    private Message? _notificationMessage;
+    private Message? _statusMessage;
+    private Message? _modelStage;
+    private string? _modelLoadError;
     private ISkyAssetSource? _assets;
     private SkyClientKind? _clientKind;
     private string? _installPath;
@@ -87,10 +92,13 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        Select(_settings.Locale);
         InitializeComponent();
+        RootGrid.Language = ViewerLocale.Current;
         ApplyWindowIcon();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        AppTitleBar.LayoutUpdated += (_, _) => UpdateTitleBarInput();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(
             Math.Clamp(_settings.WindowWidth, 640, 3840),
             Math.Clamp(_settings.WindowHeight, 600, 2160)));
@@ -135,10 +143,7 @@ public sealed partial class MainWindow : Window
                 ? initialPath
                 : SkyInstallScanner.FindDefaultInstallLocation();
 
-        UpdateRestoreButtons();
-        UpdateClientBadge();
-        UpdateInstallStatus();
-        RefreshInteractionState();
+        UpdateChromeText();
 
         Closed += (_, _) =>
         {
@@ -216,15 +221,9 @@ public sealed partial class MainWindow : Window
         _renderer?.SetArrows(ShowArrowsSwitch.IsOn);
     }
 
-    private void ClientBadge_Tapped(object sender, TappedRoutedEventArgs e)
+    private void ClientBadge_Click(object sender, RoutedEventArgs e)
     {
         ShowClientInfoFlyout(ClientBadge);
-        e.Handled = true;
-    }
-
-    private void ClientInfoButton_Click(object sender, RoutedEventArgs e)
-    {
-        ShowClientInfoFlyout(ClientInfoButton);
     }
 
     private void ShowClientInfoFlyout(FrameworkElement anchor)
@@ -246,7 +245,7 @@ public sealed partial class MainWindow : Window
 
         panel.Children.Add(new TextBlock
         {
-            Text = string.IsNullOrWhiteSpace(path) ? "未选择 Sky 安装目录" : path,
+            Text = string.IsNullOrWhiteSpace(path) ? T("shared.noClient") : path,
             FontSize = 12,
             IsTextSelectionEnabled = true,
             TextWrapping = TextWrapping.Wrap,
@@ -256,11 +255,11 @@ public sealed partial class MainWindow : Window
         {
             var rows = new[]
             {
-                ("游戏版本", info.Version),
-                ("构建号", info.BuildNumber),
-                ("分支", info.Branch),
-                ("渠道", info.Channel),
-                ("环境", info.Environment),
+                (T("shared.gameVersion"), info.Version),
+                (T("shared.build"), info.BuildNumber),
+                (T("shared.branch"), info.Branch),
+                (T("shared.channel"), info.Channel),
+                (T("shared.environment"), info.Environment),
                 ("AppId", info.AppId),
             };
             foreach (var (label, value) in rows)
@@ -299,7 +298,7 @@ public sealed partial class MainWindow : Window
         }
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var copyButton = new Button { Content = "复制绝对路径", Height = 30, Padding = new Thickness(10, 0, 10, 0) };
+        var copyButton = new Button { Content = T("native.copyPath"), Height = 30, Padding = new Thickness(10, 0, 10, 0) };
         copyButton.Click += (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(path)) return;
@@ -308,9 +307,9 @@ public sealed partial class MainWindow : Window
             Clipboard.SetContent(package);
             Clipboard.Flush();
             flyout.Hide();
-            SetStatus("已复制安装目录绝对路径", InfoBarSeverity.Success);
+            SetStatus(T("native.pathCopied"), InfoBarSeverity.Success);
         };
-        var openButton = new Button { Content = "在资源管理器中打开", Height = 30, Padding = new Thickness(10, 0, 10, 0) };
+        var openButton = new Button { Content = T("native.openFolder"), Height = 30, Padding = new Thickness(10, 0, 10, 0) };
         openButton.Click += (_, _) =>
         {
             if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
@@ -369,7 +368,7 @@ public sealed partial class MainWindow : Window
     private void ApplyFont()
     {
         _designFont = _settings.DesignFont;
-        FontButtonText.Text = _designFont ? "设计字体" : "系统字体";
+        FontButtonText.Text = T(_designFont ? "shared.designFont" : "shared.systemFont");
         var family = _designFont ? DesignFontFamily : FontFamily.XamlAutoFontFamily;
         // Containers that host data templates: set on the list/grid so newly
         // realized rows inherit the font without walking every container.
@@ -415,12 +414,7 @@ public sealed partial class MainWindow : Window
             AppTheme.Dark => ElementTheme.Dark,
             _ => ElementTheme.Default,
         };
-        ThemeButtonText.Text = _settings.Theme switch
-        {
-            AppTheme.Light => "浅色模式",
-            AppTheme.Dark => "深色模式",
-            _ => "跟随系统",
-        };
+        UpdateThemeLabel();
         ThemeButtonIcon.Text = _settings.Theme switch
         {
             AppTheme.Light => "☀️",
@@ -430,6 +424,13 @@ public sealed partial class MainWindow : Window
         UpdateClientBadge();
         DispatcherQueue.TryEnqueue(UpdateRendererTheme);
     }
+
+    private void UpdateThemeLabel() => ThemeButtonText.Text = T(_settings.Theme switch
+    {
+        AppTheme.Light => "shared.lightTheme",
+        AppTheme.Dark => "shared.darkTheme",
+        _ => "shared.systemTheme",
+    });
 
     private void RootGrid_ActualThemeChanged(FrameworkElement sender, object args)
     {
@@ -449,7 +450,7 @@ public sealed partial class MainWindow : Window
                 : SkyInstallScanner.DetectClient(installDirectory);
             if (string.IsNullOrWhiteSpace(installDirectory) || kind is null)
             {
-                const string message = "所选 Sky.exe 不包含 data/assets 或 pak/initial.pak";
+                var message = Msg("shared.invalidDirectory");
                 SetStatus(message, InfoBarSeverity.Error);
                 ShowTransientNotification(message, InfoBarSeverity.Error);
                 return;
@@ -460,15 +461,16 @@ public sealed partial class MainWindow : Window
             UpdateRestoreButtons();
             UpdateClientBadge();
             UpdateInstallStatus();
-            SetStatus("已选择 Sky.exe");
-            ShowTransientNotification("已选择 Sky.exe", InfoBarSeverity.Success);
+            SetStatus(Msg("shared.loaded", ("name", "Sky.exe")));
+            ShowTransientNotification(Msg("shared.loaded", ("name", "Sky.exe")), InfoBarSeverity.Success);
             await ScanInstallPathAsync(installDirectory, kind.Value);
         }
         catch (Exception ex)
         {
             AppLog.Write($"Sky.exe picker failed: {ex}");
-            SetStatus($"无法打开文件选择器: {ex.Message}", InfoBarSeverity.Error);
-            ShowTransientNotification($"无法打开文件选择器: {ex.Message}", InfoBarSeverity.Error);
+            var message = Msg("native.pickerFailed", ("error", ex.Message));
+            SetStatus(message, InfoBarSeverity.Error);
+            ShowTransientNotification(message, InfoBarSeverity.Error);
         }
     }
 
@@ -477,7 +479,7 @@ public sealed partial class MainWindow : Window
         var path = _installPath;
         if (string.IsNullOrWhiteSpace(path))
         {
-            SetStatus("请先选择 Sky 安装目录", InfoBarSeverity.Warning);
+            SetStatus(Msg("shared.noClient"), InfoBarSeverity.Warning);
             return;
         }
 
@@ -489,17 +491,17 @@ public sealed partial class MainWindow : Window
         var kind = knownKind ?? SkyInstallScanner.DetectClient(path);
         if (kind is null)
         {
-            SetStatus("无效的 Sky 安装目录", InfoBarSeverity.Error);
-            ShowTransientNotification("无效的 Sky 安装目录", InfoBarSeverity.Error);
+            SetStatus(Msg("shared.invalidDirectory"), InfoBarSeverity.Error);
+            ShowTransientNotification(Msg("shared.invalidDirectory"), InfoBarSeverity.Error);
             return;
         }
 
-        var notification = BeginProgressNotification("正在索引 Sky 资源...");
+        var notification = BeginProgressNotification(Msg("shared.indexing"));
         SetBusyOperation(BusyOperation.Index);
         try
         {
-            SetStatus("正在索引资源...");
-            TitleStatusText.Text = "⏳ 正在加载...";
+            SetStatus(Msg("shared.indexing"));
+            UpdateInstallStatus();
             await Task.Yield();
             var result = await Task.Run(() => SkyInstallScanner.Scan(path));
             DisposeAssets();
@@ -516,10 +518,10 @@ public sealed partial class MainWindow : Window
             SaveClientPath(result.ClientKind, result.InstallRoot);
             ApplyFilter();
             ShowIndexInfo(result.InstallRoot, result.AssetsRoot, result.Meshes.Count);
-            SetStatus($"已索引 {result.Meshes.Count:N0} 个模型");
+            SetStatus(Msg("shared.indexed", ("count", result.Meshes.Count.ToString("N0"))));
             CompleteProgressNotification(
                 notification,
-                $"已索引 {result.Meshes.Count:N0} 个模型",
+                Msg("shared.indexed", ("count", result.Meshes.Count.ToString("N0"))),
                 InfoBarSeverity.Success);
             UpdateRestoreButtons();
             UpdateClientBadge();
@@ -529,8 +531,8 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             AppLog.Write(ex.ToString());
-            SetStatus($"索引失败: {ex.Message}", InfoBarSeverity.Error);
-            CompleteProgressNotification(notification, $"索引失败: {ex.Message}", InfoBarSeverity.Error);
+            SetStatus(Msg("native.indexFailed", ("error", ex.Message)), InfoBarSeverity.Error);
+            CompleteProgressNotification(notification, Msg("native.indexFailed", ("error", ex.Message)), InfoBarSeverity.Error);
         }
         finally
         {
@@ -597,12 +599,7 @@ public sealed partial class MainWindow : Window
         _pageItems = _filteredItems.Skip(start).Take(_pageSize).ToList();
         MeshList.ItemsSource = _pageItems;
 
-        var noun = _onlyIcons ? "个有图标模型" : "个模型";
-        MeshCountText.Text = _filteredItems.Count == 0
-            ? $"0 {noun}"
-            : $"第 {_page} / {totalPages} 页 · 共 {_filteredItems.Count:N0} {noun}";
-
-        BuildPagination(_filteredItems.Count == 0 ? 0 : totalPages);
+        UpdatePaginationText();
 
         if (_selectedItem is not null && _pageItems.Contains(_selectedItem))
         {
@@ -645,7 +642,7 @@ public sealed partial class MainWindow : Window
 
             scroller.Visibility = Visibility.Visible;
             scroller.ChangeView(0, null, null);
-            panel.Children.Add(PageButton("上一页", _page - 1, _page <= 1));
+            panel.Children.Add(PageButton(T("shared.previous"), _page - 1, _page <= 1));
             foreach (var item in PageSequence(_page, totalPages))
             {
                 if (item is null)
@@ -664,7 +661,7 @@ public sealed partial class MainWindow : Window
                 }
             }
 
-            panel.Children.Add(PageButton("下一页", _page + 1, _page >= totalPages));
+            panel.Children.Add(PageButton(T("shared.next"), _page + 1, _page >= totalPages));
         }
     }
 
@@ -748,7 +745,8 @@ public sealed partial class MainWindow : Window
     {
         _selectedItem = item;
         SelectionTitle.Text = item.Name;
-        SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath} | 等待渲染";
+        _modelLoadError = null;
+        SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath} | {T("shared.waitRender")}";
         ShowSelectedModelInfo(item);
         RefreshInteractionState();
         _ = UpdateModelIconAsync(item);
@@ -774,15 +772,16 @@ public sealed partial class MainWindow : Window
         _suppressSelectionChanged = true;
         MeshList.SelectedItem = null;
         _suppressSelectionChanged = false;
-        SelectionTitle.Text = "未选择模型";
+        _modelLoadError = null;
+        SelectionTitle.Text = T("shared.noModel");
         SelectionMeta.Text = string.Empty;
         ShowEmptyModelInfo();
         SetModelIcon(null);
-        PreviewHint.Text = "选择一个模型以预览";
+        PreviewHint.Text = T("shared.chooseModel");
         PreviewHint.Visibility = Visibility.Visible;
         _renderer?.SetScene(null);
         RefreshInteractionState();
-        if (announce) SetStatus("已清空模型选择与预览");
+        if (announce) SetStatus(Msg("native.previewCleared"));
     }
 
     private async Task LoadMeshAsync(MeshListItem item)
@@ -790,23 +789,24 @@ public sealed partial class MainWindow : Window
         var source = _assets;
         if (source is null)
         {
-            SetStatus("请先选择 Sky 安装目录", InfoBarSeverity.Warning);
+            SetStatus(Msg("shared.noClient"), InfoBarSeverity.Warning);
             return;
         }
 
         var request = ++_renderRequest;
-        var notification = BeginProgressNotification($"正在加载 {item.Name}...");
+        var notification = BeginProgressNotification(Msg("shared.loadingNamed", ("name", item.Name)));
         var completed = false;
         SetBusyOperation(BusyOperation.Render);
         try
         {
-            BeginModelTransition("正在读取模型...");
-            UpdateProgressNotification(notification, "正在读取模型...");
-            SetStatus($"正在加载 {item.Name}...");
+            _modelLoadError = null;
+            BeginModelTransition(Msg("shared.readingMesh"));
+            UpdateProgressNotification(notification, Msg("shared.readingMesh"));
+            SetStatus(Msg("shared.loadingNamed", ("name", item.Name)));
             await Task.Yield();
 
-            UpdateModelTransition("正在解析模型...");
-            UpdateProgressNotification(notification, "正在解析模型...");
+            UpdateModelTransition(Msg("shared.parsingMesh"));
+            UpdateProgressNotification(notification, Msg("shared.parsingMesh"));
             var resolver = _materialResolver ??= new SkyMaterialResolver(source);
             var loaded = await Task.Run(() =>
             {
@@ -821,14 +821,14 @@ public sealed partial class MainWindow : Window
             });
             if (request != _renderRequest) return;
 
-            UpdateModelTransition("正在读取贴图...");
-            UpdateProgressNotification(notification, "正在读取贴图...");
+            UpdateModelTransition(Msg("shared.readingTexture"));
+            UpdateProgressNotification(notification, Msg("shared.readingTexture"));
             TextureData? textureData = null;
             string? textureError = null;
             string? textureDisplayPath = null;
             if (loaded.Texture.RelativePath is null)
             {
-                textureError = loaded.Texture.Error ?? "未找到关联材质或 diffuseTex";
+                textureError = loaded.Texture.Error ?? T("native.noMaterial");
             }
             else
             {
@@ -843,15 +843,15 @@ public sealed partial class MainWindow : Window
                 }
                 catch (Exception ex)
                 {
-                    textureError = $"贴图加载失败: {ex.Message}";
+                    textureError = T("shared.textureFailed", ("error", ex.Message));
                     AppLog.Write(
                         $"Texture load failed: path={loaded.Texture.RelativePath}; error={ex}");
                 }
             }
             if (request != _renderRequest) return;
 
-            UpdateModelTransition("正在准备渲染数据...");
-            UpdateProgressNotification(notification, "正在准备渲染数据...");
+            UpdateModelTransition(Msg("native.preparingRender"));
+            UpdateProgressNotification(notification, Msg("native.preparingRender"));
             _payload = await Task.Run(() => ModelPayloadFactory.Create(
                 loaded.Mesh,
                 loaded.Scale,
@@ -869,17 +869,17 @@ public sealed partial class MainWindow : Window
             EndModelTransition();
 
             var textureStatus = textureData is null
-                ? $"贴图模式回退白模: {textureError}"
+                ? T("native.fallbackReason", ("error", textureError))
                 : $"{textureData.DisplayFormat} {textureData.Width}x{textureData.Height}";
             AppLog.Write(
                 $"Model loaded: path={loaded.Mesh.SourcePath}; triangles={_payload.TriangleCount}; "
                 + $"texture={textureDisplayPath ?? "<none>"}; textureStatus={textureStatus}");
             SetStatus(
-                $"已加载 {loaded.Mesh.Name} · {textureStatus}",
+                Msg("shared.loaded", ("name", $"{loaded.Mesh.Name} · {textureStatus}")),
                 textureData is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
             CompleteProgressNotification(
                 notification,
-                $"已加载 {loaded.Mesh.Name} · {textureStatus}",
+                Msg("shared.loaded", ("name", $"{loaded.Mesh.Name} · {textureStatus}")),
                 textureData is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
             completed = true;
         }
@@ -888,8 +888,8 @@ public sealed partial class MainWindow : Window
             if (request != _renderRequest) return;
             AppLog.Write(ex.ToString());
             ShowModelLoadFailure(item, ex.Message);
-            SetStatus($"加载失败: {ex.Message}", InfoBarSeverity.Error);
-            CompleteProgressNotification(notification, $"加载失败: {ex.Message}", InfoBarSeverity.Error);
+            SetStatus(Msg("shared.loadFailed", ("error", ex.Message)), InfoBarSeverity.Error);
+            CompleteProgressNotification(notification, Msg("shared.loadFailed", ("error", ex.Message)), InfoBarSeverity.Error);
             completed = true;
         }
         finally
@@ -906,7 +906,7 @@ public sealed partial class MainWindow : Window
             : relativePath;
     }
 
-    private void BeginModelTransition(string stage)
+    private void BeginModelTransition(Message stage)
     {
         _modelTransitionActive = true;
         _payload = null;
@@ -922,18 +922,17 @@ public sealed partial class MainWindow : Window
         UpdateModelTransition(stage);
     }
 
-    private void UpdateModelTransition(string stage)
+    private void UpdateModelTransition(Message stage)
     {
-        SelectionLoadingStageText.Text = stage;
-        PreviewLoadingStageText.Text = stage;
-        ModelInfoLoadingStageText.Text = stage;
-        InfoSummaryText.Text = stage;
+        _modelStage = stage;
+        SelectionLoadingStageText.Text = PreviewLoadingStageText.Text = ModelInfoLoadingStageText.Text = InfoSummaryText.Text = stage.Format();
         RefreshInteractionState();
     }
 
     private void EndModelTransition()
     {
         _modelTransitionActive = false;
+        _modelStage = null;
         SelectionInfoContent.Visibility = Visibility.Visible;
         SelectionLoadingContent.Visibility = Visibility.Collapsed;
         PreviewLoadingOverlay.Visibility = Visibility.Collapsed;
@@ -950,21 +949,25 @@ public sealed partial class MainWindow : Window
         _renderer?.SetScene(null);
         EndModelTransition();
         SelectionTitle.Text = item.Name;
-        SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath} | 加载失败: {message}";
         ShowSelectedModelInfo(item);
-        InfoSummaryText.Text = "模型加载失败";
-        InfoTextureValue.Text = "未加载";
+        _modelLoadError = message;
+        ShowLoadErrorText(item, message);
         SetPathValue(InfoTexturePathValue, "—");
-        InfoMaterialValue.Text = "加载失败";
         InfoShaderValue.Text = "—";
         InfoSamplerValue.Text = "—";
-        PreviewHint.Text = "模型加载失败";
         PreviewHint.Visibility = Visibility.Visible;
+    }
+
+    private void ShowLoadErrorText(MeshListItem item, string error)
+    {
+        SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath} | {T("shared.loadFailed", ("error", error))}";
+        InfoSummaryText.Text = PreviewHint.Text = InfoMaterialValue.Text = T("native.modelFailed");
+        InfoTextureValue.Text = T("shared.notLoaded");
     }
 
     private void ShowEmptyModelInfo()
     {
-        InfoSummaryText.Text = "选择模型后显示详细信息";
+        InfoSummaryText.Text = T("shared.detailsHint");
         InfoCategoryValue.Text = "—";
         InfoVertexValue.Text = "—";
         InfoTriangleValue.Text = "—";
@@ -982,18 +985,22 @@ public sealed partial class MainWindow : Window
     private void ShowIndexInfo(string installRoot, string assetsRoot, int count)
     {
         ShowEmptyModelInfo();
-        InfoSummaryText.Text = _clientKind is null
-            ? $"已索引 {count:N0} 个模型"
-            : $"已索引 {count:N0} 个模型 · {ClientLabel(_clientKind.Value)}";
-        InfoCategoryValue.Text = "资源索引";
+        ShowIndexLabels(count);
         SetPathValue(InfoAbsolutePathValue, installRoot);
         SetPathValue(InfoRelativePathValue, assetsRoot);
+    }
+
+    private void ShowIndexLabels(int count)
+    {
+        var indexed = T("shared.indexed", ("count", count.ToString("N0")));
+        InfoSummaryText.Text = _clientKind is { } kind ? $"{indexed} · {ClientLabel(kind)}" : indexed;
+        InfoCategoryValue.Text = T("shared.index");
     }
 
     private void ShowSelectedModelInfo(MeshListItem item)
     {
         ShowEmptyModelInfo();
-        InfoSummaryText.Text = "已选择，等待渲染";
+        InfoSummaryText.Text = T("shared.selectedWaiting");
         InfoCategoryValue.Text = item.Entry.Category;
         SetPathValue(InfoRelativePathValue, item.Entry.RelativePath);
         SetPathValue(InfoAbsolutePathValue, item.Entry.FullPath);
@@ -1004,29 +1011,29 @@ public sealed partial class MainWindow : Window
     {
         var texture = payload.Texture;
         var textureDisplay = texture is null
-            ? "白模回退"
+            ? T("native.clayFallback")
             : $"{texture.DisplayFormat} {texture.Width}×{texture.Height}";
-        InfoSummaryText.Text = $"{payload.Vertices.Length:N0} 顶点 · {payload.TriangleCount:N0} 三角面 · {textureDisplay}";
+        InfoSummaryText.Text = T("shared.detailsSummary", ("vertices", payload.Vertices.Length.ToString("N0")), ("faces", payload.TriangleCount.ToString("N0")), ("detail", textureDisplay));
         InfoCategoryValue.Text = item.Entry.Category;
         InfoVertexValue.Text = payload.Vertices.Length.ToString("N0");
         InfoTriangleValue.Text = payload.DroppedTriangles == 0
             ? payload.TriangleCount.ToString("N0")
-            : $"{payload.TriangleCount:N0}（丢弃 {payload.DroppedTriangles:N0}）";
+            : T("native.dropped", ("count", payload.TriangleCount.ToString("N0")), ("dropped", payload.DroppedTriangles.ToString("N0")));
         InfoTextureValue.Text = textureDisplay;
         SetPathValue(InfoRelativePathValue, item.Entry.RelativePath);
         SetPathValue(InfoAbsolutePathValue, payload.SourcePath);
-        SetPathValue(InfoTexturePathValue, payload.TexturePath ?? payload.TextureError ?? "未找到");
+        SetPathValue(InfoTexturePathValue, payload.TexturePath ?? payload.TextureError ?? T("native.notFound"));
         InfoMaterialValue.Text = JoinAvailable(payload.Material?.Source, payload.Material?.Name);
         InfoShaderValue.Text = ValueOrFallback(payload.Material?.Shader);
         InfoSamplerValue.Text = texture is null
             ? "—"
-            : $"{(texture.Linear ? "线性" : "点采样")} · {(texture.Repeat ? "重复" : "钳制")} · {(texture.FlipV ? "翻转 V" : "保持 V")}";
+            : $"{T(texture.Linear ? "native.linear" : "native.point")} · {T(texture.Repeat ? "native.repeat" : "native.clamp")} · {T(texture.FlipV ? "native.flip" : "native.keepV")}";
         InfoGpuValue.Text = RendererDisplayName();
         CopyModelInfoButton.IsEnabled = true;
     }
 
     private string RendererDisplayName() => _renderer is null
-        ? "等待 D3D11"
+        ? T("native.waitD3D")
         : $"{_renderer.AdapterName} · {_renderer.FeatureLevel}{(_renderer.UsesWarp ? " · WARP" : string.Empty)}";
 
     private static void SetPathValue(TextBlock target, string value)
@@ -1039,10 +1046,10 @@ public sealed partial class MainWindow : Window
     {
         var available = values.Where(value => !string.IsNullOrWhiteSpace(value));
         var result = string.Join(" · ", available);
-        return result.Length == 0 ? "未找到" : result;
+        return result.Length == 0 ? T("native.notFound") : result;
     }
 
-    private static string ValueOrFallback(string? value) => string.IsNullOrWhiteSpace(value) ? "未找到" : value;
+    private static string ValueOrFallback(string? value) => string.IsNullOrWhiteSpace(value) ? T("native.notFound") : value;
 
     private void CopyModelInfoButton_Click(object sender, RoutedEventArgs e)
     {
@@ -1054,12 +1061,12 @@ public sealed partial class MainWindow : Window
             package.SetText(json);
             Clipboard.SetContent(package);
             Clipboard.Flush();
-            SetStatus("模型信息 JSON 已复制", InfoBarSeverity.Success);
+            SetStatus(Msg("shared.jsonDone"), InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {
             AppLog.Write($"Copy model info failed: {ex}");
-            SetStatus($"复制模型信息失败: {ex.Message}", InfoBarSeverity.Error);
+            SetStatus(Msg("native.copyInfoFailed", ("error", ex.Message)), InfoBarSeverity.Error);
         }
     }
 
@@ -1239,7 +1246,7 @@ public sealed partial class MainWindow : Window
         catch (Exception ex)
         {
             AppLog.Write($"D3D11 renderer initialization failed: {ex}");
-            SetStatus($"D3D11 渲染器初始化失败: {ex.Message}", InfoBarSeverity.Error);
+            SetStatus(Msg("native.rendererFailed", ("error", ex.Message)), InfoBarSeverity.Error);
         }
     }
 
@@ -1349,7 +1356,7 @@ public sealed partial class MainWindow : Window
 
     private static string ClientLabel(SkyClientKind kind)
     {
-        return kind == SkyClientKind.Netease ? "网易国服" : "TGC国际服";
+        return T(kind == SkyClientKind.Netease ? "shared.netease" : "shared.steam");
     }
 
     private void UpdateRestoreButtons()
@@ -1359,12 +1366,14 @@ public sealed partial class MainWindow : Window
         var netease = SavedClients.Path(_settings, SkyClientKind.Netease);
         RestoreSteamButton.IsEnabled = !busy && !string.IsNullOrWhiteSpace(steam);
         RestoreNeteaseButton.IsEnabled = !busy && !string.IsNullOrWhiteSpace(netease);
+        RestoreSteamButton.Content = "↩️ " + T("shared.restore", ("client", ClientLabel(SkyClientKind.Steam))) + " 🌍";
+        RestoreNeteaseButton.Content = "↩️ " + T("shared.restore", ("client", ClientLabel(SkyClientKind.Netease))) + " 🏮";
         ToolTipService.SetToolTip(
             RestoreSteamButton,
-            string.IsNullOrWhiteSpace(steam) ? "未记住 TGC 国际服目录" : steam);
+            string.IsNullOrWhiteSpace(steam) ? T("shared.noSaved", ("client", ClientLabel(SkyClientKind.Steam))) : steam);
         ToolTipService.SetToolTip(
             RestoreNeteaseButton,
-            string.IsNullOrWhiteSpace(netease) ? "未记住 网易国服目录" : netease);
+            string.IsNullOrWhiteSpace(netease) ? T("shared.noSaved", ("client", ClientLabel(SkyClientKind.Netease))) : netease);
     }
 
     private void UpdateClientBadge()
@@ -1375,7 +1384,7 @@ public sealed partial class MainWindow : Window
         {
             var hasSaved = !string.IsNullOrWhiteSpace(_settings.SteamInstallPath)
                 || !string.IsNullOrWhiteSpace(_settings.NeteaseInstallPath);
-            ClientBadgeText.Text = hasSaved ? "⏳ 未加载" : "❔ 未选择";
+            ClientBadgeText.Text = hasSaved ? "⏳ " + T("shared.notLoaded") : "❔ " + T("shared.notSelected");
             ClientBadge.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
             ClientBadge.BorderBrush = new SolidColorBrush(dark
                 ? Windows.UI.Color.FromArgb(255, 61, 61, 61)
@@ -1388,7 +1397,7 @@ public sealed partial class MainWindow : Window
 
         if (kind.Value == SkyClientKind.Netease)
         {
-            ClientBadgeText.Text = "🏮 网易国服";
+            ClientBadgeText.Text = "🏮 " + ClientLabel(kind.Value);
             ClientBadge.Background = new SolidColorBrush(dark
                 ? Windows.UI.Color.FromArgb(255, 58, 44, 26)
                 : Windows.UI.Color.FromArgb(255, 255, 244, 229));
@@ -1401,7 +1410,7 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            ClientBadgeText.Text = "🌍 TGC国际服";
+            ClientBadgeText.Text = "🌍 " + ClientLabel(kind.Value);
             ClientBadge.Background = new SolidColorBrush(dark
                 ? Windows.UI.Color.FromArgb(255, 30, 58, 95)
                 : Windows.UI.Color.FromArgb(255, 234, 242, 255));
@@ -1418,7 +1427,7 @@ public sealed partial class MainWindow : Window
     {
         if (_busyOperation == BusyOperation.Index)
         {
-            TitleStatusText.Text = "⏳ 正在加载...";
+            TitleStatusText.Text = "⏳ " + T("shared.loading");
             return;
         }
 
@@ -1426,16 +1435,16 @@ public sealed partial class MainWindow : Window
         {
             var root = SavedClients.Path(_settings, _clientKind.Value) ?? _installPath ?? string.Empty;
             var name = System.IO.Path.GetFileName(root.TrimEnd('\\', '/'));
-            TitleStatusText.Text = $"已选择 {(string.IsNullOrWhiteSpace(name) ? root : name)}";
+            TitleStatusText.Text = $"{T("shared.selected")} {(string.IsNullOrWhiteSpace(name) ? root : name)}";
             return;
         }
 
         var saved = new List<string>();
-        if (!string.IsNullOrWhiteSpace(_settings.SteamInstallPath)) saved.Add("TGC国际服");
-        if (!string.IsNullOrWhiteSpace(_settings.NeteaseInstallPath)) saved.Add("网易国服");
+        if (!string.IsNullOrWhiteSpace(_settings.SteamInstallPath)) saved.Add(ClientLabel(SkyClientKind.Steam));
+        if (!string.IsNullOrWhiteSpace(_settings.NeteaseInstallPath)) saved.Add(ClientLabel(SkyClientKind.Netease));
         TitleStatusText.Text = saved.Count > 0
-            ? $"已记住：{string.Join(" / ", saved)}"
-            : "未选择 Sky 安装目录";
+            ? T("shared.remembered", ("names", string.Join(" / ", saved)))
+            : T("shared.noClient");
     }
 
     private void SetIconBusy(bool busy)
@@ -1487,7 +1496,8 @@ public sealed partial class MainWindow : Window
             AppLog.Write(
                 $"Icon index: kind={source.Kind}; entries={library.Entries.Count}; "
                 + $"regions={library.Regions?.Count ?? 0}; message={library.Message}");
-            SetStatus(library.Message, InfoBarSeverity.Informational);
+            SetStatus(library.Regions is null ? Msg("shared.noIconMapping")
+                : Msg("shared.iconCount", ("count", library.Entries.Count(entry => library.Supports(entry.Icon)))));
             RefreshInteractionState();
             if (_onlyIcons)
             {
@@ -1517,7 +1527,7 @@ public sealed partial class MainWindow : Window
             _meshIconPaths = null;
             OnlyIconsSwitch.IsOn = false;
             _onlyIcons = false;
-            SetStatus($"图标索引失败: {ex.Message}", InfoBarSeverity.Warning);
+            SetStatus(Msg("shared.iconsFailed", ("error", ex.Message)), InfoBarSeverity.Warning);
             RefreshInteractionState();
         }
         finally
@@ -1677,7 +1687,7 @@ public sealed partial class MainWindow : Window
         var path = SavedClients.Path(_settings, kind);
         if (string.IsNullOrWhiteSpace(path))
         {
-            ShowTransientNotification($"未记住{ClientLabel(kind)}目录", InfoBarSeverity.Warning);
+            ShowTransientNotification(Msg("shared.noSaved", ("client", ClientLabel(kind))), InfoBarSeverity.Warning);
             return;
         }
 
@@ -1685,7 +1695,7 @@ public sealed partial class MainWindow : Window
         if (detected != kind)
         {
             ShowTransientNotification(
-                $"该目录检测为{(detected is null ? "未知客户端" : ClientLabel(detected.Value))}，请使用对应恢复按钮",
+                Msg("shared.clientMismatch", ("client", detected is null ? T("shared.unknown") : ClientLabel(detected.Value))),
                 InfoBarSeverity.Error);
             return;
         }
@@ -1698,7 +1708,7 @@ public sealed partial class MainWindow : Window
     {
         if (_assets is null)
         {
-            const string message = "请先选择 Sky 安装目录（Steam 或网易国服）。";
+            var message = Msg("shared.noClient");
             SetStatus(message, InfoBarSeverity.Warning);
             ShowTransientNotification(message, InfoBarSeverity.Warning);
             return;
@@ -1749,9 +1759,9 @@ public sealed partial class MainWindow : Window
         var request = ++_iconPanelRequest;
         if (_iconLibrary is null)
         {
-            IconStatusText.Text = _iconErrorMessage is null
-                ? "正在读取客户端图标资源..."
-                : $"本地图标解析失败：{_iconErrorMessage}";
+            SetIconStatus(_iconErrorMessage is null
+                ? Msg("shared.iconsLoading")
+                : Msg("shared.iconsFailed", ("error", _iconErrorMessage)));
             IconGrid.ItemsSource = null;
             return;
         }
@@ -1768,10 +1778,8 @@ public sealed partial class MainWindow : Window
                 entry,
                 _iconLibrary.Regions?.GetValueOrDefault(entry.Icon)))
             .ToList();
-        IconStatusText.Text = _iconLibrary.Message
-            + (matching.Count > visible.Count
-                ? $"｜当前显示前 {visible.Count} 个，可继续筛选"
-                : string.Empty);
+        SetIconStatus(_iconLibrary.Regions is null ? Msg("shared.noIconMapping")
+            : Msg(matching.Count > visible.Count ? "shared.iconLimit" : "shared.iconCount", ("count", visible.Count)));
         IconGrid.ItemsSource = visible;
 
         foreach (var card in visible)
@@ -1849,7 +1857,7 @@ public sealed partial class MainWindow : Window
         var mesh = SkyMeshIconIndex.FindMeshEntry(_meshes.Select(item => item.Entry), entry);
         if (mesh is null)
         {
-            ShowTransientNotification($"没有找到 {entry.Name} 对应的模型文件", InfoBarSeverity.Error);
+            ShowTransientNotification(Msg("shared.iconMissingModel", ("name", entry.Name)), InfoBarSeverity.Error);
             return;
         }
 
@@ -1910,11 +1918,11 @@ public sealed partial class MainWindow : Window
             package.SetText(JsonSerializer.Serialize(payload, ModelInfoJsonOptions));
             Clipboard.SetContent(package);
             Clipboard.Flush();
-            ShowIconFeedback($"已复制 JSON：{card.Entry.Name}", false);
+            ShowIconFeedback(Msg("shared.jsonCopied", ("name", card.Entry.Name)), false);
         }
         catch (Exception ex)
         {
-            ShowIconFeedback($"复制 JSON 失败：{ex.Message}", true);
+            ShowIconFeedback(Msg("shared.jsonFailed", ("error", ex.Message)), true);
         }
     }
 
@@ -1922,7 +1930,7 @@ public sealed partial class MainWindow : Window
     {
         if ((sender as FrameworkElement)?.DataContext is not IconCardItem card || card.Image is null)
         {
-            ShowIconFeedback("图标尚未渲染完成", true);
+            ShowIconFeedback(Msg("shared.noIconImage"), true);
             return;
         }
 
@@ -1942,12 +1950,12 @@ public sealed partial class MainWindow : Window
             package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
             Clipboard.SetContent(package);
             Clipboard.Flush();
-            ShowIconFeedback($"已复制图片：{card.Entry.Name}", false);
+            ShowIconFeedback(Msg("shared.imageCopied", ("name", card.Entry.Name)), false);
         }
         catch (Exception ex)
         {
             AppLog.Write($"Copy image failed: {ex}");
-            ShowIconFeedback($"复制图片失败：{ex.Message}", true);
+            ShowIconFeedback(Msg("shared.copyImageFailed", ("error", ex.Message)), true);
         }
     }
 
@@ -1955,7 +1963,7 @@ public sealed partial class MainWindow : Window
     {
         if ((sender as FrameworkElement)?.DataContext is not IconCardItem card || card.Image is null)
         {
-            ShowIconFeedback("图标尚未渲染完成", true);
+            ShowIconFeedback(Msg("shared.noIconImage"), true);
             return;
         }
 
@@ -1966,7 +1974,7 @@ public sealed partial class MainWindow : Window
                 SuggestedFileName = SafeIconName(card.Entry.Name),
                 SuggestedStartLocation = PickerLocationId.Downloads,
             };
-            picker.FileTypeChoices.Add("PNG 图片", new List<string> { ".png" });
+            picker.FileTypeChoices.Add("PNG", new List<string> { ".png" });
             InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
             var file = await picker.PickSaveFileAsync();
             if (file is null)
@@ -1976,19 +1984,36 @@ public sealed partial class MainWindow : Window
 
             var bytes = await IconBitmapFactory.EncodePngBytesAsync(card.Image);
             File.WriteAllBytes(file.Path, bytes);
-            ShowIconFeedback($"已保存图片：{card.Entry.Name}", false);
+            ShowIconFeedback(Msg("shared.imageSaved", ("name", card.Entry.Name)), false);
         }
         catch (Exception ex)
         {
             AppLog.Write($"Save image failed: {ex}");
-            ShowIconFeedback($"保存图片失败：{ex.Message}", true);
+            ShowIconFeedback(Msg("shared.saveImageFailed", ("error", ex.Message)), true);
         }
     }
 
-    private async void ShowIconFeedback(string text, bool bad)
+    private Message? _iconFeedbackMessage;
+    private Message? _iconStatusMessage;
+
+    private void SetIconStatus(Message message)
+    {
+        _iconStatusMessage = message;
+        IconStatusText.Text = message.Format();
+    }
+
+    private void RefreshIconText()
+    {
+        IconStatusText.Text = _iconStatusMessage?.Format() ?? T("shared.noClient");
+        if (IconFeedbackText.Visibility == Visibility.Visible && _iconFeedbackMessage is { } feedback)
+            IconFeedbackText.Text = feedback.Format();
+    }
+
+    private async void ShowIconFeedback(Message text, bool bad)
     {
         var version = ++_iconFeedbackVersion;
-        IconFeedbackText.Text = text;
+        _iconFeedbackMessage = text;
+        IconFeedbackText.Text = text.Format();
         IconFeedbackText.Foreground = new SolidColorBrush(bad
             ? Windows.UI.Color.FromArgb(255, 209, 52, 56)
             : Windows.UI.Color.FromArgb(255, 43, 108, 176));
@@ -2032,15 +2057,16 @@ public sealed partial class MainWindow : Window
         progress.IsActive = active;
     }
 
-    private int BeginProgressNotification(string message) => ShowOperationNotification(message, InfoBarSeverity.Informational, persistent: true, autoDismiss: false);
+    private int BeginProgressNotification(Message message) => ShowOperationNotification(message, InfoBarSeverity.Informational, persistent: true, autoDismiss: false);
 
-    private void UpdateProgressNotification(int token, string message)
+    private void UpdateProgressNotification(int token, Message message)
     {
         if (token != _notificationVersion || !_notificationIsPersistent) return;
-        OperationNotificationBar.Message = message;
+        _notificationMessage = message;
+        OperationNotificationBar.Message = message.Format();
     }
 
-    private void CompleteProgressNotification(int token, string message, InfoBarSeverity severity)
+    private void CompleteProgressNotification(int token, Message message, InfoBarSeverity severity)
     {
         if (token != _notificationVersion || !_notificationIsPersistent) return;
         ShowOperationNotification(message, severity, persistent: false, autoDismiss: true);
@@ -2052,25 +2078,26 @@ public sealed partial class MainWindow : Window
         HideOperationNotification();
     }
 
-    private void ShowTransientNotification(string message, InfoBarSeverity severity) =>
+    private void ShowTransientNotification(Message message, InfoBarSeverity severity) =>
         ShowOperationNotification(message, severity, persistent: false, autoDismiss: true);
 
-    private int ShowOperationNotification(string message, InfoBarSeverity severity, bool persistent, bool autoDismiss)
+    private static string NotificationTitle(bool persistent, InfoBarSeverity severity) => T(persistent ? "native.pending" : severity switch
+    {
+        InfoBarSeverity.Success => "native.success",
+        InfoBarSeverity.Warning => "native.warning",
+        InfoBarSeverity.Error => "native.error",
+        _ => "native.info",
+    });
+
+    private int ShowOperationNotification(Message message, InfoBarSeverity severity, bool persistent, bool autoDismiss)
     {
         var wasOpen = OperationNotificationBar.IsOpen;
         var version = ++_notificationVersion;
         StopNotificationAnimation();
         _notificationIsPersistent = persistent;
-        OperationNotificationBar.Title = persistent
-            ? "正在处理"
-            : severity switch
-            {
-                InfoBarSeverity.Success => "操作完成",
-                InfoBarSeverity.Warning => "需要注意",
-                InfoBarSeverity.Error => "操作失败",
-                _ => "提示",
-            };
-        OperationNotificationBar.Message = message;
+        _notificationMessage = message;
+        OperationNotificationBar.Title = NotificationTitle(persistent, severity);
+        OperationNotificationBar.Message = message.Format();
         OperationNotificationBar.Severity = severity;
         OperationNotificationBar.IsClosable = !persistent;
         OperationNotificationBar.IsOpen = true;
@@ -2167,9 +2194,10 @@ public sealed partial class MainWindow : Window
         _notificationStoryboard = null;
     }
 
-    private void SetStatus(string title, InfoBarSeverity severity = InfoBarSeverity.Informational)
+    private void SetStatus(Message title, InfoBarSeverity severity = InfoBarSeverity.Informational)
     {
-        StatusBar.Title = title;
+        _statusMessage = title;
+        StatusBar.Title = title.Format();
         StatusBar.Severity = severity;
     }
 }
@@ -2184,7 +2212,7 @@ internal static class NativeFilePicker
         var dialog = (IFileOpenDialog)new FileOpenDialog();
         try
         {
-            dialog.SetTitle("寻找 Sky.exe");
+            dialog.SetTitle(T("native.pickerTitle"));
             dialog.SetFileTypes(1, [new ComDlgFilterSpec("Sky.exe", "Sky.exe")]);
             dialog.SetFileName("Sky.exe");
             var result = dialog.Show(ownerWindow);

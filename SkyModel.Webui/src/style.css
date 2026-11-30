@@ -71,7 +71,17 @@ header {
   align-items: center;
   min-width: 0;
   gap: 6px;
+  flex: 0 0 auto;
 }
+
+.brand-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.toggle b { font-weight: inherit; }
 
 .brand-logo {
   flex: 0 0 52px;
@@ -98,6 +108,10 @@ header p,
   display: flex;
   align-items: center;
   gap: 8px;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 3px;
+  margin-left: 8px;
 }
 
 .client-info {
@@ -145,6 +159,30 @@ header p,
   font-size: 12px;
   cursor: pointer;
 }
+
+.about-popover {
+  box-sizing: border-box;
+  min-width: 0;
+  width: min(360px, calc(100vw - 16px));
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+}
+
+.about-popover strong { word-break: normal; }
+.about-popover p { font-size: 13px; line-height: 1.55; }
+.about-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.about-links a { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+.about-links img { flex: 0 0 16px; }
+
+.language-popover {
+  inset: auto;
+  margin: 0;
+  min-width: 0;
+  padding: 6px;
+}
+
+.language-popover button { display: block; width: 100%; text-align: left; }
+.language-popover button[aria-pressed="true"] { color: var(--text); font-weight: 600; }
 
 .info-row {
   display: flex;

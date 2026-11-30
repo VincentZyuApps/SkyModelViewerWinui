@@ -1,0 +1,176 @@
+shared:
+  about: About Sky Model Viewer
+  aboutShort: About
+  project: Project home
+  fullNotice: Full usage notice
+  disclaimer: This is an independent, unofficial local viewer and is not affiliated with, endorsed by, sponsored by, or approved by thatgamecompany. Both versions only read existing local files; no game assets are included in the repository or releases. Game names, trademarks, and assets belong to their respective owners. Use only files you are authorized to access.
+  choose: Choose Sky folder
+  index: Index assets
+  icons: Local icon index
+  designFont: Design font
+  systemFont: System font
+  systemTheme: Follow system
+  lightTheme: Light mode
+  darkTheme: Dark mode
+  clientInfo: Current Sky client info
+  steam: TGC global
+  netease: NetEase China
+  noClient: No Sky folder selected
+  notSelected: Not selected
+  notLoaded: Not loaded
+  selected: Selected
+  remembered: 'Remembered: {names}'
+  restore: 'Restore {client}'
+  noSaved: 'No saved {client} folder'
+  indexing: Indexing assets…
+  loading: Loading…
+  indexed: 'Indexed {count} models'
+  noIndex: Index not loaded
+  perPage: Per page
+  autoLoad: Auto-load last client
+  autoRender: Render on selection
+  onlyIcons: Only models with icons
+  filter: Filter by model name or path
+  previous: Previous
+  next: Next
+  page: 'Page {page} / {pages} · {count} models'
+  iconPage: 'Page {page} / {pages} · {count} models with icons'
+  noModel: No model selected
+  chooseModel: Select a model to preview
+  switching: Switching models
+  readingMesh: Reading model…
+  parsingMesh: Parsing model…
+  readingTexture: Reading texture…
+  render: Render selection
+  rendering: Rendering…
+  clear: Clear
+  clearTip: Clear model selection and preview
+  white: Clay
+  color: Texture
+  wire: Wireframe
+  compareH: Side by side
+  compareV: Stacked
+  arrows: Axis arrows
+  invertH: Invert horizontal orbit
+  invertV: Invert vertical orbit
+  mouseHint: Left drag to pan · Middle drag to orbit · Scroll to zoom
+  modelInfo: Model info
+  modelIcon: Model icon
+  copyInfo: Copy model info
+  copyInfoTip: Copy the complete model info as JSON
+  waitRender: Waiting to render
+  selectedWaiting: Selected, waiting to render
+  detailsHint: Select a model to see its details
+  detailsLoading: Model details will appear when loading completes
+  detailsSummary: '{vertices} vertices · {faces} faces · {detail}'
+  category: Category
+  vertices: Vertices
+  faces: Faces
+  relativePath: Relative asset path
+  material: Material
+  localIcons: Local icons
+  iconFilter: Filter by name, type, or season
+  close: Close
+  loadIconModel: Click to load the matching model
+  copyJson: 📋 Copy JSON
+  copyImage: 🖼️ Copy image
+  saveImage: 💾 Save image
+  iconsLoading: Reading local icon assets…
+  iconsFailed: 'Could not parse local icons: {error}'
+  iconLimit: 'Showing the first {count}. Refine the filter for more.'
+  iconMissingModel: 'No matching model found for {name}'
+  noIconImage: The icon is not ready yet
+  jsonCopied: 'Copied JSON: {name}'
+  imageCopied: 'Copied image: {name}'
+  imageSaved: 'Saved image: {name}'
+  jsonFailed: 'Could not copy JSON: {error}'
+  copyImageFailed: 'Could not copy image: {error}'
+  saveImageFailed: 'Could not save image: {error}'
+  gameVersion: Game version
+  build: Build number
+  branch: Branch
+  channel: Channel
+  environment: Environment
+  loadingNamed: 'Loading {name}…'
+  loaded: 'Loaded {name}'
+  loadFailed: 'Could not load: {error}'
+  textureLoaded: Texture loaded
+  textureMissing: Model loaded; texture unavailable
+  unknown: Unknown
+  iconCount: 'Showing {count} icons'
+  textureFailed: 'Could not load texture: {error}'
+  materialSearch: 'Searching object materials {current} / {total}…'
+  clientMismatch: 'This folder was detected as {client}. Use the corresponding Restore button.'
+  invalidDirectory: Choose a folder containing Sky.exe and either data/assets (TGC global) or pak/initial.pak (NetEase China)
+  jsonDone: JSON copied
+  noIconMapping: The client has no usable local icon mapping.
+native:
+  indexFailed: 'Could not index assets: {error}'
+  preparingRender: Preparing render data…
+  modelFailed: Could not load the model
+  clayFallback: Clay fallback
+  dropped: '{count} ({dropped} discarded)'
+  notFound: Not found
+  linear: Linear
+  point: Point sampling
+  repeat: Repeat
+  clamp: Clamp
+  flip: Flip V
+  keepV: Keep V
+  waitD3D: Waiting for D3D11
+  pickerFailed: 'Could not open the file picker: {error}'
+  previewCleared: Model selection and preview cleared
+  noMaterial: No associated material or diffuseTex found
+  fallbackReason: 'Texture mode fell back to clay: {error}'
+  copyInfoFailed: 'Could not copy model info: {error}'
+  rendererFailed: 'Could not initialize the D3D11 renderer: {error}'
+  pickerTitle: Find Sky.exe
+  copyDisplay: Copy display diagnostics
+  displayCopied: Display diagnostics copied.
+  displayCopyFailed: Could not copy display diagnostics. Try again.
+  resources: Assets and models
+  resourcesHint: Choose local Sky assets and index the models
+  models: Models
+  searchAll: Search full index
+  modelPath: Absolute model path
+  texturePath: Absolute texture path
+  sampler: Sampling
+  device: Rendering device
+  ready: Ready
+  copyPath: Copy absolute path
+  pathCopied: Copied the absolute install path
+  openFolder: Open in File Explorer
+  fontTip: Switch between the design font and the system font
+  themeTip: Switch interface theme
+  pending: Working
+  success: Done
+  warning: Attention
+  error: Operation failed
+  info: Information
+web:
+  browserPath: Browser path
+  clientNote: Browsers do not expose the full absolute path. Use the WinUI app to view it or open the folder.
+  copyFolder: 📋 Copy folder name
+  package: Asset package
+  directory: Asset directory
+  format: File format
+  size: File size
+  modified: Modified
+  meshVersion: Model version
+  animated: Animation data
+  materialStatus: Material status
+  materialSource: Material source
+  shader: Shader
+  texturePath: Texture path
+  rootDirectory: Package root
+  hasAnimation: Included
+  noAnimation: Not included
+  undeclared: Not declared
+  cancelled: Indexing cancelled
+  permissionNeeded: 'Permission is needed to restore the {client} folder'
+  folderUnavailable: 'The {client} folder is unavailable. Select it again.'
+  iconRemoteFallback: NetEase China · Local icon mapping unavailable. Using the CBG icon library.
+  decoderLoading: Loading the texture decoder…
+  textureDecoding: 'Decoding {format} texture ({width}×{height})…'
+  ktxHeader: Reading the KTX texture header…
+  canvasTexture: 'Creating a {width}×{height} canvas texture…'

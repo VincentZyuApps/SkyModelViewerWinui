@@ -17,31 +17,55 @@ import { LAST_CLIENT_KEY, ROOT_KEYS, isClientKind, pickAutoLoad, type SavedRoots
 import { initIconPanel } from './icons/panel'
 import { findMeshEntry, getMeshIconIndex, renderMeshIcon, resetMeshIconCache, type MeshIconIndex } from './icons/mesh'
 import type { OutfitEntry } from './icons/atlas'
+import { applyLocale, initLocale, languages, saveLocale, t, msg, formatMessage, type Message } from './i18n'
+import { initAbout } from './about'
 
 void initializeLogger()
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 app.innerHTML = `
   <header>
-    <div class="header-brand"><img class="brand-logo" src="${import.meta.env.BASE_URL}brand/sky-model-viewer-64.png" width="52" height="52" alt=""><div><h1>Sky Model Viewer</h1><div class="brand-status"><p id="install">未选择 Sky 安装目录</p><span id="client-badge" class="client-badge" data-kind="none" aria-live="polite">未选择</span><button id="client-info" class="client-info" type="button">ℹ️ 点击查看当前 Sky 客户端信息</button></div></div></div>
+    <div class="header-brand">
+      <img class="brand-logo" src="${import.meta.env.BASE_URL}brand/sky-model-viewer-64.png" width="52" height="52" alt="">
+      <div>
+        <div class="brand-title">
+          <h1>Sky Model Viewer</h1>
+          <button id="about" class="client-info" type="button" aria-controls="about-popover" aria-haspopup="dialog" aria-expanded="false" data-i18n-attrs="title:shared.about;aria-label:shared.about">ℹ️ <span data-i18n="shared.aboutShort"></span></button>
+          <button id="language" class="client-info" type="button" popovertarget="language-popover">🌐 Language</button>
+          <div id="language-popover" class="install-path-popover language-popover" popover>
+            ${Object.entries(languages).map(([id, label]) => `<button type="button" lang="${id}" data-locale="${id}" aria-pressed="false">${label}</button>`).join('')}
+          </div>
+        </div>
+        <div class="brand-status"><p id="install"></p><button id="client-badge" class="client-badge" type="button" data-kind="none" aria-haspopup="dialog" data-i18n-attrs="title:shared.clientInfo" aria-live="polite"></button></div>
+      </div>
+    </div>
     <div class="header-actions">
-      <button id="icons" class="theme">🖼️ 本地图标索引</button>
-      <button id="font" class="theme">🔤 设计字体</button>
-      <button id="theme" class="theme">🖥️ 跟随系统</button>
-      <button id="index" class="theme" disabled>🔍 索引资源</button>
-      <button id="choose" class="primary">📁 选择 Sky 安装目录</button>
+      <button id="icons" class="theme">🖼️ <span data-i18n="shared.icons"></span></button>
+      <button id="font" class="theme"></button>
+      <button id="theme" class="theme"></button>
+      <button id="index" class="theme" disabled>🔍 <span data-i18n="shared.index"></span></button>
+      <button id="choose" class="primary"></button>
     </div>
   </header>
+  <div id="about-popover" class="install-path-popover about-popover" role="dialog" aria-labelledby="about-version" tabindex="-1" hidden>
+    <strong id="about-version"></strong><p>WebUI · Three.js / WebGL</p>
+    <p data-i18n="shared.disclaimer"></p>
+    <div class="about-links">
+      <a id="about-project"><img src="${import.meta.env.BASE_URL}about/github.svg" width="16" height="16" alt=""><span data-i18n="shared.project"></span></a>
+      <a id="about-notice"><img src="${import.meta.env.BASE_URL}about/book.svg" width="16" height="16" alt=""><span data-i18n="shared.fullNotice"></span></a>
+    </div>
+    <button type="button" data-i18n="shared.close"></button>
+  </div>
   <div id="notification-region" aria-live="polite" aria-atomic="true"><div id="notification" hidden></div></div>
   <main>
     <aside>
-      <strong id="count">未加载索引</strong><span id="progress"></span>
-      <div class="restore-row" aria-label="恢复已记住的客户端">
-        <button id="restore-steam" class="theme restore-btn" type="button" disabled>↩️ 恢复TGC国际服 🌍</button>
-        <button id="restore-netease" class="theme restore-btn" type="button" disabled>↩️ 恢复网易国服 🏮</button>
+      <strong id="count"></strong><span id="progress"></span>
+      <div class="restore-row">
+        <button id="restore-steam" class="theme restore-btn" type="button" disabled></button>
+        <button id="restore-netease" class="theme restore-btn" type="button" disabled></button>
       </div>
       <div class="page-size-row">
-        <label for="page-size">每页显示</label>
+        <label for="page-size" data-i18n="shared.perPage"></label>
         <select id="page-size">
           <option value="10">10</option>
           <option value="20">20</option>
@@ -50,43 +74,43 @@ app.innerHTML = `
           <option value="200">200</option>
         </select>
       </div>
-      <label class="toggle auto-load"><input id="auto-load" type="checkbox"><span></span>🔁 自动加载上次使用的客户端</label>
-      <label class="toggle auto-render"><input id="auto-render" type="checkbox"><span></span>⚡ 切换模型时立即渲染</label>
-      <label class="toggle only-icons"><input id="only-icons" type="checkbox" disabled><span></span>🖼️ 只显示有图标</label>
-      <input id="filter" type="search" placeholder="筛选模型名称或路径" disabled>
-      <div id="pagination-top" class="mesh-pagination" aria-label="分页（顶部）"></div>
+      <label class="toggle auto-load"><input id="auto-load" type="checkbox"><span></span>🔁 <b data-i18n="shared.autoLoad"></b></label>
+      <label class="toggle auto-render"><input id="auto-render" type="checkbox"><span></span>⚡ <b data-i18n="shared.autoRender"></b></label>
+      <label class="toggle only-icons"><input id="only-icons" type="checkbox" disabled><span></span>🖼️ <b data-i18n="shared.onlyIcons"></b></label>
+      <input id="filter" type="search" data-i18n-attrs="placeholder:shared.filter;aria-label:shared.filter" disabled>
+      <div id="pagination-top" class="mesh-pagination"></div>
       <div id="list" aria-keyshortcuts="ArrowUp ArrowDown W S"></div>
-      <div id="pagination-bottom" class="mesh-pagination" aria-label="分页（底部）"></div>
+      <div id="pagination-bottom" class="mesh-pagination"></div>
     </aside>
     <section>
       <div class="toolbar">
         <div class="selection-heading">
-          <div id="selection-info"><strong id="title">未选择模型</strong><span id="meta" aria-live="polite"></span></div>
-          <div id="selection-loading" hidden><span class="spinner" aria-hidden="true"></span><div><strong>正在切换模型</strong><span id="selection-loading-stage">正在读取模型...</span></div></div>
+          <div id="selection-info"><strong id="title"></strong><span id="meta" aria-live="polite"></span></div>
+          <div id="selection-loading" hidden><span class="spinner" aria-hidden="true"></span><div><strong data-i18n="shared.switching"></strong><span id="selection-loading-stage"></span></div></div>
         </div>
         <div class="viewer-actions">
-          <label class="toggle"><input id="show-arrows" type="checkbox"><span></span>方向箭头</label>
-          <label class="toggle"><input id="invert-h" type="checkbox"><span></span>水平旋转反转</label>
-          <label class="toggle"><input id="invert-v" type="checkbox"><span></span>垂直旋转反转</label>
+          <label class="toggle"><input id="show-arrows" type="checkbox"><span></span><b data-i18n="shared.arrows"></b></label>
+          <label class="toggle"><input id="invert-h" type="checkbox"><span></span><b data-i18n="shared.invertH"></b></label>
+          <label class="toggle"><input id="invert-v" type="checkbox"><span></span><b data-i18n="shared.invertV"></b></label>
           <button id="render" class="primary" aria-keyshortcuts="Enter" disabled></button>
-          <button id="clear" class="theme clear-preview" title="取消模型选择并清空预览" disabled></button>
+          <button id="clear" class="theme clear-preview" data-i18n-attrs="title:shared.clearTip" disabled></button>
           <div class="modes" aria-keyshortcuts="A D">
-            <button data-mode="white">白模</button><button data-mode="color">贴图</button><button data-mode="wire">线框</button>
-            <button data-mode="triple-x" class="active">三栏左右</button><button data-mode="triple-y">三栏上下</button>
+            <button data-mode="white" data-i18n="shared.white"></button><button data-mode="color" data-i18n="shared.color"></button><button data-mode="wire" data-i18n="shared.wire"></button>
+            <button data-mode="triple-x" class="active" data-i18n="shared.compareH"></button><button data-mode="triple-y" data-i18n="shared.compareV"></button>
           </div>
           <span id="mode-busy" class="spinner mode-spinner" aria-hidden="true"></span>
         </div>
       </div>
-      <div id="stage" data-layout="triple-x"><div id="compare-labels"><span>白模</span><span>贴图</span><span>线框</span></div><div id="stage-loading" hidden><span class="spinner" aria-hidden="true"></span><strong>正在切换模型</strong><span id="stage-loading-stage">正在读取模型...</span></div><div id="stage-hint">左键拖动平移 · 中键拖动旋转 · 滚轮缩放</div></div>
-      <p id="empty">选择左侧模型后点击渲染</p>
+      <div id="stage" data-layout="triple-x"><div id="compare-labels"><span data-i18n="shared.white"></span><span data-i18n="shared.color"></span><span data-i18n="shared.wire"></span></div><div id="stage-loading" hidden><span class="spinner" aria-hidden="true"></span><strong data-i18n="shared.switching"></strong><span id="stage-loading-stage"></span></div><div id="stage-hint" data-i18n="shared.mouseHint"></div></div>
+      <p id="empty" data-i18n="shared.chooseModel"></p>
       <details id="model-info" hidden>
         <summary class="model-info-header">
-          <div id="detail-info-header"><span id="info-chevron" aria-hidden="true"></span><span id="model-icon" class="model-icon" title="模型图标" aria-hidden="true">❓</span><strong>模型信息</strong><span id="detail-summary">已选择，等待渲染</span></div>
-          <div id="detail-loading-header" hidden><span class="spinner" aria-hidden="true"></span><strong>正在切换模型</strong><span id="detail-loading-stage">正在读取模型...</span></div>
-          <button id="copy-info" class="theme" title="将完整模型信息复制为 JSON" disabled></button>
+          <div id="detail-info-header"><span id="info-chevron" aria-hidden="true"></span><span id="model-icon" class="model-icon" data-i18n-attrs="title:shared.modelIcon" aria-hidden="true">❓</span><strong data-i18n="shared.modelInfo"></strong><span id="detail-summary"></span></div>
+          <div id="detail-loading-header" hidden><span class="spinner" aria-hidden="true"></span><strong data-i18n="shared.switching"></strong><span id="detail-loading-stage"></span></div>
+          <button id="copy-info" class="theme" data-i18n-attrs="title:shared.copyInfoTip" disabled></button>
         </summary>
-        <dl id="details" aria-label="所选模型信息"></dl>
-        <div id="details-loading" hidden><span class="spinner" aria-hidden="true"></span><span>模型信息将在加载完成后显示</span></div>
+        <dl id="details" data-i18n-attrs="aria-label:shared.modelInfo"></dl>
+        <div id="details-loading" hidden><span class="spinner" aria-hidden="true"></span><span data-i18n="shared.detailsLoading"></span></div>
       </details>
     </section>
   </main>
@@ -94,9 +118,9 @@ app.innerHTML = `
     <div class="icon-backdrop" data-icon-close></div>
     <div class="icon-dialog" role="dialog" aria-modal="true" aria-labelledby="icon-title">
       <div class="icon-head">
-        <strong id="icon-title">本地图标</strong>
-        <input id="icon-filter" type="search" placeholder="筛选名称 / 类型 / 季节" aria-label="筛选本地图标">
-        <button id="icon-close" class="theme" type="button">关闭</button>
+        <strong id="icon-title" data-i18n="shared.localIcons"></strong>
+        <input id="icon-filter" type="search" data-i18n-attrs="placeholder:shared.iconFilter;aria-label:shared.iconFilter">
+        <button id="icon-close" class="theme" type="button" data-i18n="shared.close"></button>
       </div>
       <p id="icon-status" class="icon-status" aria-live="polite"></p>
       <p id="icon-feedback" class="icon-feedback" hidden aria-live="polite"></p>
@@ -104,10 +128,20 @@ app.innerHTML = `
     </div>
   </div>`
 
+const languageButton = document.querySelector<HTMLButtonElement>('#language')!
+const languagePopup = document.querySelector<HTMLElement>('#language-popover')!
+const localeButtons = [...languagePopup.querySelectorAll<HTMLButtonElement>('[data-locale]')]
+function markLocale(id: string) {
+  for (const button of localeButtons) button.setAttribute('aria-pressed', String(button.dataset.locale === id))
+}
+markLocale(initLocale())
+applyLocale()
+const refreshAbout = initAbout()
+
 const choose = document.querySelector<HTMLButtonElement>('#choose')!
 const restoreSteam = document.querySelector<HTMLButtonElement>('#restore-steam')!
 const restoreNetease = document.querySelector<HTMLButtonElement>('#restore-netease')!
-const clientBadge = document.querySelector<HTMLElement>('#client-badge')!
+const clientBadge = document.querySelector<HTMLButtonElement>('#client-badge')!
 const themeButton = document.querySelector<HTMLButtonElement>('#theme')!
 const fontButton = document.querySelector<HTMLButtonElement>('#font')!
 const indexButton = document.querySelector<HTMLButtonElement>('#index')!
@@ -127,11 +161,7 @@ const list = document.querySelector<HTMLDivElement>('#list')!
 const count = document.querySelector<HTMLElement>('#count')!
 const progress = document.querySelector<HTMLElement>('#progress')!
 const install = document.querySelector<HTMLElement>('#install')!
-const clientInfoButton = document.querySelector<HTMLButtonElement>('#client-info')!
-clientInfoButton.addEventListener('click', (event) => {
-  event.stopPropagation()
-  showClientInfoPopover(clientInfoButton)
-})
+clientBadge.addEventListener('click', () => showClientInfoPopover(clientBadge))
 const title = document.querySelector<HTMLElement>('#title')!
 const meta = document.querySelector<HTMLElement>('#meta')!
 const selectionInfo = document.querySelector<HTMLElement>('#selection-info')!
@@ -205,33 +235,33 @@ let notificationTimer: number | undefined
 let selectedFileInfo: FileInfo | undefined
 let currentGeometryInfo: GeometryInfo | undefined
 let currentMaterialInfo: MaterialInfo | undefined
-let currentMaterialStatus = '等待渲染'
-let detailSummaryText = '已选择，等待渲染'
-let modelTransitionStage: string | undefined
+let currentMaterialStatus = msg('shared.waitRender')
+let detailSummaryText = msg('shared.selectedWaiting')
+let modelTransitionStage: Message | undefined
 type DetailKey = 'package' | 'directory' | 'format' | 'size' | 'modified' | 'relativePath' | 'browserPath' | 'version' | 'animated' | 'vertices' | 'faces' | 'uvs' | 'materialStatus' | 'materialSource' | 'shader' | 'texture' | 'texturePath'
 const detailLabels: Record<DetailKey, string> = {
-  package: '资源包', directory: '资源目录', format: '文件格式', size: '文件大小', modified: '修改时间',
-  relativePath: '资源相对路径', browserPath: '浏览器路径', version: '模型版本', animated: '动画数据',
-  vertices: '顶点', faces: '三角面', uvs: 'UV', materialStatus: '材质状态', materialSource: '材质来源', shader: '着色器',
-  texture: '贴图', texturePath: '贴图路径',
+  package: 'web.package', directory: 'web.directory', format: 'web.format', size: 'web.size', modified: 'web.modified',
+  relativePath: 'shared.relativePath', browserPath: 'web.browserPath', version: 'web.meshVersion', animated: 'web.animated',
+  vertices: 'shared.vertices', faces: 'shared.faces', uvs: 'UV', materialStatus: 'web.materialStatus', materialSource: 'web.materialSource', shader: 'web.shader',
+  texture: 'shared.color', texturePath: 'web.texturePath',
 }
-let detailValues = new Map<DetailKey, string>()
+let detailValues = new Map<DetailKey, Message>()
 const PAGE_SIZES = [10, 20, 50, 100, 200]
 const storedPageSize = Number(localStorage.getItem('sky-model-viewer-page-size'))
 let pageSize = PAGE_SIZES.includes(storedPageSize) ? storedPageSize : 100
 let page = 1
 pageSizeSelect.value = String(pageSize)
-initIconPanel(
+const refreshIconLocale = initIconPanel(
   () => assets && clientKind ? { assets, kind: clientKind } : undefined,
   (entry) => openIconModel(entry),
 )
 
 function clientLabel(kind: ClientKind): string {
-  return kind === 'netease' ? '网易国服' : 'TGC国际服'
+  return t(kind === 'netease' ? 'shared.netease' : 'shared.steam')
 }
 
 function activeRootName(): string {
-  return (clientKind && savedRoots[clientKind]?.name) || 'Sky 安装目录'
+  return (clientKind && savedRoots[clientKind]?.name) || t('shared.choose')
 }
 
 async function loadClientInfo(root: FileSystemDirectoryHandle): Promise<ClientInfo | undefined> {
@@ -257,39 +287,39 @@ async function loadClientInfo(root: FileSystemDirectoryHandle): Promise<ClientIn
 
 function updateClientBadge(kind?: ClientKind) {
   if (kind) {
-    clientBadge.textContent = kind === 'netease' ? '🏮 网易国服' : '🌍 TGC国际服'
+    clientBadge.textContent = `${kind === 'netease' ? '🏮' : '🌍'} ${clientLabel(kind)}`
     clientBadge.dataset.kind = kind
     return
   }
   const hasSaved = Boolean(savedRoots.steam || savedRoots.netease)
-  clientBadge.textContent = hasSaved ? '⏳ 未加载' : '❔ 未选择'
+  clientBadge.textContent = hasSaved ? `⏳ ${t('shared.notLoaded')}` : `❔ ${t('shared.notSelected')}`
   clientBadge.dataset.kind = hasSaved ? 'idle' : 'none'
 }
 
 function updateSavedSummary() {
   if (clientKind) {
-    install.textContent = '已选择'
+    install.textContent = t('shared.selected')
     return
   }
   const saved = [
-    savedRoots.steam ? 'TGC国际服' : '',
-    savedRoots.netease ? '网易国服' : '',
+    savedRoots.steam ? clientLabel('steam') : '',
+    savedRoots.netease ? clientLabel('netease') : '',
   ].filter(Boolean)
   install.textContent = saved.length
-    ? `已记住：${saved.join(' / ')}，可恢复`
-    : '未选择 Sky 安装目录'
+    ? t('shared.remembered', { names: saved.join(' / ') })
+    : t('shared.noClient')
 }
 
 function showClientInfoPopover(anchor: HTMLElement) {
   const name = activeRootName()
   const root = clientKind && savedRoots[clientKind] ? savedRoots[clientKind] : undefined
-  const label = root ? `${clientLabel(clientKind!)} · ${name}` : '未选择 Sky 安装目录'
+  const label = root ? `${clientLabel(clientKind!)} · ${name}` : t('shared.noClient')
   const rows = clientInfo ? [
-    ['游戏版本', clientInfo.version],
-    ['构建号', clientInfo.buildNumber],
-    ['分支', clientInfo.branch],
-    ['渠道', clientInfo.channel],
-    ['环境', clientInfo.environment],
+    [t('shared.gameVersion'), clientInfo.version],
+    [t('shared.build'), clientInfo.buildNumber],
+    [t('shared.branch'), clientInfo.branch],
+    [t('shared.channel'), clientInfo.channel],
+    [t('shared.environment'), clientInfo.environment],
     ['AppId', clientInfo.appId],
   ].filter(([, value]) => value).map(([key, value]) => `<div class="info-row"><span>${escapeHtml(key)}</span><strong>${escapeHtml(value)}</strong></div>`).join('')
     : ''
@@ -301,8 +331,8 @@ function showClientInfoPopover(anchor: HTMLElement) {
     <strong>${escapeHtml(label)}</strong>
     ${rows}
     ${commit}
-    <p>浏览器出于安全限制不提供完整绝对路径，请使用 WinUI 桌面版查看与打开目录。</p>
-    <button id="client-info-copy" type="button">📋 复制目录名</button>
+    <p>${escapeHtml(t('web.clientNote'))}</p>
+    <button id="client-info-copy" type="button">${escapeHtml(t('web.copyFolder'))}</button>
   `
   document.body.append(popup)
   const rect = anchor.getBoundingClientRect()
@@ -332,7 +362,9 @@ function updateRestoreButtons() {
   const bind = (button: HTMLButtonElement, kind: ClientKind) => {
     const root = savedRoots[kind]
     button.disabled = busy || !root
-    button.title = root ? `恢复 ${root.name}（${clientLabel(kind)}）` : `未记住${clientLabel(kind)}目录`
+    const client = clientLabel(kind)
+    button.textContent = `↩️ ${t('shared.restore', { client })} ${kind === 'steam' ? '🌍' : '🏮'}`
+    button.title = root ? t('shared.restore', { client: `${root.name} (${client})` }) : t('shared.noSaved', { client })
   }
   bind(restoreSteam, 'steam')
   bind(restoreNetease, 'netease')
@@ -349,7 +381,7 @@ function formatBytes(bytes: number) {
 function renderDetails() {
   const loading = modelTransitionStage !== undefined
   modelInfo.hidden = !loading && detailValues.size === 0
-  detailSummary.textContent = detailSummaryText
+  detailSummary.textContent = formatMessage(detailSummaryText)
   copyInfoButton.disabled = selectedEntry === undefined || loading
   detailInfoHeader.hidden = loading
   detailLoadingHeader.hidden = !loading
@@ -362,22 +394,22 @@ function renderDetails() {
     if (!value) continue
     const item = document.createElement('div')
     if (key === 'relativePath' || key === 'browserPath' || key === 'texturePath') item.className = 'detail-path'
-    const label = document.createElement('dt'); label.textContent = detailLabels[key]
-    const content = document.createElement('dd'); content.textContent = value; content.title = value
+    const label = document.createElement('dt'); label.textContent = t(detailLabels[key])
+    const content = document.createElement('dd'); content.textContent = formatMessage(value); content.title = content.textContent
     item.append(label, content)
     nodes.push(item)
   }
   details.replaceChildren(...nodes)
 }
 
-function updateModelTransition(stage: string) {
+function updateModelTransition(stage: Message) {
   modelTransitionStage = stage
-  selectionLoadingStage.textContent = stage
-  detailLoadingStage.textContent = stage
-  stageLoadingStage.textContent = stage
+  selectionLoadingStage.textContent = formatMessage(stage)
+  detailLoadingStage.textContent = formatMessage(stage)
+  stageLoadingStage.textContent = formatMessage(stage)
 }
 
-function beginModelTransition(stage: string) {
+function beginModelTransition(stage: Message) {
   updateModelTransition(stage)
   selectionInfo.hidden = true
   selectionLoading.hidden = false
@@ -395,9 +427,9 @@ function endModelTransition() {
   updateBusyUi()
 }
 
-function setDetails(values: Partial<Record<DetailKey, string>>, replace = false) {
+function setDetails(values: Partial<Record<DetailKey, Message>>, replace = false) {
   if (replace) detailValues = new Map()
-  for (const [key, value] of Object.entries(values) as [DetailKey, string | undefined][]) {
+  for (const [key, value] of Object.entries(values) as [DetailKey, Message | undefined][]) {
     if (value) detailValues.set(key, value)
     else detailValues.delete(key)
   }
@@ -406,12 +438,12 @@ function setDetails(values: Partial<Record<DetailKey, string>>, replace = false)
 
 function showSelectedDetails(entry: MeshEntry) {
   const parts = entry.path.split('/')
-  const packageName = parts[0] || '未知'
-  const directory = parts.slice(1, -1).join('/') || '资源包根目录'
+  const packageName = parts[0] || msg('shared.unknown')
+  const directory = parts.slice(1, -1).join('/') || msg('web.rootDirectory')
   const rootName = activeRootName()
-  selectedFileInfo = undefined; currentGeometryInfo = undefined; currentMaterialInfo = undefined; currentMaterialStatus = '等待渲染'; detailSummaryText = '已选择，等待渲染'
+  selectedFileInfo = undefined; currentGeometryInfo = undefined; currentMaterialInfo = undefined; currentMaterialStatus = msg('shared.waitRender'); detailSummaryText = msg('shared.selectedWaiting')
   setDetails({
-    package: packageName, directory, format: '.mesh', relativePath: entry.path, materialStatus: '等待渲染',
+    package: packageName, directory, format: '.mesh', relativePath: entry.path, materialStatus: currentMaterialStatus,
     browserPath: `${rootName}/data/assets/${entry.path}`,
   }, true)
   void entry.handle.getFile().then((file) => {
@@ -423,23 +455,22 @@ function showSelectedDetails(entry: MeshEntry) {
 
 function showMeshDetails(diagnostics: ReturnType<typeof meshDiagnostics>) {
   currentGeometryInfo = diagnostics
-  detailSummaryText = `${diagnostics.vertices.toLocaleString()} 顶点 · ${diagnostics.faces.toLocaleString()} 三角面 · ${diagnostics.uvCount.toLocaleString()} UV`
+  detailSummaryText = msg('shared.detailsSummary', { vertices: diagnostics.vertices.toLocaleString(), faces: diagnostics.faces.toLocaleString(), detail: `${diagnostics.uvCount.toLocaleString()} UV` })
   setDetails({
-    version: diagnostics.version, animated: diagnostics.animated ? '包含' : '不包含',
+    version: diagnostics.version, animated: msg(diagnostics.animated ? 'web.hasAnimation' : 'web.noAnimation'),
     vertices: diagnostics.vertices.toLocaleString(), faces: diagnostics.faces.toLocaleString(), uvs: diagnostics.uvCount.toLocaleString(),
   })
 }
 
 function showMaterialDetails(resolved: ResolvedTexture) {
-  currentMaterialStatus = '贴图已加载'
+  currentMaterialStatus = msg('shared.textureLoaded')
   currentMaterialInfo = {
-    status: currentMaterialStatus, source: resolved.source, materialName: resolved.materialName, shader: resolved.shader,
+    status: formatMessage(currentMaterialStatus), source: resolved.source, materialName: resolved.materialName, shader: resolved.shader,
     diffuseTexture: resolved.diffuseTex, imageSource: resolved.imageSource, textureRelativePath: resolved.relativePath,
     textureFile: describeFile(resolved.file),
   }
-  detailSummaryText = `${detailSummaryText.split(' · 贴图')[0]} · 贴图已加载`
   setDetails({
-    materialStatus: '贴图已加载', materialSource: resolved.source, shader: resolved.shader || '未声明', texture: resolved.diffuseTex,
+    materialStatus: currentMaterialStatus, materialSource: resolved.source, shader: resolved.shader || msg('web.undeclared'), texture: resolved.diffuseTex,
     texturePath: resolved.relativePath,
   })
 }
@@ -463,7 +494,7 @@ function rendererInfo(): RendererInfo {
 function updateCopyInfoButton(copied = false) {
   copyInfoButton.replaceChildren(
     createIcon(copied ? Check : Copy, { width: 15, height: 15, 'aria-hidden': 'true' }),
-    copied ? '已复制 JSON' : '复制模型信息',
+    t(copied ? 'shared.jsonDone' : 'shared.copyInfo'),
   )
 }
 
@@ -481,7 +512,7 @@ copyInfoButton.addEventListener('click', async (event) => {
   try {
     const json = JSON.stringify(buildModelInfo({
       rootName: activeRootName(), entryPath: selectedEntry.path, file: selectedFileInfo,
-      geometry: currentGeometryInfo, material: currentMaterialInfo, materialStatus: currentMaterialStatus, renderer: rendererInfo(),
+      geometry: currentGeometryInfo, material: currentMaterialInfo, materialStatus: formatMessage(currentMaterialStatus), renderer: rendererInfo(),
     }), null, 2)
     await writeClipboard(json); updateCopyInfoButton(true); window.setTimeout(() => updateCopyInfoButton(false), 1600)
     log.info('model', 'info_copied', 'Model information JSON copied', { path: selectedEntry.path })
@@ -491,12 +522,12 @@ updateCopyInfoButton()
 type ThemeMode = 'system' | 'light' | 'dark'
 let themeMode = (localStorage.getItem('sky-model-viewer-theme') as ThemeMode | null) ?? 'system'
 const systemTheme = matchMedia('(prefers-color-scheme: dark)')
-function applyTheme() { const dark = themeMode === 'dark' || (themeMode === 'system' && systemTheme.matches); const background = new THREE.Color(dark ? 0x202124 : 0xf7f8fa); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; themeButton.textContent = themeMode === 'system' ? '🖥️ 跟随系统' : themeMode === 'light' ? '☀️ 浅色模式' : '🌙 深色模式'; scene.background = background; comparisonScenes.forEach((item) => { item.background = background }) }
+function applyTheme() { const dark = themeMode === 'dark' || (themeMode === 'system' && systemTheme.matches); const background = new THREE.Color(dark ? 0x202124 : 0xf7f8fa); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; themeButton.textContent = themeMode === 'system' ? `🖥️ ${t('shared.systemTheme')}` : themeMode === 'light' ? `☀️ ${t('shared.lightTheme')}` : `🌙 ${t('shared.darkTheme')}`; scene.background = background; comparisonScenes.forEach((item) => { item.background = background }) }
 themeButton.addEventListener('click', () => { themeMode = themeMode === 'system' ? 'light' : themeMode === 'light' ? 'dark' : 'system'; localStorage.setItem('sky-model-viewer-theme', themeMode); applyTheme() })
 systemTheme.addEventListener('change', () => { if (themeMode === 'system') applyTheme() }); applyTheme()
 type FontMode = 'design' | 'system'
 let fontMode = (localStorage.getItem('sky-model-viewer-font') as FontMode | null) ?? 'design'
-function applyFont() { document.documentElement.dataset.font = fontMode; fontButton.textContent = fontMode === 'design' ? '🔤 设计字体' : '🔤 系统字体' }
+function applyFont() { document.documentElement.dataset.font = fontMode; fontButton.textContent = `🔤 ${t(fontMode === 'design' ? 'shared.designFont' : 'shared.systemFont')}` }
 fontButton.addEventListener('click', () => { fontMode = fontMode === 'design' ? 'system' : 'design'; localStorage.setItem('sky-model-viewer-font', fontMode); applyFont() })
 applyFont()
 showArrows.checked = true
@@ -528,7 +559,8 @@ function hideNotification() {
 }
 
 let notificationVersion = 0
-function showNotification(message: string, severity: NotificationSeverity) {
+let refreshNotification: (() => void) | undefined
+function showNotification(message: Message, severity: NotificationSeverity) {
   if (notificationTimer !== undefined) window.clearTimeout(notificationTimer)
   notificationTimer = undefined
   notificationVersion++
@@ -537,9 +569,9 @@ function showNotification(message: string, severity: NotificationSeverity) {
   notification.setAttribute('role', severity === 'error' ? 'alert' : 'status')
   if (severity === 'progress') notification.append(createSpinner())
   else notification.append(createIcon(severity === 'success' ? Check : X, { width: 16, height: 16, 'aria-hidden': 'true' }))
-  const text = document.createElement('span'); text.textContent = message; notification.append(text)
+  const text = document.createElement('span'); refreshNotification = () => { text.textContent = formatMessage(message) }; refreshNotification(); notification.append(text)
   if (severity === 'warning' || severity === 'error') {
-    const close = document.createElement('button'); close.type = 'button'; close.className = 'notification-close'; close.setAttribute('aria-label', '关闭通知')
+    const close = document.createElement('button'); close.type = 'button'; close.className = 'notification-close'; close.dataset.i18nAttrs = 'aria-label:shared.close'; close.setAttribute('aria-label', t('shared.close'))
     close.append(createIcon(X, { width: 15, height: 15, 'aria-hidden': 'true' }))
     close.addEventListener('click', hideNotification)
     notification.append(close)
@@ -551,12 +583,12 @@ function showNotification(message: string, severity: NotificationSeverity) {
 
 function updateHeaderAction(button: HTMLButtonElement, busy: boolean, label: string) {
   button.replaceChildren()
-  if (busy) button.append(createSpinner(), '⏳ 正在索引...')
+  if (busy) button.append(createSpinner(), t('shared.indexing'))
   else button.append(label)
 }
 
 function updateRenderButton(loading: boolean) {
-  const label = document.createElement('span'); label.textContent = loading ? '正在渲染...' : '渲染选中模型'
+  const label = document.createElement('span'); label.textContent = t(loading ? 'shared.rendering' : 'shared.render')
   renderButton.replaceChildren()
   if (loading) renderButton.append(createSpinner())
   renderButton.append(label)
@@ -581,13 +613,13 @@ function updateBusyUi() {
   clearButton.disabled = busy || !selectedEntry
   for (const button of modeButtons) button.disabled = loadingModel || loadingColor
   modeBusy.classList.toggle('is-active', loadingColor)
-  updateHeaderAction(choose, indexing && indexSource === 'choose', '📁 选择 Sky 安装目录')
+  updateHeaderAction(choose, indexing && indexSource === 'choose', `📁 ${t('shared.choose')}`)
   updateRenderButton(loadingModel)
-  if (indexing) install.textContent = '⏳ 正在加载...'
-  else if (clientKind) install.textContent = '已选择'
+  if (indexing) install.textContent = `⏳ ${t('shared.loading')}`
+  else if (clientKind) install.textContent = t('shared.selected')
 }
 
-function beginOperation(kind: OperationKind, message: string, source?: 'choose' | 'restore' | 'startup') {
+function beginOperation(kind: OperationKind, message: Message, source?: 'choose' | 'restore' | 'startup') {
   const token = operationGate.begin(kind)
   indexSource = kind === 'index' ? source : undefined
   updateBusyUi()
@@ -595,12 +627,12 @@ function beginOperation(kind: OperationKind, message: string, source?: 'choose' 
   return token
 }
 
-function updateOperation(token: OperationToken, message: string) {
+function updateOperation(token: OperationToken, message: Message) {
   if (!operationGate.isCurrent(token)) return
   showNotification(message, 'progress')
 }
 
-function completeOperation(token: OperationToken, message: string, severity: Exclude<NotificationSeverity, 'progress'>) {
+function completeOperation(token: OperationToken, message: Message, severity: Exclude<NotificationSeverity, 'progress'>) {
   if (!operationGate.finish(token)) return false
   indexSource = undefined
   updateBusyUi()
@@ -611,7 +643,8 @@ function completeOperation(token: OperationToken, message: string, severity: Exc
 function nextAnimationFrame() { return new Promise<void>((resolve) => requestAnimationFrame(() => resolve())) }
 
 updateBusyUi()
-clearButton.append(createIcon(Eraser, { width: 16, height: 16, 'aria-hidden': 'true' }), '清空选择与预览')
+const clearLabel = document.createElement('span'); clearLabel.dataset.i18n = 'shared.clear'; clearLabel.textContent = t('shared.clear')
+clearButton.append(createIcon(Eraser, { width: 16, height: 16, 'aria-hidden': 'true' }), clearLabel)
 function frame() {
   controls.update()
   const textureFrame = pendingTextureFrame
@@ -724,9 +757,9 @@ async function saveLastClient(kind: ClientKind) {
 }
 async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 'restore' | 'startup', knownKind?: ClientKind) {
   const started = performance.now()
-  const operation = beginOperation('index', '正在索引 Sky 资源...', source)
+  const operation = beginOperation('index', msg('shared.indexing'), source)
   try {
-    progress.textContent = '正在索引...'
+    setProgress(msg('shared.indexing'))
     await nextAnimationFrame()
     const kind = knownKind ?? await detectClient(root)
     neteaseDispose?.(); neteaseDispose = undefined
@@ -754,8 +787,8 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
       else objectEntries.push(entry)
       visited++
       if (visited % 250 === 0) {
-        const message = `已发现 ${entries.length.toLocaleString()} 个模型`
-        progress.textContent = message
+        const message = msg('shared.indexed', { count: entries.length.toLocaleString() })
+        setProgress(message)
         updateOperation(operation, message)
         await nextAnimationFrame()
       }
@@ -769,12 +802,12 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
     page = 1
     renderList()
     void buildMeshIconSet()
-    progress.textContent = ''
+    setProgress('')
     log.info('assets', 'index_complete', 'Sky assets indexed', { root: root.name, kind, meshes: entries.length, objectFiles: objectEntries.length, milliseconds: performance.now() - started })
-    completeOperation(operation, `已索引 ${entries.length.toLocaleString()} 个模型`, 'success')
+    completeOperation(operation, msg('shared.indexed', { count: entries.length.toLocaleString() }), 'success')
   } catch (error) {
-    const message = error instanceof DOMException && error.name === 'AbortError' ? '索引已取消' : '请选择包含 Sky.exe 以及 data/assets（国际服）或 pak/initial.pak（网易国服）的目录'
-    progress.textContent = message
+    const message = msg(error instanceof DOMException && error.name === 'AbortError' ? 'web.cancelled' : 'shared.invalidDirectory')
+    setProgress(message)
     log.error('assets', 'index_failed', 'Sky asset indexing failed', { root: root.name }, error)
     completeOperation(operation, message, 'error')
   }
@@ -793,14 +826,14 @@ choose.addEventListener('click', async () => {
     await saveLastClient(kind).catch(() => undefined)
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return
-    progress.textContent = '请选择包含 Sky.exe 以及 data/assets 或 pak/initial.pak 的目录'
-    showNotification(progress.textContent, 'error')
+    setProgress(msg('shared.invalidDirectory'))
+    showNotification(msg('shared.invalidDirectory'), 'error')
   }
 })
 indexButton.addEventListener('click', async () => {
   if (operationGate.current) return
   if (!clientKind || !savedRoots[clientKind]) {
-    showNotification('请先选择 Sky 安装目录', 'warning')
+    showNotification(msg('shared.noClient'), 'warning')
     return
   }
   await indexRoot(savedRoots[clientKind]!, 'restore', clientKind)
@@ -815,27 +848,25 @@ async function restoreSavedRoot(kind: ClientKind, requestAccess: boolean) {
   const root = savedRoots[kind]
   const label = clientLabel(kind)
   if (!root) {
-    showNotification(`未记住${label}目录`, 'warning')
+    showNotification(msg('shared.noSaved', { client: label }), 'warning')
     return
   }
   try {
     const permission = await root.queryPermission({ mode: 'read' })
     if (permission !== 'granted' && (!requestAccess || await root.requestPermission({ mode: 'read' }) !== 'granted')) {
-      install.textContent = `已记住${label}目录，点击恢复以授权`
-      showNotification(`需要授权才能恢复${label}目录`, 'warning')
+      showNotification(msg('web.permissionNeeded', { client: clientLabel(kind) }), 'warning')
       return
     }
     await root.getFileHandle('Sky.exe')
     const detected = await detectClient(root)
     if (detected !== kind) {
-      showNotification(`该目录检测为${clientLabel(detected)}，请使用对应恢复按钮`, 'error')
+      showNotification(msg('shared.clientMismatch', { client: clientLabel(detected) }), 'error')
       return
     }
     await indexRoot(root, requestAccess ? 'restore' : 'startup', kind)
     await saveLastClient(kind).catch(() => undefined)
   } catch {
-    install.textContent = `${label}目录不可用，请重新选择`
-    showNotification(`${label}目录不可用，请重新选择`, 'error')
+    showNotification(msg('web.folderUnavailable', { client: clientLabel(kind) }), 'error')
   }
 }
 void readSavedRoots().then(async ({ roots, last }) => {
@@ -901,7 +932,7 @@ function openIconModel(entry: OutfitEntry) {
   if (operationGate.current) return
   const mesh = findMeshEntry(entries, entry)
   if (!mesh) {
-    showNotification(`没有找到 ${entry.name} 对应的模型文件`, 'error')
+    showNotification(msg('shared.iconMissingModel', { name: entry.name }), 'error')
     return
   }
   const button = [...list.querySelectorAll<HTMLButtonElement>('.mesh')]
@@ -950,7 +981,7 @@ function renderPagination(totalPages: number, total: number) {
       continue
     }
     target.hidden = false
-    target.append(pageButton('上一页', page - 1, page <= 1))
+    target.append(pageButton(t('shared.previous'), page - 1, page <= 1))
     for (const item of pageSequence(page, totalPages)) {
       if (item === '…') {
         const gap = document.createElement('span')
@@ -961,8 +992,15 @@ function renderPagination(totalPages: number, total: number) {
         target.append(pageButton(String(item), item, false, item === page))
       }
     }
-    target.append(pageButton('下一页', page + 1, page >= totalPages))
+    target.append(pageButton(t('shared.next'), page + 1, page >= totalPages))
   }
+}
+
+let matchingCount = 0
+function updateListLabels() {
+  const pages = Math.max(1, Math.ceil(matchingCount / pageSize))
+  count.textContent = assets ? t(onlyIcons.checked ? 'shared.iconPage' : 'shared.page', { page, pages, count: matchingCount.toLocaleString() }) : t('shared.noIndex')
+  renderPagination(pages, matchingCount)
 }
 
 function renderList() {
@@ -974,11 +1012,8 @@ function renderList() {
   page = Math.min(Math.max(1, page), totalPages)
   const start = (page - 1) * pageSize
   shownEntries = matches.slice(start, start + pageSize)
-  const noun = onlyIcons.checked ? '个有图标模型' : '个模型'
-  count.textContent = matches.length
-    ? `第 ${page} / ${totalPages} 页 · 共 ${matches.length.toLocaleString()} ${noun}`
-    : `0 ${noun}`
-  renderPagination(totalPages, matches.length)
+  matchingCount = matches.length
+  updateListLabels()
   meshIconObserver?.disconnect()
   list.replaceChildren(...shownEntries.map((entry) => {
     const button = document.createElement('button')
@@ -1033,7 +1068,7 @@ async function buildMeshIconSet() {
 function select(entry: MeshEntry, selected?: HTMLButtonElement) {
   if (operationGate.current) return
   const changed = selectedEntry !== entry
-  document.querySelector('.mesh.selected')?.classList.remove('selected'); selected?.classList.add('selected'); selectedEntry = entry; title.textContent = entry.path.split('/').pop()!.replace(/\.mesh$/i, ''); meta.textContent = '已选择，等待渲染'; showSelectedDetails(entry); updateBusyUi(); void updateModelIcon(entry)
+  document.querySelector('.mesh.selected')?.classList.remove('selected'); selected?.classList.add('selected'); selectedEntry = entry; title.textContent = entry.path.split('/').pop()!.replace(/\.mesh$/i, ''); setMeta(msg('shared.selectedWaiting')); showSelectedDetails(entry); updateBusyUi(); void updateModelIcon(entry)
   if (changed && autoRender.checked) renderSelection()
 }
 function renderSelection() { if (selectedEntry && !operationGate.current) void load(selectedEntry) }
@@ -1060,8 +1095,8 @@ document.addEventListener('keydown', (event) => {
 })
 async function load(entry: MeshEntry) {
   const request = ++renderRequest, started = performance.now(); colorAbort?.abort(); colorAbort = undefined; colorRequest++
-  const operation = beginOperation('render', `正在加载 ${entry.path.split('/').pop()!.replace(/\.mesh$/i, '')}...`)
-  beginModelTransition('正在读取模型...')
+  const operation = beginOperation('render', msg('shared.loadingNamed', { name: entry.path.split('/').pop()!.replace(/\.mesh$/i, '') }))
+  beginModelTransition(msg('shared.readingMesh'))
   log.info('mesh', 'load_begin', 'Starting model load', { request, path: entry.path })
   try {
     await nextAnimationFrame()
@@ -1069,8 +1104,8 @@ async function load(entry: MeshEntry) {
     log.debug('mesh', 'file_read_begin', 'Reading model file', { request, path: entry.path, bytes: file.size })
     selectedFileInfo = describeFile(file)
     const buffer = await file.arrayBuffer()
-    updateModelTransition('正在解析模型...')
-    updateOperation(operation, '正在解析模型...')
+    updateModelTransition(msg('shared.parsingMesh'))
+    updateOperation(operation, msg('shared.parsingMesh'))
     await nextAnimationFrame()
     const mesh = parseMesh(buffer)
     log.debug('mesh', 'file_parse_complete', 'Model file parsed', { request, path: entry.path, milliseconds: performance.now() - started })
@@ -1080,24 +1115,24 @@ async function load(entry: MeshEntry) {
     showMeshDetails(diagnostics)
     setDetails({ size: formatBytes(file.size), modified: new Date(file.lastModified).toLocaleString('zh-CN') })
     log.info('mesh', 'parse_complete', 'Mesh parsed', { path: entry.path, bytes: file.size, milliseconds: performance.now() - started, ...diagnostics })
-    meta.textContent = `${diagnostics.vertices.toLocaleString()} 顶点，${diagnostics.faces.toLocaleString()} 面`
+    setMeta(msg('shared.detailsSummary', { vertices: diagnostics.vertices.toLocaleString(), faces: diagnostics.faces.toLocaleString(), detail: `${diagnostics.uvCount.toLocaleString()} UV` }))
     empty.hidden = true
     let colorLoaded = true
     if (mode === 'color' || mode === 'triple-x' || mode === 'triple-y') {
-      updateModelTransition('正在读取贴图...')
-      updateOperation(operation, '正在读取贴图...')
+      updateModelTransition(msg('shared.readingTexture'))
+      updateOperation(operation, msg('shared.readingTexture'))
       colorLoaded = await applyColor(entry, operation)
     }
     if (request !== renderRequest) return
     endModelTransition()
-    const message = colorLoaded ? `已加载 ${entry.path.split('/').pop()!.replace(/\.mesh$/i, '')}` : '模型已加载，贴图不可用'
+    const message = colorLoaded ? msg('shared.loaded', { name: entry.path.split('/').pop()!.replace(/\.mesh$/i, '') }) : msg('shared.textureMissing')
     completeOperation(operation, message, colorLoaded ? 'success' : 'warning')
   } catch (error) {
     if (request !== renderRequest || error instanceof DOMException && error.name === 'AbortError') return
-    const message = error instanceof Error ? error.message : '模型解析失败'
-    meta.textContent = message
+    const message = error instanceof Error ? error.message : String(error)
+    setMeta(msg('shared.loadFailed', { error: message }))
     log.error('mesh', 'render_failed', 'Mesh rendering failed', { path: entry.path }, error)
-    completeOperation(operation, `加载失败: ${message}`, 'error')
+    completeOperation(operation, msg('shared.loadFailed', { error: message }), 'error')
   } finally {
     if (request === renderRequest) endModelTransition()
   }
@@ -1147,41 +1182,41 @@ modeButtons.forEach((button) => button.addEventListener('click', () => setMode(b
 async function applyColor(entry: MeshEntry, parentOperation?: OperationToken) {
   if (!current || !currentData || !materialResolver || renderedEntry !== entry) return false
   if (coloredEntry === entry) return true
-  const operation = parentOperation ?? beginOperation('color', '正在读取贴图...')
+  const operation = parentOperation ?? beginOperation('color', msg('shared.readingTexture'))
   const ownsOperation = parentOperation === undefined
   colorAbort?.abort(); const abort = new AbortController(); colorAbort = abort
-  const request = ++colorRequest; currentMaterialStatus = '正在解析贴图材质'; meta.textContent = '正在读取贴图...'; setDetails({ materialStatus: currentMaterialStatus })
+  const request = ++colorRequest; currentMaterialStatus = msg('shared.readingTexture'); setMeta(currentMaterialStatus); setDetails({ materialStatus: currentMaterialStatus })
   log.info('material', 'color_begin', 'Starting color material load', { request, path: entry.path })
   try {
     const resolved = await materialResolver.resolveTexture(entry, { signal: abort.signal, onProgress: ({ current, total }) => {
       if (request !== colorRequest) return
-      const message = `正在搜索对象材质 ${current.toLocaleString()} / ${total.toLocaleString()}...`
-      meta.textContent = message
+      const message = msg('shared.materialSearch', { current: current.toLocaleString(), total: total.toLocaleString() })
+      setMeta(message)
       updateOperation(operation, message)
       if (parentOperation) updateModelTransition(message)
     } })
     log.info('material', 'resolved', 'Material texture resolved', { path: entry.path, source: resolved.source, materialName: resolved.materialName, shader: resolved.shader, diffuseTex: resolved.diffuseTex, imageSource: resolved.imageSource, texturePath: resolved.relativePath, textureBytes: resolved.file.size })
     const texture = await textureFromFile(resolved.file, (message) => {
       if (request !== colorRequest || renderedEntry !== entry) return
-      meta.textContent = message
+      setMeta(message)
       updateOperation(operation, message)
       if (parentOperation) updateModelTransition(message)
-      log.debug('texture', 'progress', message, { request, path: entry.path, texturePath: resolved.relativePath })
+      log.debug('texture', 'progress', formatMessage(message), { request, path: entry.path, texturePath: resolved.relativePath })
     }, abort.signal)
     if (request !== colorRequest || renderedEntry !== entry) { texture.dispose(); return false }
     log.debug('material', 'texture_ready', 'Color texture is ready for material binding', { request, path: entry.path, texturePath: resolved.relativePath, textureType: texture.constructor.name })
     currentTexture?.dispose(); currentTexture = texture; coloredEntry = entry
-    meta.textContent = '正在应用贴图材质...'
+    setMeta(msg('shared.readingTexture'))
     pendingTextureFrame = { request, path: entry.path, started: performance.now(), renderStarted: false }
     updateMaterial()
-    showMaterialDetails(resolved); meta.textContent = `${resolved.shader || resolved.source} · ${resolved.diffuseTex} · 贴图已加载`
+    showMaterialDetails(resolved); setMeta(msg('shared.loaded', { name: `${resolved.shader || resolved.source} · ${resolved.diffuseTex}` }))
     log.info('material', 'color_complete', 'Color material is ready for first-frame upload', { request, path: entry.path, texturePath: resolved.relativePath })
-    if (ownsOperation) completeOperation(operation, '贴图已加载', 'success')
+    if (ownsOperation) completeOperation(operation, msg('shared.textureLoaded'), 'success')
     return true
   } catch (error) {
     if (request !== colorRequest || error instanceof DOMException && error.name === 'AbortError') return false
-    const message = error instanceof Error ? error.message : '贴图加载失败'
-    currentMaterialStatus = message; currentMaterialInfo = undefined; updateMaterial(); meta.textContent = message; setDetails({ materialStatus: message, materialSource: undefined, shader: undefined, texture: undefined, texturePath: undefined }); log.error('texture', 'color_failed', 'Color texture loading failed', { path: entry.path }, error)
+    const message = msg('shared.textureFailed', { error: error instanceof Error ? error.message : String(error) })
+    currentMaterialStatus = message; currentMaterialInfo = undefined; updateMaterial(); setMeta(message); setDetails({ materialStatus: message, materialSource: undefined, shader: undefined, texture: undefined, texturePath: undefined }); log.error('texture', 'color_failed', 'Color texture loading failed', { path: entry.path }, error)
     if (ownsOperation) completeOperation(operation, message, 'warning')
     return false
   } finally { if (colorAbort === abort) colorAbort = undefined }
@@ -1198,22 +1233,60 @@ function clearSelection(force = false) {
   selectedFileInfo = undefined
   currentGeometryInfo = undefined
   currentMaterialInfo = undefined
-  currentMaterialStatus = '等待渲染'
-  detailSummaryText = '已选择，等待渲染'
+  currentMaterialStatus = msg('shared.waitRender')
+  detailSummaryText = msg('shared.selectedWaiting')
   selectedEntry = undefined
   modelIconRequest += 1
   modelIcon.textContent = '❓'
   document.querySelector('.mesh.selected')?.classList.remove('selected')
-  title.textContent = '未选择模型'
-  meta.textContent = ''
+  title.textContent = t('shared.noModel')
+  setMeta('')
   detailValues.clear()
   renderDetails()
   empty.hidden = false
-  empty.textContent = '选择左侧模型后点击渲染'
   copyInfoButton.disabled = true
   updateCopyInfoButton(false)
   updateBusyUi()
 }
+
+let metaMessage: Message = ''
+let progressMessage: Message = ''
+function setMeta(message: Message) { metaMessage = message; meta.textContent = formatMessage(message) }
+function setProgress(message: Message) { progressMessage = message; progress.textContent = formatMessage(message) }
+
+function refreshLanguage() {
+  applyLocale()
+  updateClientBadge(clientKind)
+  updateSavedSummary()
+  updateBusyUi()
+  updateListLabels()
+  applyTheme()
+  applyFont()
+  updateCopyInfoButton()
+  if (!selectedEntry) title.textContent = t('shared.noModel')
+  setMeta(metaMessage)
+  setProgress(progressMessage)
+  if (modelTransitionStage) updateModelTransition(modelTransitionStage)
+  renderDetails()
+  refreshNotification?.()
+  refreshAbout()
+  refreshIconLocale?.()
+}
+languagePopup.addEventListener('beforetoggle', (event) => {
+  if (event.newState !== 'open') return
+  const anchor = languageButton.getBoundingClientRect()
+  languagePopup.style.top = `${anchor.bottom + 6}px`
+  languagePopup.style.left = `${Math.max(8, anchor.left)}px`
+})
+for (const button of localeButtons) button.addEventListener('click', () => {
+  const id = button.dataset.locale!
+  saveLocale(id)
+  markLocale(id)
+  languagePopup.hidePopover()
+  languageButton.focus()
+  refreshLanguage()
+})
+refreshLanguage()
 
 window.addEventListener('pagehide', () => {
   materialResolver?.dispose()

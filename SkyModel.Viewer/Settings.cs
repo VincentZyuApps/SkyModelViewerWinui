@@ -21,6 +21,7 @@ internal sealed class ViewerSettings
     public bool AutoRenderOnSelection { get; set; } = true;
     public bool OnlyShowIcons { get; set; }
     public bool DesignFont { get; set; } = true;
+    public string Locale { get; set; } = "zh-CN";
     public bool InvertHorizontalOrbit { get; set; }
     public bool InvertVerticalOrbit { get; set; }
     public int AutoRenderVersion { get; set; }

@@ -1,0 +1,176 @@
+shared:
+  about: 關於 Sky Model Viewer
+  aboutShort: 關於
+  project: 專案首頁
+  fullNotice: 完整使用聲明
+  disclaimer: 本專案是獨立的非官方本機檢視器，與 thatgamecompany 無隸屬、贊助、認可或合作關係。兩端僅讀取使用者已有的本機檔案，儲存庫和發行套件不包含遊戲資源。遊戲名稱、商標和資源歸各自權利人所有。請僅使用有權存取的檔案。
+  choose: 選擇 Sky 安裝目錄
+  index: 建立資源索引
+  icons: 本機圖示索引
+  designFont: 設計字型
+  systemFont: 系統字型
+  systemTheme: 跟隨系統
+  lightTheme: 淺色模式
+  darkTheme: 深色模式
+  clientInfo: 目前 Sky 用戶端資訊
+  steam: TGC 國際服
+  netease: 網易國服
+  noClient: 未選擇 Sky 安裝目錄
+  notSelected: 未選擇
+  notLoaded: 未載入
+  selected: 已選擇
+  remembered: '已記住：{names}'
+  restore: '還原 {client}'
+  noSaved: '未記住 {client} 目錄'
+  indexing: 正在建立資源索引…
+  loading: 正在載入…
+  indexed: '已索引 {count} 個模型'
+  noIndex: 未載入索引
+  perPage: 每頁顯示
+  autoLoad: 自動載入上次的用戶端
+  autoRender: 切換後立即算繪
+  onlyIcons: 只顯示有圖示的模型
+  filter: 篩選模型名稱或路徑
+  previous: 上一頁
+  next: 下一頁
+  page: '第 {page} / {pages} 頁 · 共 {count} 個模型'
+  iconPage: '第 {page} / {pages} 頁 · 共 {count} 個有圖示的模型'
+  noModel: 未選擇模型
+  chooseModel: 選擇模型以預覽
+  switching: 正在切換模型
+  readingMesh: 正在讀取模型…
+  parsingMesh: 正在解析模型…
+  readingTexture: 正在讀取貼圖…
+  render: 算繪選取的模型
+  rendering: 正在算繪…
+  clear: 清除
+  clearTip: 取消選取模型並清除預覽
+  white: 白模
+  color: 貼圖
+  wire: 線框
+  compareH: 三欄左右
+  compareV: 三欄上下
+  arrows: 方向箭頭
+  invertH: 反轉水平旋轉
+  invertV: 反轉垂直旋轉
+  mouseHint: 左鍵拖曳平移 · 中鍵拖曳旋轉 · 滾輪縮放
+  modelInfo: 模型資訊
+  modelIcon: 模型圖示
+  copyInfo: 複製模型資訊
+  copyInfoTip: 將完整模型資訊複製為 JSON
+  waitRender: 等待算繪
+  selectedWaiting: 已選擇，等待算繪
+  detailsHint: 選擇模型後顯示詳細資訊
+  detailsLoading: 模型資訊將在載入完成後顯示
+  detailsSummary: '{vertices} 個頂點 · {faces} 個三角面 · {detail}'
+  category: 分類
+  vertices: 頂點
+  faces: 三角面
+  relativePath: 資源相對路徑
+  material: 材質
+  localIcons: 本機圖示
+  iconFilter: 篩選名稱 / 類型 / 季節
+  close: 關閉
+  loadIconModel: 點擊載入對應的模型
+  copyJson: 📋 複製 JSON
+  copyImage: 🖼️ 複製圖片
+  saveImage: 💾 儲存圖片
+  iconsLoading: 正在讀取用戶端圖示資源…
+  iconsFailed: '本機圖示解析失敗：{error}'
+  iconLimit: '目前顯示前 {count} 個，可繼續篩選'
+  iconMissingModel: '找不到 {name} 對應的模型檔案'
+  noIconImage: 圖示尚未算繪完成
+  jsonCopied: '已複製 JSON：{name}'
+  imageCopied: '已複製圖片：{name}'
+  imageSaved: '已儲存圖片：{name}'
+  jsonFailed: '無法複製 JSON：{error}'
+  copyImageFailed: '無法複製圖片：{error}'
+  saveImageFailed: '無法儲存圖片：{error}'
+  gameVersion: 遊戲版本
+  build: 組建編號
+  branch: 分支
+  channel: 通道
+  environment: 環境
+  loadingNamed: '正在載入 {name}…'
+  loaded: '已載入 {name}'
+  loadFailed: '載入失敗：{error}'
+  textureLoaded: 貼圖已載入
+  textureMissing: 模型已載入，貼圖無法使用
+  unknown: 未知
+  iconCount: '顯示 {count} 個圖示'
+  textureFailed: '貼圖載入失敗：{error}'
+  materialSearch: '正在搜尋物件材質 {current} / {total}…'
+  clientMismatch: '此目錄偵測為 {client}，請使用對應的還原按鈕'
+  invalidDirectory: 請選擇包含 Sky.exe 以及 data/assets（國際服）或 pak/initial.pak（網易國服）的目錄
+  jsonDone: 已複製 JSON
+  noIconMapping: 用戶端沒有可用的本機圖示對應表。
+native:
+  indexFailed: '建立索引失敗：{error}'
+  preparingRender: 正在準備算繪資料…
+  modelFailed: 模型載入失敗
+  clayFallback: 改用白模
+  dropped: '{count}（捨棄 {dropped}）'
+  notFound: 找不到
+  linear: 線性
+  point: 點取樣
+  repeat: 重複
+  clamp: 夾制
+  flip: 翻轉 V
+  keepV: 保留 V
+  waitD3D: 等待 D3D11
+  pickerFailed: '無法開啟檔案選擇器：{error}'
+  previewCleared: 已清除模型選取與預覽
+  noMaterial: 找不到相關材質或 diffuseTex
+  fallbackReason: '貼圖模式改用白模：{error}'
+  copyInfoFailed: '無法複製模型資訊：{error}'
+  rendererFailed: '無法初始化 D3D11 算繪器：{error}'
+  pickerTitle: 尋找 Sky.exe
+  copyDisplay: 複製顯示診斷
+  displayCopied: 已複製顯示診斷。
+  displayCopyFailed: 無法複製顯示診斷，請重試。
+  resources: 資源與模型
+  resourcesHint: 選擇本機 Sky 資源並建立模型索引
+  models: 模型
+  searchAll: 搜尋完整索引
+  modelPath: 模型絕對路徑
+  texturePath: 貼圖絕對路徑
+  sampler: 取樣
+  device: 算繪裝置
+  ready: 就緒
+  copyPath: 複製絕對路徑
+  pathCopied: 已複製安裝目錄絕對路徑
+  openFolder: 在檔案總管中開啟
+  fontTip: 在設計字型與系統字型之間切換
+  themeTip: 切換介面佈景主題
+  pending: 處理中
+  success: 操作完成
+  warning: 請注意
+  error: 操作失敗
+  info: 提示
+web:
+  browserPath: 瀏覽器路徑
+  clientNote: 瀏覽器不提供完整絕對路徑，請使用 WinUI 桌面版檢視與開啟目錄。
+  copyFolder: 📋 複製目錄名稱
+  package: 資源套件
+  directory: 資源目錄
+  format: 檔案格式
+  size: 檔案大小
+  modified: 修改時間
+  meshVersion: 模型版本
+  animated: 動畫資料
+  materialStatus: 材質狀態
+  materialSource: 材質來源
+  shader: 著色器
+  texturePath: 貼圖路徑
+  rootDirectory: 資源套件根目錄
+  hasAnimation: 包含
+  noAnimation: 不包含
+  undeclared: 未宣告
+  cancelled: 索引已取消
+  permissionNeeded: '需要授權才能還原 {client} 目錄'
+  folderUnavailable: '{client} 目錄無法使用，請重新選擇'
+  iconRemoteFallback: 網易國服 · 本機圖示對應表無法使用，改用 CBG 圖示庫。
+  decoderLoading: 正在載入紋理解碼模組…
+  textureDecoding: '正在解碼 {format} 貼圖 {width}×{height}…'
+  ktxHeader: 正在解析 KTX 貼圖表頭…
+  canvasTexture: '正在建立 Canvas 貼圖 {width}×{height}…'

@@ -130,6 +130,10 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     private Vector3 _pan;
     private uint _width;
     private uint _height;
+
+    internal (uint Width, uint Height)? BackBufferSize => _backBuffer is { } buffer
+        ? (buffer.Description.Width, buffer.Description.Height)
+        : null;
     private bool _disposed;
     private bool _recreating;
 

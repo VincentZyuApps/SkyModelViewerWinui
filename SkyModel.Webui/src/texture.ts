@@ -2,10 +2,11 @@ import * as THREE from 'three'
 import { decode_bc1, decode_bc3, decode_bc4, decode_bc7, initialize } from 'texture2ddecoder-wasm'
 import { log } from './logger'
 import { parseKtx, type KtxImage } from './texture-codec'
+import { msg, type Message } from './i18n'
 
 export { parseKtx, type KtxImage }
 
-export type TextureLoadProgress = (message: string) => void
+export type TextureLoadProgress = (message: Message) => void
 
 let wasmReady: Promise<void> | undefined
 
@@ -31,7 +32,7 @@ function bgraToRgba(input: Uint8Array) {
 
 async function decode(image: KtxImage, onProgress?: TextureLoadProgress, signal?: AbortSignal) {
   if (image.internalFormat === 0x8058) return image.data
-  onProgress?.('正在加载纹理解码模块...')
+  onProgress?.(msg('web.decoderLoading'))
   if (!wasmReady) {
     log.debug('texture', 'decoder_initialize_begin', 'Initializing the texture decoder')
     const wasmPath = import.meta.env.DEV ? '/__texture-decoder-wasm' : `${import.meta.env.BASE_URL}wasm`
@@ -51,7 +52,7 @@ async function decode(image: KtxImage, onProgress?: TextureLoadProgress, signal?
     : image.internalFormat === 0x83f3 ? 'BC3'
       : image.internalFormat === 0x8dbb ? 'BC4'
         : 'BC7'
-  onProgress?.(`正在解码 ${format} 贴图 ${image.width}×${image.height}...`)
+  onProgress?.(msg('web.textureDecoding', { format, width: image.width, height: image.height }))
   const decodeStarted = performance.now()
   log.debug('texture', 'decode_begin', 'Starting software texture decode', { format, width: image.width, height: image.height, compressedBytes: image.data.byteLength })
   const decoded = await decoder(image.data, image.width, image.height)
@@ -90,18 +91,18 @@ export async function textureFromFile(file: File, onProgress?: TextureLoadProgre
   const started = performance.now()
   log.debug('texture', 'load_begin', 'Loading texture file', { file: file.name, bytes: file.size, type: file.type || undefined })
   if (!file.name.toLowerCase().endsWith('.ktx')) {
-    onProgress?.('正在读取图像贴图...')
+    onProgress?.(msg('shared.readingTexture'))
     const url = URL.createObjectURL(file)
     try { const texture = await new THREE.TextureLoader().loadAsync(url); texture.colorSpace = THREE.SRGBColorSpace; return texture } finally { URL.revokeObjectURL(url) }
   }
-  onProgress?.('正在读取 KTX 贴图文件...')
+  onProgress?.(msg('shared.readingTexture'))
   const buffer = await withTimeout(file.arrayBuffer(), 15_000, '读取 KTX 贴图超时')
-  onProgress?.('正在解析 KTX 贴图头...')
+  onProgress?.(msg('web.ktxHeader'))
   const image = parseKtx(buffer)
   log.debug('texture', 'ktx_header', 'KTX header parsed', { file: file.name, bytes: file.size, width: image.width, height: image.height, internalFormat: `0x${image.internalFormat.toString(16)}`, orientation: image.orientation })
   const rgba = await decode(image, onProgress, signal)
   if (signal?.aborted) throw new DOMException('纹理解码已取消', 'AbortError')
-  onProgress?.(`正在创建 Canvas 贴图纹理 ${image.width}×${image.height}...`)
+  onProgress?.(msg('web.canvasTexture', { width: image.width, height: image.height }))
   const texture = canvasTextureFromRgba(rgba, image)
   log.info('texture', 'load_complete', 'Texture decoded into a canvas texture', { file: file.name, width: image.width, height: image.height, uploadPath: 'CanvasTexture', milliseconds: performance.now() - started })
   return texture

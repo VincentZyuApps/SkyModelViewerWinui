@@ -1,6 +1,7 @@
 import type { DirectoryHandleLike } from '../client/types'
 import type { IconImage, OutfitEntry } from './atlas'
 import { loadIconLibrary, type IconLibrary, type IconSource } from './library'
+import { applyLocale, formatMessage, msg, t, type Message } from '../i18n'
 
 type SourceGetter = () => IconSource | undefined
 
@@ -14,7 +15,7 @@ type CardTask = {
   downloadButton: HTMLButtonElement
 }
 
-export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEntry) => void): void {
+export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEntry) => void): (() => void) | undefined {
   const button = document.querySelector<HTMLButtonElement>('#icons')
   const panel = document.querySelector<HTMLElement>('#icon-panel')
   const closeButton = document.querySelector<HTMLButtonElement>('#icon-close')
@@ -28,19 +29,23 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
   let lastAssets: DirectoryHandleLike | undefined
   let request = 0
   let feedbackTimer: number | undefined
+  let statusMessages: Message[] = []
+  let feedbackMessage: Message = ''
 
   function close() {
     panel!.hidden = true
     request += 1
   }
 
-  function setStatus(text: string) {
-    status!.textContent = text
+  function setStatus(...messages: Message[]) {
+    statusMessages = messages
+    status!.textContent = messages.map(formatMessage).join(' · ')
   }
 
-  function flash(text: string, bad = false) {
+  function flash(text: Message, bad = false) {
+    feedbackMessage = text
     feedback!.hidden = false
-    feedback!.textContent = text
+    feedback!.textContent = formatMessage(text)
     feedback!.classList.toggle('bad', bad)
     window.clearTimeout(feedbackTimer)
     feedbackTimer = window.setTimeout(() => {
@@ -53,12 +58,12 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
     return value.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim() || 'icon'
   }
 
-  function actionButton(label: string, title: string, disabled = false): HTMLButtonElement {
+  function actionButton(key: string, disabled = false): HTMLButtonElement {
     const action = document.createElement('button')
     action.type = 'button'
     action.className = 'icon-action'
-    action.textContent = label
-    action.title = title
+    action.dataset.i18n = key
+    action.textContent = t(key)
     action.disabled = disabled
     return action
   }
@@ -66,7 +71,8 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
   function cardFor(entry: OutfitEntry): CardTask {
     const card = document.createElement('div')
     card.className = 'icon-card'
-    card.title = `${entry.name}｜点击加载对应模型`
+    card.dataset.i18nAttrs = 'title:shared.loadIconModel'
+    card.title = t('shared.loadIconModel')
     const art = document.createElement('span')
     art.className = 'icon-art'
     const title = document.createElement('strong')
@@ -76,9 +82,9 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
     meta.textContent = [entry.type, entry.season].filter(Boolean).join(' · ')
     const actions = document.createElement('div')
     actions.className = 'icon-actions'
-    const jsonButton = actionButton('📋 复制 JSON', '复制 JSON 信息')
-    const copyButton = actionButton('🖼️ 复制图片', '复制图片', true)
-    const downloadButton = actionButton('💾 保存图片', '保存图片', true)
+    const jsonButton = actionButton('shared.copyJson')
+    const copyButton = actionButton('shared.copyImage', true)
+    const downloadButton = actionButton('shared.saveImage', true)
     actions.append(jsonButton, copyButton, downloadButton)
     card.append(art, title, meta, actions)
 
@@ -127,16 +133,16 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
         area.remove()
         if (!copied) throw new Error('浏览器拒绝复制')
       }
-      flash(`已复制 JSON：${entry.name}`)
+      flash(msg('shared.jsonCopied', { name: entry.name }))
     } catch (error) {
-      flash(`复制 JSON 失败：${error instanceof Error ? error.message : String(error)}`, true)
+      flash(msg('shared.jsonFailed', { error: error instanceof Error ? error.message : String(error) }), true)
     }
   }
 
   async function copyImage(card: HTMLDivElement, entry: OutfitEntry) {
     const canvas = canvasFor(card)
     if (!canvas) {
-      flash('图标尚未渲染完成', true)
+      flash(msg('shared.noIconImage'), true)
       return
     }
     try {
@@ -146,16 +152,16 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
       const blob = await canvasBlob(canvas)
       if (!blob) throw new Error('图片编码失败')
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-      flash(`已复制图片：${entry.name}`)
+      flash(msg('shared.imageCopied', { name: entry.name }))
     } catch (error) {
-      flash(`复制图片失败：${error instanceof Error ? error.message : String(error)}`, true)
+      flash(msg('shared.copyImageFailed', { error: error instanceof Error ? error.message : String(error) }), true)
     }
   }
 
   async function downloadImage(card: HTMLDivElement, entry: OutfitEntry) {
     const canvas = canvasFor(card)
     if (!canvas) {
-      flash('图标尚未渲染完成', true)
+      flash(msg('shared.noIconImage'), true)
       return
     }
     try {
@@ -167,9 +173,9 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
       link.download = `${safeName(entry.name)}.png`
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 5000)
-      flash(`已保存图片：${entry.name}`)
+      flash(msg('shared.imageSaved', { name: entry.name }))
     } catch (error) {
-      flash(`保存图片失败：${error instanceof Error ? error.message : String(error)}`, true)
+      flash(msg('shared.saveImageFailed', { error: error instanceof Error ? error.message : String(error) }), true)
     }
   }
 
@@ -196,7 +202,12 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
       return `${entry.name} ${entry.type} ${entry.season}`.toLowerCase().includes(query)
     })
     const visible = matching.slice(0, MAX_VISIBLE)
-    setStatus(`${library.message}${matching.length > visible.length ? `｜当前显示前 ${visible.length} 个，可继续筛选` : ''}`)
+    const count = matching.length > visible.length
+      ? msg('shared.iconLimit', { count: visible.length })
+      : msg('shared.iconCount', { count: visible.length })
+    if (library.regions) setStatus(count)
+    else if (library.kind === 'netease') setStatus(msg('web.iconRemoteFallback'), count)
+    else setStatus(msg('shared.noIconMapping'))
     grid!.replaceChildren()
     const tasks: CardTask[] = []
     for (const entry of visible) {
@@ -226,30 +237,28 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
   async function load() {
     const source = getSource()
     if (!source) {
-      setStatus('请先选择 Sky 安装目录（Steam 或网易国服）。')
+      setStatus(msg('shared.noClient'))
       grid!.replaceChildren()
       return
     }
     const current = ++request
     if (library && lastAssets === source.assets) {
-      setStatus(library.message)
       await renderGrid(current)
       return
     }
-    setStatus('正在读取客户端图标资源...')
+    setStatus(msg('shared.iconsLoading'))
     grid!.replaceChildren()
     try {
       const loaded = await loadIconLibrary(source)
       if (current !== request) return
       library = loaded
       lastAssets = source.assets
-      setStatus(loaded.message)
       await renderGrid(current)
     } catch (error) {
       if (current !== request) return
       library = undefined
       lastAssets = undefined
-      setStatus(error instanceof Error ? error.message : String(error))
+      setStatus(msg('shared.iconsFailed', { error: error instanceof Error ? error.message : String(error) }))
       grid!.replaceChildren()
     }
   }
@@ -269,4 +278,9 @@ export function initIconPanel(getSource: SourceGetter, onPick?: (entry: OutfitEn
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !panel!.hidden) close()
   })
+  return () => {
+    applyLocale(panel)
+    setStatus(...statusMessages)
+    if (!feedback.hidden) feedback.textContent = formatMessage(feedbackMessage)
+  }
 }

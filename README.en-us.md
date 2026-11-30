@@ -199,6 +199,8 @@ Platform capabilities and direct dependencies are listed separately. Only explic
 
 See [.github/workflows/ci.md](.github/workflows/ci.md) for the full triggers, pipeline stages, and versioning rules.
 
+<a id="legal-notice"></a>
+
 ## ⚖️ Scope and legal notice
 
 This project is a local viewer, not an asset exporter, editor, or redistribution tool. Neither the repository nor its Releases contain game binaries, models, textures, audio, levels, or other game assets. Both interfaces only read files already present on the user's machine.

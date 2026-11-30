@@ -199,6 +199,8 @@ WinUI 端同样支持 Steam 国际服与网易国服：两套目录会分别保�
 
 详细的触发词、流水线阶段与版本号规范见 [.github/workflows/ci.md](.github/workflows/ci.md)。
 
+<a id="legal-notice"></a>
+
 ## ⚖️ 使用边界与声明
 
 本项目是本地查看器，不是资源导出、编辑或再分发工具。仓库与 Release 均不包含游戏二进制文件、模型、贴图、音频、关卡或其他游戏资源，WebUI 与 WinUI 也只读取用户机器上已有的文件。

@@ -13,15 +13,15 @@
             <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
         </Grid.Resources>
         <Grid.RowDefinitions>
-            <RowDefinition Height="48" />
+            <RowDefinition Height="52" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Grid x:Name="AppTitleBar" Padding="6,0,144,0" Background="{ThemeResource ViewerWindowBackground}">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <Image Width="45"
@@ -32,38 +32,48 @@
                         <TranslateTransform Y="4.5" />
                     </Image.RenderTransform>
                 </Image>
-                <StackPanel VerticalAlignment="Center" Spacing="0" Margin="0,9,0,0">
-                    <TextBlock Text="Sky Model Viewer" FontSize="15" FontWeight="SemiBold" />
+                <StackPanel VerticalAlignment="Center" Spacing="0">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="Sky Model Viewer" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button x:Name="AboutButton" Height="22" Padding="8,0" FontSize="11"
+                                Click="AboutButton_Click" local:ViewerLocale.Tip="shared.about">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <TextBlock Text="ℹ️" />
+                                <TextBlock local:ViewerLocale.Key="shared.aboutShort" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="LanguageButton" Height="22" Padding="8,0" FontSize="11"
+                                Click="LanguageButton_Click" Content="🌐 Language" />
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,3,0,0">
                         <TextBlock x:Name="TitleStatusText"
                                    Text="未选择 Sky 安装目录"
+                                   MaxWidth="170" TextTrimming="CharacterEllipsis"
                                    FontSize="11"
                                    Opacity="0.62"
                                    VerticalAlignment="Center" />
-                        <Border x:Name="ClientBadge"
+                        <Button x:Name="ClientBadge"
                                 Padding="8,2"
                                 VerticalAlignment="Center"
                                 Background="Transparent"
                                 BorderThickness="1"
                                 CornerRadius="4"
-                                Tapped="ClientBadge_Tapped">
+                                Click="ClientBadge_Click" local:ViewerLocale.Tip="shared.clientInfo">
                             <TextBlock x:Name="ClientBadgeText"
                                        Text="❔ 未选择"
                                        FontSize="11"
                                        FontWeight="SemiBold"
                                        LineHeight="16" />
-                        </Border>
-                        <Button x:Name="ClientInfoButton"
-                                Height="22"
-                                Padding="8,0"
-                                FontSize="11"
-                                VerticalAlignment="Center"
-                                Click="ClientInfoButton_Click"
-                                Content="ℹ️ 点击查看当前 Sky 客户端信息" />
+                        </Button>
                     </StackPanel>
                 </StackPanel>
             </StackPanel>
-            <StackPanel Grid.Column="1"
+            <ScrollViewer x:Name="TitleActionsScroller" Grid.Column="1" HorizontalScrollMode="Enabled"
+                          HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled"
+                          PointerWheelChanged="PaginationScroller_PointerWheelChanged" VerticalAlignment="Center"
+                          HorizontalAlignment="Right" Margin="8,0,0,0">
+            <StackPanel
+                        HorizontalAlignment="Right"
                         Orientation="Horizontal"
                         Spacing="8"
                         VerticalAlignment="Center">
@@ -71,10 +81,10 @@
                         Height="32"
                         Padding="10,0"
                         Click="BrowseButton_Click"
-                        ToolTipService.ToolTip="选择 Sky 安装目录">
+                         local:ViewerLocale.Tip="shared.choose">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <TextBlock Text="📁" FontSize="14" VerticalAlignment="Center" />
-                        <TextBlock Text="选择 Sky 安装目录" VerticalAlignment="Center" />
+                        <TextBlock local:ViewerLocale.Key="shared.choose" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
                 <Button x:Name="ScanButton"
@@ -82,7 +92,7 @@
                         Padding="10,0"
                         Style="{StaticResource AccentButtonStyle}"
                         Click="ScanButton_Click"
-                        ToolTipService.ToolTip="扫描 Sky 资源中的模型">
+                         local:ViewerLocale.Tip="shared.index">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <TextBlock x:Name="ScanButtonIcon" Text="🔍" FontSize="14" VerticalAlignment="Center" />
                         <ProgressRing x:Name="ScanProgressRing"
@@ -92,7 +102,7 @@
                                       MinHeight="0"
                                       IsActive="False"
                                       Visibility="Collapsed" />
-                        <TextBlock Text="索引资源" VerticalAlignment="Center" />
+                        <TextBlock local:ViewerLocale.Key="shared.index" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
                 <Button x:Name="IconsButton"
@@ -100,7 +110,7 @@
                         Height="32"
                         Padding="10,0"
                         Click="IconsButton_Click"
-                        ToolTipService.ToolTip="浏览客户端本地图标">
+                         local:ViewerLocale.Tip="shared.icons">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <TextBlock x:Name="IconsButtonIcon" Text="🖼️" FontSize="14" VerticalAlignment="Center" />
                         <ProgressRing x:Name="IconsProgressRing"
@@ -110,7 +120,7 @@
                                       MinHeight="0"
                                       IsActive="False"
                                       Visibility="Collapsed" />
-                        <TextBlock Text="本地图标索引" VerticalAlignment="Center" />
+                        <TextBlock local:ViewerLocale.Key="shared.icons" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
                 <Button x:Name="FontButton"
@@ -119,7 +129,7 @@
                         Padding="10,0"
                         VerticalAlignment="Center"
                         Click="FontButton_Click"
-                        ToolTipService.ToolTip="在设计字体与系统字体之间循环切换">
+                         local:ViewerLocale.Tip="native.fontTip">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <TextBlock Text="🔤" FontSize="14" VerticalAlignment="Center" />
                         <TextBlock x:Name="FontButtonText" VerticalAlignment="Center" />
@@ -131,13 +141,14 @@
                         Padding="10,0"
                         VerticalAlignment="Center"
                         Click="ThemeButton_Click"
-                        ToolTipService.ToolTip="在跟随系统、浅色模式和深色模式之间切换">
+                         local:ViewerLocale.Tip="native.themeTip">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <TextBlock x:Name="ThemeButtonIcon" Text="🖥️" FontSize="14" VerticalAlignment="Center" />
                         <TextBlock x:Name="ThemeButtonText" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
             </StackPanel>
+            </ScrollViewer>
         </Grid>
 
         <Grid Grid.Row="1" Margin="16,8,16,12" ColumnSpacing="12">
@@ -166,8 +177,8 @@
                     </Grid.RowDefinitions>
 
                     <StackPanel Spacing="1">
-                        <TextBlock Text="资源与模型" FontSize="20" FontWeight="SemiBold" />
-                        <TextBlock Text="选择本机 Sky 资源并建立模型索引" FontSize="12" Opacity="0.68" />
+                        <TextBlock local:ViewerLocale.Key="native.resources" FontSize="20" FontWeight="SemiBold" />
+                        <TextBlock local:ViewerLocale.Key="native.resourcesHint" FontSize="12" Opacity="0.68" TextWrapping="Wrap" />
                     </StackPanel>
 
                     <Grid Grid.Row="1" ColumnSpacing="6">
@@ -204,7 +215,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="🔁 自动加载上次客户端" VerticalAlignment="Center" />
+                            <TextBlock local:ViewerLocale.Key="shared.autoLoad" VerticalAlignment="Center" />
                             <ToggleSwitch x:Name="AutoLoadSwitch"
                                           Grid.Column="1"
                                           Width="44"
@@ -220,7 +231,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="⚡ 切换后立即渲染" VerticalAlignment="Center" />
+                            <TextBlock local:ViewerLocale.Key="shared.autoRender" VerticalAlignment="Center" />
                             <ToggleSwitch x:Name="AutoRenderSwitch"
                                           Grid.Column="1"
                                           Width="44"
@@ -236,7 +247,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="🖼️ 只显示有图标" VerticalAlignment="Center" />
+                            <TextBlock local:ViewerLocale.Key="shared.onlyIcons" VerticalAlignment="Center" />
                             <ToggleSwitch x:Name="OnlyIconsSwitch"
                                           Grid.Column="1"
                                           Width="44"
@@ -257,11 +268,11 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="模型" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock local:ViewerLocale.Key="native.models" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <TextBlock x:Name="MeshCountText"
                                    Grid.Column="1"
                                    MaxWidth="220"
-                                   Text="未加载索引"
+                                   Text=""
                                    FontSize="11"
                                    Opacity="0.62"
                                    TextTrimming="CharacterEllipsis"
@@ -270,7 +281,7 @@
 
                     <TextBox x:Name="SearchBox"
                              Grid.Row="6"
-                             PlaceholderText="筛选名称或路径"
+                             local:ViewerLocale.Key="shared.filter"
                              TextChanged="SearchBox_TextChanged">
                         <TextBox.Header>
                             <Grid>
@@ -280,10 +291,10 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                     <FontIcon Glyph="&#xE721;" FontSize="12" />
-                                    <TextBlock Text="搜索完整索引" />
+                                    <TextBlock local:ViewerLocale.Key="native.searchAll" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                    <TextBlock Text="每页显示" FontSize="12" Opacity="0.62" VerticalAlignment="Center" />
+                                    <TextBlock local:ViewerLocale.Key="shared.perPage" FontSize="12" Opacity="0.62" VerticalAlignment="Center" />
                                     <ComboBox x:Name="PageSizeBox"
                                               MinWidth="88"
                                               Height="28"
@@ -399,7 +410,7 @@
                                     Visibility="Collapsed">
                             <ProgressRing Width="22" Height="22" MinWidth="0" MinHeight="0" IsActive="True" />
                             <StackPanel Spacing="2">
-                                <TextBlock Text="正在切换模型" FontSize="18" FontWeight="SemiBold" />
+                                <TextBlock local:ViewerLocale.Key="shared.switching" FontSize="18" FontWeight="SemiBold" />
                                 <TextBlock x:Name="SelectionLoadingStageText"
                                            Text="正在读取模型..."
                                            FontSize="12"
@@ -418,11 +429,11 @@
                                     CornerRadius="4"
                                     VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Spacing="0">
-                                    <ToggleButton x:Name="WhiteModeButton" Tag="0" Content="白模" Padding="12,6" CornerRadius="3,0,0,3" Click="PreviewModeButton_Click" />
-                                    <ToggleButton x:Name="ColorModeButton" Tag="1" Content="贴图" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
-                                    <ToggleButton x:Name="WireModeButton" Tag="2" Content="线框" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
-                                    <ToggleButton x:Name="CompareHorizontalModeButton" Tag="3" Content="三栏左右" Padding="12,6" CornerRadius="0" IsChecked="True" Click="PreviewModeButton_Click" />
-                                    <ToggleButton x:Name="CompareVerticalModeButton" Tag="4" Content="三栏上下" Padding="12,6" CornerRadius="0,3,3,0" Click="PreviewModeButton_Click" />
+                                    <ToggleButton x:Name="WhiteModeButton" Tag="0" local:ViewerLocale.Key="shared.white" Padding="12,6" CornerRadius="3,0,0,3" Click="PreviewModeButton_Click" />
+                                    <ToggleButton x:Name="ColorModeButton" Tag="1" local:ViewerLocale.Key="shared.color" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
+                                    <ToggleButton x:Name="WireModeButton" Tag="2" local:ViewerLocale.Key="shared.wire" Padding="12,6" CornerRadius="0" Click="PreviewModeButton_Click" />
+                                    <ToggleButton x:Name="CompareHorizontalModeButton" Tag="3" local:ViewerLocale.Key="shared.compareH" Padding="12,6" CornerRadius="0" IsChecked="True" Click="PreviewModeButton_Click" />
+                                    <ToggleButton x:Name="CompareVerticalModeButton" Tag="4" local:ViewerLocale.Key="shared.compareV" Padding="12,6" CornerRadius="0,3,3,0" Click="PreviewModeButton_Click" />
                                 </StackPanel>
                             </Border>
 
@@ -432,8 +443,8 @@
                                         VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal"
                                             Spacing="6"
-                                            ToolTipService.ToolTip="显示红绿蓝方向箭头">
-                                    <TextBlock Text="方向箭头" VerticalAlignment="Center" />
+                                            local:ViewerLocale.Tip="shared.arrows">
+                                    <TextBlock local:ViewerLocale.Key="shared.arrows" VerticalAlignment="Center" />
                                     <ToggleSwitch x:Name="ShowArrowsSwitch"
                                                   Width="44"
                                                   MinWidth="0"
@@ -446,8 +457,8 @@
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal"
                                             Spacing="6"
-                                            ToolTipService.ToolTip="反转中键左右拖动的视角旋转方向">
-                                    <TextBlock Text="水平旋转反转" VerticalAlignment="Center" />
+                                            local:ViewerLocale.Tip="shared.invertH">
+                                    <TextBlock local:ViewerLocale.Key="shared.invertH" VerticalAlignment="Center" />
                                     <ToggleSwitch x:Name="InvertHorizontalOrbitSwitch"
                                                   Width="44"
                                                   MinWidth="0"
@@ -459,8 +470,8 @@
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal"
                                             Spacing="6"
-                                            ToolTipService.ToolTip="反转中键上下拖动的视角旋转方向">
-                                    <TextBlock Text="垂直旋转反转" VerticalAlignment="Center" />
+                                            local:ViewerLocale.Tip="shared.invertV">
+                                    <TextBlock local:ViewerLocale.Key="shared.invertV" VerticalAlignment="Center" />
                                     <ToggleSwitch x:Name="InvertVerticalOrbitSwitch"
                                                   Width="44"
                                                   MinWidth="0"
@@ -476,7 +487,7 @@
                                         Style="{StaticResource AccentButtonStyle}"
                                         Click="RenderButton_Click"
                                         IsEnabled="False"
-                                        ToolTipService.ToolTip="渲染选中的模型（Enter）">
+                                        local:ViewerLocale.Tip="shared.render">
                                     <Button.KeyboardAccelerators>
                                         <KeyboardAccelerator Key="Enter" />
                                     </Button.KeyboardAccelerators>
@@ -489,7 +500,7 @@
                                                       MinHeight="0"
                                                       IsActive="False"
                                                       Visibility="Collapsed" />
-                                        <TextBlock Text="渲染选中模型" VerticalAlignment="Center" />
+                                        <TextBlock local:ViewerLocale.Key="shared.render" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
                                 <Button x:Name="ClearButton"
@@ -497,10 +508,10 @@
                                         Padding="9,0"
                                         Click="ClearButton_Click"
                                         IsEnabled="False"
-                                        ToolTipService.ToolTip="取消模型选择并清空预览">
+                                        local:ViewerLocale.Tip="shared.clearTip">
                                     <StackPanel Orientation="Horizontal" Spacing="7">
                                         <SymbolIcon Symbol="Clear" />
-                                        <TextBlock Text="清空" VerticalAlignment="Center" />
+                                        <TextBlock local:ViewerLocale.Key="shared.clear" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
@@ -528,12 +539,12 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Margin="10,8" Text="白模" FontWeight="SemiBold" Opacity="0.8" />
+                                <TextBlock Margin="10,8" local:ViewerLocale.Key="shared.white" FontWeight="SemiBold" Opacity="0.8" />
                                 <Border Grid.Column="1" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="1,0,0,0">
-                                    <TextBlock Margin="10,8" Text="贴图" FontWeight="SemiBold" Opacity="0.8" />
+                                    <TextBlock Margin="10,8" local:ViewerLocale.Key="shared.color" FontWeight="SemiBold" Opacity="0.8" />
                                 </Border>
                                 <Border Grid.Column="2" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="1,0,0,0">
-                                    <TextBlock Margin="10,8" Text="线框" FontWeight="SemiBold" Opacity="0.8" />
+                                    <TextBlock Margin="10,8" local:ViewerLocale.Key="shared.wire" FontWeight="SemiBold" Opacity="0.8" />
                                 </Border>
                             </Grid>
 
@@ -545,12 +556,12 @@
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Margin="10,8" Text="白模" FontWeight="SemiBold" Opacity="0.8" />
+                                <TextBlock Margin="10,8" local:ViewerLocale.Key="shared.white" FontWeight="SemiBold" Opacity="0.8" />
                                 <Border Grid.Row="1" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="0,1,0,0">
-                                    <TextBlock Margin="10,8" Text="贴图" FontWeight="SemiBold" Opacity="0.8" />
+                                    <TextBlock Margin="10,8" local:ViewerLocale.Key="shared.color" FontWeight="SemiBold" Opacity="0.8" />
                                 </Border>
                                 <Border Grid.Row="2" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="0,1,0,0">
-                                    <TextBlock Margin="10,8" Text="线框" FontWeight="SemiBold" Opacity="0.8" />
+                                    <TextBlock Margin="10,8" local:ViewerLocale.Key="shared.wire" FontWeight="SemiBold" Opacity="0.8" />
                                 </Border>
                             </Grid>
 
@@ -566,7 +577,7 @@
                                        IsHitTestVisible="False"
                                        Opacity="0.55"
                                        FontSize="11"
-                                       Text="左键拖动平移 · 中键拖动旋转 · 滚轮缩放" />
+                                       local:ViewerLocale.Key="shared.mouseHint" />
 
                             <Grid x:Name="PreviewLoadingOverlay"
                                   Background="{ThemeResource ViewerPreviewBackground}"
@@ -576,7 +587,7 @@
                                             VerticalAlignment="Center"
                                             Spacing="9">
                                     <ProgressRing Width="36" Height="36" MinWidth="0" MinHeight="0" IsActive="True" HorizontalAlignment="Center" />
-                                    <TextBlock Text="正在切换模型" HorizontalAlignment="Center" FontWeight="SemiBold" />
+                                    <TextBlock local:ViewerLocale.Key="shared.switching" HorizontalAlignment="Center" FontWeight="SemiBold" />
                                     <TextBlock x:Name="PreviewLoadingStageText"
                                                Text="正在读取模型..."
                                                HorizontalAlignment="Center"
@@ -603,7 +614,7 @@
                                     <Grid Width="24"
                                           Height="24"
                                           VerticalAlignment="Center"
-                                          ToolTipService.ToolTip="模型图标">
+                                          local:ViewerLocale.Tip="shared.modelIcon">
                                         <Image x:Name="ModelIconImage"
                                                Stretch="Uniform"
                                                Visibility="Collapsed" />
@@ -614,14 +625,14 @@
                                                    VerticalAlignment="Center"
                                                    Opacity="0.7" />
                                     </Grid>
-                                    <TextBlock Text="模型信息" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock local:ViewerLocale.Key="shared.modelInfo" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <StackPanel x:Name="ModelInfoLoadingHeader"
                                             Orientation="Horizontal"
                                             Spacing="7"
                                             Visibility="Collapsed">
                                     <ProgressRing Width="16" Height="16" MinWidth="0" MinHeight="0" IsActive="True" />
-                                    <TextBlock Text="正在切换模型" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock local:ViewerLocale.Key="shared.switching" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <TextBlock x:Name="InfoSummaryText"
                                            Grid.Column="1"
@@ -637,10 +648,10 @@
                                         Padding="9,0"
                                         IsEnabled="False"
                                         Click="CopyModelInfoButton_Click"
-                                        ToolTipService.ToolTip="将完整模型信息复制为 JSON">
+                                        local:ViewerLocale.Tip="shared.copyInfoTip">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE8C8;" FontSize="13" />
-                                        <TextBlock Text="复制模型信息" />
+                                        <TextBlock local:ViewerLocale.Key="shared.copyInfo" />
                                     </StackPanel>
                                 </Button>
                             </Grid>
@@ -666,19 +677,19 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Padding="4,0" Spacing="2">
-                                    <TextBlock Text="分类" FontSize="11" Opacity="0.58" />
+                                    <TextBlock local:ViewerLocale.Key="shared.category" FontSize="11" Opacity="0.58" />
                                     <TextBlock x:Name="InfoCategoryValue" Text="—" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Padding="4,0" Spacing="2">
-                                    <TextBlock Text="顶点" FontSize="11" Opacity="0.58" />
+                                    <TextBlock local:ViewerLocale.Key="shared.vertices" FontSize="11" Opacity="0.58" />
                                     <TextBlock x:Name="InfoVertexValue" Text="—" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Padding="4,0" Spacing="2">
-                                    <TextBlock Text="三角面" FontSize="11" Opacity="0.58" />
+                                    <TextBlock local:ViewerLocale.Key="shared.faces" FontSize="11" Opacity="0.58" />
                                     <TextBlock x:Name="InfoTriangleValue" Text="—" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="3" Padding="4,0" Spacing="2">
-                                    <TextBlock Text="贴图" FontSize="11" Opacity="0.58" />
+                                    <TextBlock local:ViewerLocale.Key="shared.color" FontSize="11" Opacity="0.58" />
                                     <TextBlock x:Name="InfoTextureValue" Text="—" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Grid>
@@ -690,7 +701,7 @@
                                     <ColumnDefinition Width="96" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="资源相对路径" FontSize="11" Opacity="0.58" VerticalAlignment="Center" />
+                                <TextBlock local:ViewerLocale.Key="shared.relativePath" FontSize="11" Opacity="0.58" VerticalAlignment="Center" />
                                 <TextBlock x:Name="InfoRelativePathValue"
                                            Grid.Column="1"
                                            Text="—"
@@ -704,7 +715,7 @@
                                     <ColumnDefinition Width="96" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="模型绝对路径" FontSize="11" Opacity="0.58" VerticalAlignment="Center" />
+                                <TextBlock local:ViewerLocale.Key="native.modelPath" FontSize="11" Opacity="0.58" VerticalAlignment="Center" />
                                 <TextBlock x:Name="InfoAbsolutePathValue"
                                            Grid.Column="1"
                                            Text="—"
@@ -718,7 +729,7 @@
                                     <ColumnDefinition Width="96" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="贴图绝对路径" FontSize="11" Opacity="0.58" VerticalAlignment="Center" />
+                                <TextBlock local:ViewerLocale.Key="native.texturePath" FontSize="11" Opacity="0.58" VerticalAlignment="Center" />
                                 <TextBlock x:Name="InfoTexturePathValue"
                                            Grid.Column="1"
                                            Text="—"
@@ -737,7 +748,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Padding="4,0" Spacing="2">
-                                    <TextBlock Text="材质" FontSize="11" Opacity="0.58" />
+                                    <TextBlock local:ViewerLocale.Key="shared.material" FontSize="11" Opacity="0.58" />
                                     <TextBlock x:Name="InfoMaterialValue" Text="—" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Padding="4,0" Spacing="2">
@@ -745,11 +756,11 @@
                                     <TextBlock x:Name="InfoShaderValue" Text="—" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Padding="4,0" Spacing="2">
-                                    <TextBlock Text="采样" FontSize="11" Opacity="0.58" />
+                                    <TextBlock local:ViewerLocale.Key="native.sampler" FontSize="11" Opacity="0.58" />
                                     <TextBlock x:Name="InfoSamplerValue" Text="—" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="3" Padding="4,0" Spacing="2">
-                                    <TextBlock Text="渲染设备" FontSize="11" Opacity="0.58" />
+                                    <TextBlock local:ViewerLocale.Key="native.device" FontSize="11" Opacity="0.58" />
                                     <TextBlock x:Name="InfoGpuValue" Text="—" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </Grid>
@@ -796,7 +807,7 @@
                  IsOpen="True"
                  IsClosable="False"
                  Severity="Informational"
-                 Title="就绪" />
+                  local:ViewerLocale.Key="native.ready" />
 
         <Grid x:Name="IconOverlay"
               Grid.RowSpan="3"
@@ -829,21 +840,21 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="本地图标"
+                        <TextBlock local:ViewerLocale.Key="shared.localIcons"
                                    FontSize="16"
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Center" />
                         <TextBox x:Name="IconFilterBox"
                                  Grid.Column="1"
                                  Height="32"
-                                 PlaceholderText="筛选名称 / 类型 / 季节"
+                                 local:ViewerLocale.Key="shared.iconFilter"
                                  TextChanged="IconFilterBox_TextChanged" />
                         <Button x:Name="IconCloseButton"
                                 Grid.Column="2"
                                 Height="32"
                                 Padding="10,0"
                                 Click="IconClose_Click"
-                                Content="关闭" />
+                                 local:ViewerLocale.Key="shared.close" />
                     </Grid>
 
                     <TextBlock x:Name="IconStatusText"
@@ -892,7 +903,7 @@
                                       BorderBrush="{ThemeResource ViewerBorderBrush}"
                                       BorderThickness="1"
                                       CornerRadius="8"
-                                      ToolTipService.ToolTip="点击加载对应模型">
+                                      local:ViewerLocale.Tip="shared.loadIconModel">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="72" />
                                         <RowDefinition Height="Auto" />
@@ -924,7 +935,7 @@
                                                HorizontalAlignment="Center"
                                                TextTrimming="CharacterEllipsis" />
                                     <StackPanel Grid.Row="3" Spacing="2" VerticalAlignment="Bottom">
-                                        <Button Content="📋 复制 JSON"
+                                         <Button local:ViewerLocale.Key="shared.copyJson"
                                                 Height="22"
                                                 Padding="4,0"
                                                 FontSize="10"
@@ -932,7 +943,7 @@
                                                 HorizontalContentAlignment="Center"
                                                 IsEnabled="{Binding CanCopy}"
                                                 Click="IconCopyJson_Click" />
-                                        <Button Content="🖼️ 复制图片"
+                                         <Button local:ViewerLocale.Key="shared.copyImage"
                                                 Height="22"
                                                 Padding="4,0"
                                                 FontSize="10"
@@ -940,7 +951,7 @@
                                                 HorizontalContentAlignment="Center"
                                                 IsEnabled="{Binding CanCopy}"
                                                 Click="IconCopyImage_Click" />
-                                        <Button Content="💾 保存图片"
+                                         <Button local:ViewerLocale.Key="shared.saveImage"
                                                 Height="22"
                                                 Padding="4,0"
                                                 FontSize="10"

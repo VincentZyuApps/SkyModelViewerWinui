@@ -14,11 +14,14 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Rendering\Preview.hlsl" />
+    <EmbeddedResource Include="..\SkyModel.Webui\locales\*.yaml" LogicalName="Locales.%(Filename).yaml" />
     <InternalsVisibleTo Include="SkyModel.Viewer.Tests" />
   </ItemGroup>
 
   <ItemGroup>
     <None Remove="Assets\Brand\SkyModelViewer.ico" />
+    <Content Include="..\SkyModel.Webui\public\about\*.svg" Link="Assets\About\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Remove="Assets\Brand\SkyModelViewer.64.png" />
     <Content Include="Assets\Brand\SkyModelViewer.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -49,6 +52,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Platforms>x64</Platforms>
     <ApplicationIcon>Assets\Brand\SkyModelViewer.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
   <Target Name="EnsureDesignFont" BeforeTargets="PrepareForBuild">
