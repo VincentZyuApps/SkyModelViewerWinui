@@ -59,27 +59,29 @@ Local icons: Steam clients extract warm item icons from `UIPackedAtlas.lua` and 
 
 Online entry: <https://vincentzyuapps.github.io/SkyModelViewerWinuiAndWebui/>
 
+[Preview index for both viewers](docs/preview.md)
+
 The hosted page contains only the viewer code, not game models or textures. Use Chrome or Edge and select your local Sky installation directory there.
 
 > WebUI · Three.js / WebGL ↓ Owl hairstyle white model preview
 
-![WebUI Three.js/WebGL owl hairstyle white model preview](docs/images/preview/preview.owl-hair.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL owl hairstyle white model preview](docs/images/preview/preview.webui.threejs.webgl.owl-hair.png)
 
 > WebUI · Three.js / WebGL ↓ Sunflower pot color preview
 
-![WebUI Three.js/WebGL sunflower pot color preview](docs/images/preview/preview.sunflower-pot.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL sunflower pot color preview](docs/images/preview/preview.webui.threejs.webgl.sunflower-pot.png)
 
 > WebUI · Three.js / WebGL ↓ Kizuna AI TV wireframe preview
 
-![WebUI Three.js/WebGL Kizuna AI TV wireframe preview](docs/images/preview/preview.kizunaai-tv.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL Kizuna AI TV wireframe preview](docs/images/preview/preview.webui.threejs.webgl.kizunaai-tv.png)
 
 > WebUI · Three.js / WebGL ↓ Rainbow cape horizontal three-view preview
 
-![WebUI Three.js/WebGL rainbow cape horizontal three-view preview](docs/images/preview/preview.rainbow-cape.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL rainbow cape horizontal three-view preview](docs/images/preview/preview.webui.threejs.webgl.rainbow-cape.png)
 
 > WebUI · Three.js / WebGL ↓ Deer head vertical three-view preview
 
-![WebUI Three.js/WebGL deer head vertical three-view preview](docs/images/preview/preview.deer-head.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL deer head vertical three-view preview](docs/images/preview/preview.webui.threejs.webgl.deer-head.png)
 
 > WebUI · Three.js / WebGL ↓ Local icon panel preview
 
@@ -106,23 +108,23 @@ The WinUI app also supports both Steam and NetEase (China) clients. It stores th
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ Owl hairstyle white model preview
 
-![WinUI Vortice/D3D11 owl hairstyle white model preview](docs/images/preview/preview.owl-hair.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 owl hairstyle white model preview](docs/images/preview/preview.winui.vortice.d3d11.owl-hair.png)
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ Sunflower pot color preview
 
-![WinUI Vortice/D3D11 sunflower pot color preview](docs/images/preview/preview.sunflower-pot.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 sunflower pot color preview](docs/images/preview/preview.winui.vortice.d3d11.sunflower-pot.png)
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ Kizuna AI TV wireframe preview
 
-![WinUI Vortice/D3D11 Kizuna AI TV wireframe preview](docs/images/preview/preview.kizunaai-tv.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 Kizuna AI TV wireframe preview](docs/images/preview/preview.winui.vortice.d3d11.kizunaai-tv.png)
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ Rainbow cape horizontal three-view preview
 
-![WinUI Vortice/D3D11 rainbow cape horizontal three-view preview](docs/images/preview/preview.rainbow-cape.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 rainbow cape horizontal three-view preview](docs/images/preview/preview.winui.vortice.d3d11.rainbow-cape.png)
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ Deer head vertical three-view preview
 
-![WinUI Vortice/D3D11 deer head vertical three-view preview](docs/images/preview/preview.deer-head.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 deer head vertical three-view preview](docs/images/preview/preview.winui.vortice.d3d11.deer-head.png)
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ Local icon panel preview
 
