@@ -57,7 +57,7 @@ public sealed class SkyMaterialResolver : IDisposable
         _resources = new Lazy<ResourceBundle>(LoadResources);
     }
 
-    public MaterialInfo? ResolveMaterial(string meshRelativePath)
+    public MaterialInfo? ResolveMaterial(string meshRelativePath, Action<LoadingProgress>? progress = null)
     {
         var meshName = Path.GetFileNameWithoutExtension(meshRelativePath);
         var resources = _resources.Value;
@@ -106,12 +106,12 @@ public sealed class SkyMaterialResolver : IDisposable
             return imageDefs;
         }
 
-        return LookupObjectMaterial(resources, meshRelativePath, meshName);
+        return LookupObjectMaterial(resources, meshRelativePath, meshName, progress);
     }
 
-    public ResolvedTexture ResolveTexture(string meshRelativePath)
+    public ResolvedTexture ResolveTexture(string meshRelativePath, Action<LoadingProgress>? progress = null)
     {
-        var material = ResolveMaterial(meshRelativePath);
+        var material = ResolveMaterial(meshRelativePath, progress);
         if (material is null || string.IsNullOrWhiteSpace(material.DiffuseTex))
         {
             return new ResolvedTexture(material, string.Empty, null, "颜色模式：未找到关联材质");
@@ -250,7 +250,8 @@ public sealed class SkyMaterialResolver : IDisposable
     private MaterialInfo? LookupObjectMaterial(
         ResourceBundle resources,
         string meshRelativePath,
-        string meshName)
+        string meshName,
+        Action<LoadingProgress>? progress)
     {
         if (_objectCache.TryGetValue(meshName, out var cached))
         {
@@ -279,6 +280,9 @@ public sealed class SkyMaterialResolver : IDisposable
 
         MaterialInfo? best = null;
         var bestScore = -1;
+        var total = local.Count + remote.Count;
+        var done = 0;
+        if (total > 0) progress?.Invoke(new(LoadingStage.ScanMaterial, done, total));
         foreach (var file in local.Concat(remote))
         {
             byte[] raw;
@@ -288,6 +292,7 @@ public sealed class SkyMaterialResolver : IDisposable
             }
             catch
             {
+                progress?.Invoke(new(LoadingStage.ScanMaterial, ++done, total));
                 continue;
             }
 
@@ -320,6 +325,7 @@ public sealed class SkyMaterialResolver : IDisposable
                 search = search[next..];
             }
 
+            progress?.Invoke(new(LoadingStage.ScanMaterial, ++done, total));
             if (bestScore >= 13)
             {
                 break;

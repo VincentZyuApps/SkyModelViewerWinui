@@ -20,57 +20,63 @@ public sealed class PakSkyAssetSource : ISkyAssetSource
     private readonly Dictionary<string, SkyAssetFile> _files;
     private readonly object _readLock = new();
 
-    public PakSkyAssetSource(string installRoot, string pakRoot)
+    public PakSkyAssetSource(string installRoot, string pakRoot, Action<LoadingProgress>? progress = null)
     {
         InstallRoot = installRoot;
         var entries = new Dictionary<string, PakEntry>(StringComparer.OrdinalIgnoreCase);
 
         try
         {
-        foreach (var name in new[] { "initial.pak", "images.pak", "meshes.pak" })
-        {
-            var path = Path.Combine(pakRoot, name);
-            if (!File.Exists(path))
+            string[] names = ["initial.pak", "images.pak", "meshes.pak"];
+            var checkedPaks = 0;
+            foreach (var name in names)
             {
-                if (name == "images.pak")
+                progress?.Invoke(new(LoadingStage.OpenPaks, checkedPaks, names.Length));
+                var path = Path.Combine(pakRoot, name);
+                if (!File.Exists(path))
                 {
-                    continue;
+                    if (name == "images.pak")
+                    {
+                        checkedPaks++;
+                        continue;
+                    }
+
+                    throw new FileNotFoundException($"网易国服客户端缺少 pak/{name}", path);
                 }
 
-                throw new FileNotFoundException($"网易国服客户端缺少 pak/{name}", path);
-            }
-
-            var stream = File.OpenRead(path);
-            ZipArchive archive;
-            try
-            {
-                archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
-            }
-            catch
-            {
-                stream.Dispose();
-                throw;
-            }
-
-            var handle = new PakHandle(path, stream, archive);
-            _handles.Add(handle);
-
-            foreach (var entry in archive.Entries)
-            {
-                if (string.IsNullOrEmpty(entry.Name))
+                var stream = File.OpenRead(path);
+                ZipArchive archive;
+                try
                 {
-                    continue;
+                    archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+                }
+                catch
+                {
+                    stream.Dispose();
+                    throw;
                 }
 
-                var normalized = SkyPath.NormalizePakEntry(entry.FullName);
-                if (!SkyPath.IsUnderInitialData(normalized) || entries.ContainsKey(normalized))
-                {
-                    continue;
-                }
+                var handle = new PakHandle(path, stream, archive);
+                _handles.Add(handle);
 
-                entries[normalized] = new PakEntry(handle, entry, entry.FullName);
+                var archiveEntries = archive.Entries;
+                progress?.Invoke(new(LoadingStage.OpenPaks, ++checkedPaks, names.Length));
+                progress?.Invoke(new(LoadingStage.ScanPak, 0, archiveEntries.Count, name));
+                for (var index = 0; index < archiveEntries.Count; index++)
+                {
+                    var entry = archiveEntries[index];
+                    if (!string.IsNullOrEmpty(entry.Name))
+                    {
+                        var normalized = SkyPath.NormalizePakEntry(entry.FullName);
+                        if (SkyPath.IsUnderInitialData(normalized))
+                        {
+                            entries.TryAdd(normalized, new PakEntry(handle, entry, entry.FullName));
+                        }
+                    }
+
+                    progress?.Invoke(new(LoadingStage.ScanPak, index + 1, archiveEntries.Count, name));
+                }
             }
-        }
         }
         catch
         {

@@ -97,8 +97,7 @@ h1 {
 }
 
 header p,
-#meta,
-#progress {
+#meta {
   margin: 3px 0 0;
   color: var(--muted);
   font-size: 13px;
@@ -263,14 +262,6 @@ aside .auto-render,
 aside .only-icons {
   align-self: flex-start;
   color: var(--text);
-}
-
-#progress {
-  min-height: 18px;
-}
-
-#progress:empty {
-  display: none;
 }
 
 #filter {
@@ -833,18 +824,6 @@ section {
   font-size: 13px;
 }
 
-#stage-loading .spinner {
-  width: 32px;
-  height: 32px;
-  border-width: 3px;
-  color: var(--blue);
-}
-
-#stage-loading-stage {
-  color: var(--muted);
-  font-size: 12px;
-}
-
 #stage::before,
 #stage::after {
   position: absolute;
@@ -1339,3 +1318,26 @@ canvas {
   opacity: .45;
   cursor: default;
 }
+
+/* The three loading surfaces mirror the native WinUI placement. */
+.loading-content { display: grid; gap: 4px; min-width: 0; }
+.loading-content[hidden] { display: none; }
+.loading-content [data-loading-stage] { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.loading-content progress { width: 100%; height: 8px; accent-color: var(--blue); }
+#stage-loading .loading-content { width: min(280px, calc(100% - 32px)); text-align: center; }
+#stage-loading.nonblocking { pointer-events: none; background: transparent; }
+#stage-loading.nonblocking .loading-content {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+#icon-loading { margin: 0 14px 8px; }
+#icon-loading:not([hidden]) + #icon-status { display: none; }
+#icons .icons-busy, #icons[aria-busy="true"] .icons-idle { display: none; }
+#icons[aria-busy="true"] .icons-busy { display: inline-block; }
+.model-list-heading, .model-search { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.model-list-heading { padding-top: 6px; border-top: 1px solid var(--border); }
+#count { color: var(--muted); font-size: 12px; }
+.model-search #filter { flex: 1 1 142px; min-width: 0; }
+.camera-actions, .render-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

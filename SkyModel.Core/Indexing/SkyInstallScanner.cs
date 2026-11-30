@@ -10,13 +10,14 @@ public static class SkyInstallScanner
     private const string ExecutableName = "Sky.exe";
     private const string SteamSkyAppId = "2325290";
 
-    public static ScanResult Scan(string installLocation)
+    public static ScanResult Scan(string installLocation, Action<LoadingProgress>? progress = null)
     {
         if (string.IsNullOrWhiteSpace(installLocation) || !Directory.Exists(installLocation))
         {
             throw new DirectoryNotFoundException("Install location does not exist.");
         }
 
+        progress?.Invoke(new(LoadingStage.DetectClient));
         var installRoot = ResolveClientRoot(installLocation, out var kind);
         if (installRoot is null)
         {
@@ -24,28 +25,32 @@ public static class SkyInstallScanner
                 "Select the Sky install location. Expected Sky.exe with data/assets (Steam) or pak/initial.pak (NetEase).");
         }
 
-        var source = SkyAssetSources.Open(installRoot, kind);
+        var source = SkyAssetSources.Open(installRoot, kind, progress);
         try
         {
             var meshes = new List<MeshCatalogEntry>();
-            foreach (var file in source.Files)
+            var total = source.Files.Count;
+            progress?.Invoke(new(LoadingStage.IndexModels, 0, total));
+            for (var index = 0; index < total; index++)
             {
-                if (!file.RelativePath.EndsWith(".mesh", StringComparison.OrdinalIgnoreCase)
-                    || !file.RelativePath.Contains("Data", StringComparison.OrdinalIgnoreCase))
+                var file = source.Files[index];
+                if (file.RelativePath.EndsWith(".mesh", StringComparison.OrdinalIgnoreCase)
+                    && file.RelativePath.Contains("Data", StringComparison.OrdinalIgnoreCase))
                 {
-                    continue;
+                    var name = Path.GetFileNameWithoutExtension(file.RelativePath);
+                    meshes.Add(new MeshCatalogEntry
+                    {
+                        Name = name,
+                        FullPath = file.DisplayPath,
+                        RelativePath = file.RelativePath,
+                        Category = InferCategory(file.RelativePath, name),
+                    });
                 }
 
-                var name = Path.GetFileNameWithoutExtension(file.RelativePath);
-                meshes.Add(new MeshCatalogEntry
-                {
-                    Name = name,
-                    FullPath = file.DisplayPath,
-                    RelativePath = file.RelativePath,
-                    Category = InferCategory(file.RelativePath, name),
-                });
+                progress?.Invoke(new(LoadingStage.IndexModels, index + 1, total));
             }
 
+            progress?.Invoke(new(LoadingStage.UpdateList));
             meshes.Sort((left, right) => string.Compare(
                 left.RelativePath,
                 right.RelativePath,

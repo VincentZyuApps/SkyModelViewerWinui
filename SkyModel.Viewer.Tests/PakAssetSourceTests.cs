@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using SkyModel.Core;
 using SkyModel.Core.Assets;
 using SkyModel.Core.Clients;
 
@@ -28,7 +29,12 @@ public sealed class PakAssetSourceTests
                 ["Data/Meshes/Bin/Bar.mesh"] = "bar",
             });
 
-            using var source = new PakSkyAssetSource(root, root);
+            var ticks = new List<LoadingProgress>();
+            using var source = new PakSkyAssetSource(root, root, ticks.Add);
+
+            Assert.Contains(new LoadingProgress(LoadingStage.OpenPaks, 3, 3), ticks);
+            Assert.Contains(new LoadingProgress(LoadingStage.ScanPak, 3, 3, "initial.pak"), ticks);
+            Assert.Contains(new LoadingProgress(LoadingStage.ScanPak, 2, 2, "meshes.pak"), ticks);
 
             Assert.Equal(SkyClientKind.Netease, source.Kind);
             Assert.True(source.TryGetFile("initial/Data/Meshes/Bin/Foo.mesh", out var foo));

@@ -14,12 +14,17 @@ type MaterialInfo = {
 export type ResolvedTexture = MaterialInfo & { imageSource: string; file: File; relativePath: string }
 export type ResolveProgress = { current: number; total: number; path: string }
 
-export async function getFileAt(directory: DirectoryHandleLike, parts: string[]): Promise<File | undefined> {
+async function getFileHandleAt(directory: DirectoryHandleLike, parts: string[]): Promise<FileHandleLike | undefined> {
   try {
     let current = directory
     for (const part of parts.slice(0, -1)) current = await current.getDirectoryHandle(part)
-    return await (await current.getFileHandle(parts.at(-1)!)).getFile()
+    return await current.getFileHandle(parts.at(-1)!)
   } catch { return undefined }
+}
+
+export async function getFileAt(directory: DirectoryHandleLike, parts: string[]): Promise<File | undefined> {
+  try { return await (await getFileHandleAt(directory, parts))?.getFile() }
+  catch { return undefined }
 }
 
 function stem(entry: MeshEntry) { return entry.path.split('/').at(-1)!.replace(/\.mesh$/i, '') }
@@ -76,12 +81,14 @@ export class MaterialResolver {
     const local = this.objects.filter((item) => item.path.split('/')[0].toLowerCase() === packageName)
     const remote = this.objects.filter((item) => item.path.split('/')[0].toLowerCase() !== packageName)
     let current = 0
+    onProgress?.({ current, total: this.objects.length, path: '' })
     const scan = async (files: ObjectEntry[]) => {
       let best: (ObjectMaterial & { packageName: string }) | undefined
       for (const item of files) {
-        abortIfNeeded(signal); onProgress?.({ current: ++current, total: this.objects.length, path: item.path })
+        abortIfNeeded(signal)
         const result = await this.scanner!.scan(await (await item.handle.getFile()).arrayBuffer(), meshName)
         abortIfNeeded(signal)
+        onProgress?.({ current: ++current, total: this.objects.length, path: item.path })
         if (result && (!best || result.score > best.score)) best = { ...result, packageName: item.path.split('/')[0] }
         if (best && best.score >= 13) break
       }
@@ -94,7 +101,7 @@ export class MaterialResolver {
     return material
   }
 
-  async resolveTexture(entry: MeshEntry, options: { signal?: AbortSignal; onProgress?: (progress: ResolveProgress) => void } = {}): Promise<ResolvedTexture> {
+  async resolveTexture(entry: MeshEntry, options: { signal?: AbortSignal; onProgress?: (progress: ResolveProgress) => void; onReadTexture?: () => void } = {}): Promise<ResolvedTexture> {
     const resources = await this.loadResources(); abortIfNeeded(options.signal)
     const full = stem(entry), base = baseMeshName(entry)
     const find = (rows: Array<Record<string, unknown>>, source: MaterialInfo['source'], diffuseField: string) => {
@@ -117,8 +124,13 @@ export class MaterialResolver {
           const textureParts = `${candidate}${extension}`.split('/').filter(Boolean)
           for (const basePath of [[packagePart, 'Data', 'Images', 'Bin', 'BC'], [packagePart, 'Data', 'Images']]) {
             abortIfNeeded(options.signal)
-            const file = await getFileAt(this.assets, [...basePath, ...textureParts])
-            if (file) return { ...material, imageSource, file, relativePath: [...basePath, ...textureParts].join('/') }
+            const handle = await getFileHandleAt(this.assets, [...basePath, ...textureParts])
+            if (!handle) continue
+            options.onReadTexture?.()
+            try {
+              const file = await handle.getFile()
+              return { ...material, imageSource, file, relativePath: [...basePath, ...textureParts].join('/') }
+            } catch { /* Try the remaining candidate paths. */ }
           }
         }
       }

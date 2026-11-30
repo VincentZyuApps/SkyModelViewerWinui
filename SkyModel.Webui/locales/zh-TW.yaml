@@ -1,4 +1,25 @@
 shared:
+  indexFailed: '建立索引失敗：{error}'
+  resources: "資源與模型"
+  models: "模型"
+  progressCount: "{stage} · 已處理 {done} 項"
+  progressTotal: "{stage} · {done} / {total}（{percent}%）"
+  stageDetectClient: "識別客戶端"
+  stageScanFiles: "掃描資源檔案"
+  stageOpenPaks: "檢查 PAK 封存檔"
+  stageScanPak: "索引 PAK 項目：{item}"
+  stageIndexModels: "建立模型索引"
+  stageUpdateList: "更新模型清單"
+  stageReadMesh: "讀取模型"
+  stageParseMesh: "解析網格"
+  stageFindMaterial: "尋找材質"
+  stageScanMaterial: "掃描物件材質檔案"
+  stageReadTexture: "讀取貼圖"
+  stageProcessTexture: "處理貼圖"
+  stagePreparePreview: "準備預覽"
+  stageReadOutfits: "讀取物品定義"
+  stageParseAtlas: "解析圖集對照"
+  stageMatchIcons: "比對模型圖示"
   about: 關於 Sky Model Viewer
   aboutShort: 關於
   project: 專案首頁
@@ -105,7 +126,6 @@ shared:
   jsonDone: 已複製 JSON
   noIconMapping: 用戶端沒有可用的本機圖示對應表。
 native:
-  indexFailed: '建立索引失敗：{error}'
   preparingRender: 正在準備算繪資料…
   modelFailed: 模型載入失敗
   clayFallback: 改用白模
