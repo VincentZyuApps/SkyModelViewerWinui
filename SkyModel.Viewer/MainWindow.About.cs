@@ -30,7 +30,7 @@ public sealed partial class MainWindow
         panel.Children.Add(AboutLink("book", T("shared.fullNotice"), ProjectUrl + (ViewerLocale.Current == "en-US"
                 ? "/blob/main/README.en-us.md#legal-notice"
                 : "/blob/main/README.md#legal-notice")));
-        var copy = new Button { Content = T("native.copyDisplay") };
+        var copy = new Button { Content = $"📋 {T("native.copyDisplay")}" };
         var feedback = AboutText("");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(feedback, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         copy.Click += (_, _) =>
