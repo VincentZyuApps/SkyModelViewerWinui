@@ -59,27 +59,29 @@ WebUI 提供白模、颜色、线框、三栏左右和三栏上下五种视图�
 
 在线入口：<https://vincentzyuapps.github.io/SkyModelViewerWinuiAndWebui/>
 
+[两端截图索引](docs/preview.md)
+
 该页面只托管查看器代码，不包含游戏模型或贴图；仍需使用 Chrome / Edge 在本地选择 Sky 安装目录。
 
 > WebUI · Three.js / WebGL ↓ 猫头鹰发型白模预览
 
-![WebUI Three.js/WebGL 猫头鹰发型白模预览](docs/images/preview/preview.owl-hair.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL 猫头鹰发型白模预览](docs/images/preview/preview.webui.threejs.webgl.owl-hair.png)
 
 > WebUI · Three.js / WebGL ↓ 向日葵花盆颜色预览
 
-![WebUI Three.js/WebGL 向日葵花盆颜色预览](docs/images/preview/preview.sunflower-pot.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL 向日葵花盆颜色预览](docs/images/preview/preview.webui.threejs.webgl.sunflower-pot.png)
 
 > WebUI · Three.js / WebGL ↓ Kizuna AI TV 线框预览
 
-![WebUI Three.js/WebGL Kizuna AI TV 线框预览](docs/images/preview/preview.kizunaai-tv.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL Kizuna AI TV 线框预览](docs/images/preview/preview.webui.threejs.webgl.kizunaai-tv.png)
 
 > WebUI · Three.js / WebGL ↓ 彩虹斗篷三栏左右预览
 
-![WebUI Three.js/WebGL 彩虹斗篷三栏左右预览](docs/images/preview/preview.rainbow-cape.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL 彩虹斗篷三栏左右预览](docs/images/preview/preview.webui.threejs.webgl.rainbow-cape.png)
 
 > WebUI · Three.js / WebGL ↓ 鹿头三栏上下预览
 
-![WebUI Three.js/WebGL 鹿头三栏上下预览](docs/images/preview/preview.deer-head.webui.threejs.webgl.png)
+![WebUI Three.js/WebGL 鹿头三栏上下预览](docs/images/preview/preview.webui.threejs.webgl.deer-head.png)
 
 > WebUI · Three.js / WebGL ↓ 本地图标面板预览
 
@@ -106,23 +108,23 @@ WinUI 端同样支持 Steam 国际服与网易国服：两套目录会分别保�
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ 猫头鹰发型白模预览
 
-![WinUI Vortice/D3D11 猫头鹰发型白模预览](docs/images/preview/preview.owl-hair.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 猫头鹰发型白模预览](docs/images/preview/preview.winui.vortice.d3d11.owl-hair.png)
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ 向日葵花盆颜色预览
 
-![WinUI Vortice/D3D11 向日葵花盆颜色预览](docs/images/preview/preview.sunflower-pot.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 向日葵花盆颜色预览](docs/images/preview/preview.winui.vortice.d3d11.sunflower-pot.png)
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ Kizuna AI TV 线框预览
 
-![WinUI Vortice/D3D11 Kizuna AI TV 线框预览](docs/images/preview/preview.kizunaai-tv.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 Kizuna AI TV 线框预览](docs/images/preview/preview.winui.vortice.d3d11.kizunaai-tv.png)
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ 彩虹斗篷三栏左右预览
 
-![WinUI Vortice/D3D11 彩虹斗篷三栏左右预览](docs/images/preview/preview.rainbow-cape.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 彩虹斗篷三栏左右预览](docs/images/preview/preview.winui.vortice.d3d11.rainbow-cape.png)
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ 鹿头三栏上下预览
 
-![WinUI Vortice/D3D11 鹿头三栏上下预览](docs/images/preview/preview.deer-head.winui.vortice.d3d11.png)
+![WinUI Vortice/D3D11 鹿头三栏上下预览](docs/images/preview/preview.winui.vortice.d3d11.deer-head.png)
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ 本地图标面板预览
 
