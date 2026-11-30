@@ -98,7 +98,8 @@ shared:
   saveImage: 💾 Save image
   iconsLoading: Reading local icon assets…
   iconsFailed: 'Could not parse local icons: {error}'
-  iconLimit: 'Showing the first {count}. Refine the filter for more.'
+  iconPagination: Icon pages
+  iconIndexPage: 'Page {page} / {pages} · {shown} on this page · {count} icons total'
   iconMissingModel: 'No matching model found for {name}'
   noIconImage: The icon is not ready yet
   jsonCopied: 'Copied JSON: {name}'

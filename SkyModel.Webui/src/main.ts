@@ -17,6 +17,7 @@ import { createNeteaseAssets, detectClient } from './client/netease'
 import { asDirectory, type ClientKind, type DirectoryHandleLike, type FileHandleLike } from './client/types'
 import { LAST_CLIENT_KEY, ROOT_KEYS, isClientKind, pickAutoLoad, type SavedRoots } from './client/saved-roots'
 import { initIconPanel } from './icons/panel'
+import { renderPagination } from './pagination'
 import { findMeshEntry, getMeshIconIndex, renderMeshIcon, resetMeshIconCache, type MeshIconIndex } from './icons/mesh'
 import type { OutfitEntry } from './icons/atlas'
 import { applyLocale, initLocale, languages, saveLocale, t, msg, formatMessage, type Message } from './i18n'
@@ -135,6 +136,7 @@ app.innerHTML = `
       <p id="icon-status" class="icon-status" aria-live="polite"></p>
       <p id="icon-feedback" class="icon-feedback" hidden aria-live="polite"></p>
       <div id="icon-grid" class="icon-grid"></div>
+      <nav id="icon-pagination" class="mesh-pagination icon-pagination" data-i18n-attrs="aria-label:shared.iconPagination" hidden></nav>
     </div>
   </div>`
 
@@ -983,57 +985,14 @@ function openIconModel(entry: OutfitEntry) {
   if (!autoRender.checked || alreadySelected) void load(mesh)
 }
 
-function pageSequence(current: number, total: number): Array<number | '…'> {
-  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1)
-  const pages = new Set([1, total, current - 1, current, current + 1])
-  if (current <= 2) pages.add(2).add(3)
-  if (current >= total - 2) pages.add(total - 1).add(total - 2).add(total - 3)
-  const sorted = [...pages].filter((value) => value >= 1 && value <= total).sort((a, b) => a - b)
-  const result: Array<number | '…'> = []
-  let previous = 0
-  for (const value of sorted) {
-    if (previous && value - previous > 1) result.push('…')
-    result.push(value)
-    previous = value
-  }
-  return result
-}
-
-function pageButton(label: string, target: number, disabled = false, active = false): HTMLButtonElement {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = `page-btn${active ? ' active' : ''}`
-  button.textContent = label
-  button.disabled = disabled
-  if (active) button.setAttribute('aria-current', 'page')
-  button.addEventListener('click', () => {
-    page = target
+function renderMeshPagination(totalPages: number) {
+  const changePage = (next: number) => {
+    page = next
     renderList()
     list.scrollTop = 0
-  })
-  return button
-}
-
-function renderPagination(totalPages: number, total: number) {
+  }
   for (const target of [paginationTop, paginationBottom]) {
-    target.replaceChildren()
-    if (total === 0) {
-      target.hidden = true
-      continue
-    }
-    target.hidden = false
-    target.append(pageButton(t('shared.previous'), page - 1, page <= 1))
-    for (const item of pageSequence(page, totalPages)) {
-      if (item === '…') {
-        const gap = document.createElement('span')
-        gap.className = 'page-gap'
-        gap.textContent = '…'
-        target.append(gap)
-      } else {
-        target.append(pageButton(String(item), item, false, item === page))
-      }
-    }
-    target.append(pageButton(t('shared.next'), page + 1, page >= totalPages))
+    renderPagination(target, page, totalPages, changePage)
   }
 }
 
@@ -1041,7 +1000,7 @@ let matchingCount = 0
 function updateListLabels() {
   const pages = Math.max(1, Math.ceil(matchingCount / pageSize))
   count.textContent = assets ? t(onlyIcons.checked && meshIconPaths?.size ? 'shared.iconPage' : 'shared.page', { page, pages, count: matchingCount.toLocaleString() }) : t('shared.noIndex')
-  renderPagination(pages, matchingCount)
+  renderMeshPagination(matchingCount === 0 ? 0 : pages)
 }
 
 function renderList() {

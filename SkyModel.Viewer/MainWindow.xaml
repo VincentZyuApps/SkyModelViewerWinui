@@ -841,6 +841,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <Grid Padding="16,12" ColumnSpacing="10">
@@ -975,6 +976,21 @@
                             </DataTemplate>
                         </GridView.ItemTemplate>
                     </GridView>
+
+                    <ScrollViewer x:Name="IconPaginationScroller"
+                                  Grid.Row="4"
+                                  Margin="16,0,16,12"
+                                  HorizontalScrollMode="Enabled"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollMode="Disabled"
+                                  VerticalScrollBarVisibility="Disabled"
+                                  Visibility="Collapsed"
+                                  PointerWheelChanged="PaginationScroller_PointerWheelChanged">
+                        <StackPanel x:Name="IconPagination"
+                                    Orientation="Horizontal"
+                                    Spacing="4"
+                                    HorizontalAlignment="Left" />
+                    </ScrollViewer>
                 </Grid>
             </Border>
         </Grid>
