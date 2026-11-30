@@ -1,16 +1,24 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Media.Imaging;
+using SkyModel.Core.Assets;
+using SkyModel.Core.Clients;
+using SkyModel.Core.Icons;
 using SkyModel.Core.Indexing;
 using SkyModel.Core.Models;
 using SkyModel.Core.Parsing;
 using SkyModel.Core.Resources;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Pickers;
+using Windows.Storage.Streams;
 using WinRT.Interop;
 
 namespace SkyModel.Viewer;
@@ -31,12 +39,13 @@ public sealed partial class MainWindow : Window
         Render,
     }
 
-    private const int InitialMeshDisplayLimit = 100;
     private static readonly TimeSpan NotificationAutoDismissDelay = TimeSpan.FromSeconds(5);
     private static readonly JsonSerializerOptions ModelInfoJsonOptions = new() { WriteIndented = true };
     private readonly ViewerSettings _settings = SettingsStore.Load();
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _windowSizeSaveTimer;
-    private List<MeshCatalogEntry> _meshes = [];
+    private List<MeshListItem> _meshes = [];
+    private List<MeshListItem> _filteredItems = [];
+    private IReadOnlyList<MeshListItem> _pageItems = [];
     private MeshListItem? _selectedItem;
     private ModelPayload? _payload;
     private PreviewRenderer? _renderer;
@@ -51,6 +60,25 @@ public sealed partial class MainWindow : Window
     private int _notificationVersion;
     private bool _notificationIsPersistent;
     private Storyboard? _notificationStoryboard;
+    private ISkyAssetSource? _assets;
+    private SkyClientKind? _clientKind;
+    private string? _installPath;
+    private SkyMaterialResolver? _materialResolver;
+    private SkyIconLibrary? _iconLibrary;
+    private SkyMeshIconIndex? _meshIcons;
+    private HashSet<string>? _meshIconPaths;
+    private Task? _iconLoadTask;
+    private string? _iconErrorMessage;
+    private int _iconRequest;
+    private int _iconPanelRequest;
+    private int _page = 1;
+    private int _pageSize;
+    private bool _onlyIcons;
+    private bool _suppressSelectionChanged;
+    private int _modelIconRequest;
+    private int _iconFeedbackVersion;
+    private readonly SemaphoreSlim _iconSemaphore = new(4, 4);
+    private readonly Dictionary<string, IconBitmap> _iconBitmapCache = new(StringComparer.Ordinal);
 
     public MainWindow()
     {
@@ -61,6 +89,11 @@ public sealed partial class MainWindow : Window
         AppWindow.Resize(new Windows.Graphics.SizeInt32(
             Math.Clamp(_settings.WindowWidth, 640, 3840),
             Math.Clamp(_settings.WindowHeight, 600, 2160)));
+
+        _previewMode = Math.Clamp(_settings.WindowWidth, 640, 3840) < 1100
+            ? PreviewMode.CompareVertical
+            : PreviewMode.CompareHorizontal;
+        ApplyPreviewModeButtons();
 
         _windowSizeSaveTimer = DispatcherQueue.CreateTimer();
         _windowSizeSaveTimer.Interval = TimeSpan.FromMilliseconds(300);
@@ -78,10 +111,27 @@ public sealed partial class MainWindow : Window
         AutoRenderSwitch.IsOn = _settings.AutoRenderOnSelection;
         InvertHorizontalOrbitSwitch.IsOn = _settings.InvertHorizontalOrbit;
         InvertVerticalOrbitSwitch.IsOn = _settings.InvertVerticalOrbit;
-        InstallPathBox.Text = IsSavedPathValid()
-            ? _settings.SkyInstallPath!
-            : SkyInstallScanner.FindDefaultInstallLocation() ?? string.Empty;
-        if (!string.IsNullOrWhiteSpace(InstallPathBox.Text)) SaveInstallPath(InstallPathBox.Text);
+        _onlyIcons = _settings.OnlyShowIcons;
+        OnlyIconsSwitch.IsOn = _onlyIcons;
+
+        _pageSize = SavedClients.PageSizes.Contains(_settings.MeshPageSize)
+            ? _settings.MeshPageSize
+            : 100;
+        PageSizeBox.ItemsSource = SavedClients.PageSizes;
+        PageSizeBox.SelectedItem = _pageSize;
+
+        var initialKind = SavedClients.Parse(_settings.LastClient);
+        var initialPath = initialKind is not null
+            ? SavedClients.Path(_settings, initialKind.Value)
+            : _settings.SteamInstallPath ?? _settings.NeteaseInstallPath;
+        _installPath = !string.IsNullOrWhiteSpace(initialPath)
+            && SkyInstallScanner.DetectClient(initialPath) is not null
+                ? initialPath
+                : SkyInstallScanner.FindDefaultInstallLocation();
+
+        UpdateRestoreButtons();
+        UpdateClientBadge();
+        UpdateInstallStatus();
         RefreshInteractionState();
 
         Closed += (_, _) =>
@@ -115,16 +165,18 @@ public sealed partial class MainWindow : Window
         return true;
     }
 
-    private bool IsSavedPathValid() => !string.IsNullOrWhiteSpace(_settings.SkyInstallPath)
-        && SkyInstallScanner.IsValidInstallLocation(_settings.SkyInstallPath);
-
     private async void RootGrid_Loaded(object sender, RoutedEventArgs e)
     {
         if (_startupScanStarted) return;
         _startupScanStarted = true;
-        if (_settings.AutoLoadSavedPath && IsSavedPathValid())
+        var kind = SavedClients.PickAutoLoad(_settings, _settings.AutoLoadSavedPath);
+        if (kind is not null)
         {
-            await ScanInstallPathAsync(_settings.SkyInstallPath!);
+            var path = SavedClients.Path(_settings, kind.Value);
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                await ScanInstallPathAsync(path, kind.Value);
+            }
         }
     }
 
@@ -150,6 +202,142 @@ public sealed partial class MainWindow : Window
     {
         _settings.InvertVerticalOrbit = InvertVerticalOrbitSwitch.IsOn;
         SettingsStore.Save(_settings);
+    }
+
+    private void ShowArrowsSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        _renderer?.SetArrows(ShowArrowsSwitch.IsOn);
+    }
+
+    private void ClientBadge_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        ShowClientInfoFlyout(ClientBadge);
+        e.Handled = true;
+    }
+
+    private void ClientInfoButton_Click(object sender, RoutedEventArgs e)
+    {
+        ShowClientInfoFlyout(ClientInfoButton);
+    }
+
+    private void ShowClientInfoFlyout(FrameworkElement anchor)
+    {
+        var path = CurrentClientPath();
+        var info = string.IsNullOrWhiteSpace(path)
+            ? null
+            : SkyClientInfoReader.Read(path);
+
+        var flyout = new Flyout();
+        var panel = new StackPanel { Spacing = 8, MinWidth = 320 };
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = ClientLabel(_clientKind ?? SkyClientKind.Steam),
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+        });
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(path) ? "未选择 Sky 安装目录" : path,
+            FontSize = 12,
+            IsTextSelectionEnabled = true,
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        if (info is not null)
+        {
+            var rows = new[]
+            {
+                ("游戏版本", info.Version),
+                ("构建号", info.BuildNumber),
+                ("分支", info.Branch),
+                ("渠道", info.Channel),
+                ("环境", info.Environment),
+                ("AppId", info.AppId),
+            };
+            foreach (var (label, value) in rows)
+            {
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    continue;
+                }
+
+                var grid = new Grid { ColumnSpacing = 10 };
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                grid.Children.Add(new TextBlock { Text = label, FontSize = 11, Opacity = 0.62, VerticalAlignment = VerticalAlignment.Center });
+                var valueText = new TextBlock
+                {
+                    Text = value,
+                    FontSize = 11,
+                    IsTextSelectionEnabled = true,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                };
+                Grid.SetColumn(valueText, 1);
+                grid.Children.Add(valueText);
+                panel.Children.Add(grid);
+            }
+
+            if (!string.IsNullOrWhiteSpace(info.CommitHash))
+            {
+                panel.Children.Add(new TextBlock
+                {
+                    Text = "Commit " + info.CommitHash[..Math.Min(12, info.CommitHash.Length)],
+                    FontSize = 11,
+                    Opacity = 0.5,
+                    IsTextSelectionEnabled = true,
+                });
+            }
+        }
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var copyButton = new Button { Content = "复制绝对路径", Height = 30, Padding = new Thickness(10, 0, 10, 0) };
+        copyButton.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            var package = new DataPackage();
+            package.SetText(path);
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+            flyout.Hide();
+            SetStatus("已复制安装目录绝对路径", InfoBarSeverity.Success);
+        };
+        var openButton = new Button { Content = "在资源管理器中打开", Height = 30, Padding = new Thickness(10, 0, 10, 0) };
+        openButton.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return;
+            try
+            {
+                System.Diagnostics.Process.Start("explorer.exe", "\"" + path + "\"");
+                flyout.Hide();
+            }
+            catch (Exception ex)
+            {
+                AppLog.Write($"Open folder failed: {ex}");
+            }
+        };
+        actions.Children.Add(copyButton);
+        actions.Children.Add(openButton);
+        panel.Children.Add(actions);
+
+        flyout.Content = panel;
+        flyout.Placement = FlyoutPlacementMode.Bottom;
+        flyout.ShowAt(anchor);
+    }
+
+    private string? CurrentClientPath()
+    {
+        if (_clientKind is not null)
+        {
+            var path = SavedClients.Path(_settings, _clientKind.Value);
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                return path;
+            }
+        }
+
+        return _installPath;
     }
 
     private void ThemeButton_Click(object sender, RoutedEventArgs e)
@@ -178,10 +366,16 @@ public sealed partial class MainWindow : Window
             AppTheme.Dark => "深色模式",
             _ => "跟随系统",
         };
+        UpdateClientBadge();
         DispatcherQueue.TryEnqueue(UpdateRendererTheme);
     }
 
-    private void BrowseButton_Click(object sender, RoutedEventArgs e)
+    private void RootGrid_ActualThemeChanged(FrameworkElement sender, object args)
+    {
+        UpdateClientBadge();
+    }
+
+    private async void BrowseButton_Click(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -189,18 +383,25 @@ public sealed partial class MainWindow : Window
             if (selectedFile is null) return;
 
             var installDirectory = System.IO.Path.GetDirectoryName(selectedFile);
-            if (string.IsNullOrWhiteSpace(installDirectory)
-                || !SkyInstallScanner.IsValidInstallLocation(installDirectory))
+            var kind = string.IsNullOrWhiteSpace(installDirectory)
+                ? null
+                : SkyInstallScanner.DetectClient(installDirectory);
+            if (string.IsNullOrWhiteSpace(installDirectory) || kind is null)
             {
-                SetStatus("所选 Sky.exe 不包含 data/assets", InfoBarSeverity.Error);
-                ShowTransientNotification("所选 Sky.exe 不包含 data/assets", InfoBarSeverity.Error);
+                const string message = "所选 Sky.exe 不包含 data/assets 或 pak/initial.pak";
+                SetStatus(message, InfoBarSeverity.Error);
+                ShowTransientNotification(message, InfoBarSeverity.Error);
                 return;
             }
 
-            InstallPathBox.Text = installDirectory;
-            SaveInstallPath(installDirectory);
+            _installPath = installDirectory;
+            SaveClientPath(kind.Value, installDirectory);
+            UpdateRestoreButtons();
+            UpdateClientBadge();
+            UpdateInstallStatus();
             SetStatus("已选择 Sky.exe");
             ShowTransientNotification("已选择 Sky.exe", InfoBarSeverity.Success);
+            await ScanInstallPathAsync(installDirectory, kind.Value);
         }
         catch (Exception ex)
         {
@@ -212,12 +413,20 @@ public sealed partial class MainWindow : Window
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
-        await ScanInstallPathAsync(InstallPathBox.Text.Trim().Trim('"'));
+        var path = _installPath;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            SetStatus("请先选择 Sky 安装目录", InfoBarSeverity.Warning);
+            return;
+        }
+
+        await ScanInstallPathAsync(path);
     }
 
-    private async Task ScanInstallPathAsync(string path)
+    private async Task ScanInstallPathAsync(string path, SkyClientKind? knownKind = null)
     {
-        if (!SkyInstallScanner.IsValidInstallLocation(path))
+        var kind = knownKind ?? SkyInstallScanner.DetectClient(path);
+        if (kind is null)
         {
             SetStatus("无效的 Sky 安装目录", InfoBarSeverity.Error);
             ShowTransientNotification("无效的 Sky 安装目录", InfoBarSeverity.Error);
@@ -229,15 +438,32 @@ public sealed partial class MainWindow : Window
         try
         {
             SetStatus("正在索引资源...");
+            TitleStatusText.Text = "⏳ 正在加载...";
             await Task.Yield();
             var result = await Task.Run(() => SkyInstallScanner.Scan(path));
-            _meshes = result.Meshes;
+            DisposeAssets();
+            _assets = result.Source;
+            _clientKind = result.ClientKind;
+            _materialResolver = new SkyMaterialResolver(_assets);
+            _meshes = result.Meshes.Select(entry => new MeshListItem(entry)).ToList();
+            _page = 1;
+            _onlyIcons = _settings.OnlyShowIcons;
+            OnlyIconsSwitch.IsOn = _onlyIcons;
+            OnlyIconsSwitch.IsEnabled = false;
+            _installPath = result.InstallRoot;
             ClearSelectionAndPreview(false);
-            SaveInstallPath(result.InstallRoot);
+            SaveClientPath(result.ClientKind, result.InstallRoot);
             ApplyFilter();
             ShowIndexInfo(result.InstallRoot, result.AssetsRoot, result.Meshes.Count);
             SetStatus($"已索引 {result.Meshes.Count:N0} 个模型");
-            CompleteProgressNotification(notification, $"已索引 {result.Meshes.Count:N0} 个模型", InfoBarSeverity.Success);
+            CompleteProgressNotification(
+                notification,
+                $"已索引 {result.Meshes.Count:N0} 个模型",
+                InfoBarSeverity.Success);
+            UpdateRestoreButtons();
+            UpdateClientBadge();
+            UpdateInstallStatus();
+            _iconLoadTask = LoadIconIndexAsync(result.Source);
         }
         catch (Exception ex)
         {
@@ -248,44 +474,214 @@ public sealed partial class MainWindow : Window
         finally
         {
             SetBusyOperation(BusyOperation.None);
+            UpdateInstallStatus();
         }
     }
 
-    private void SaveInstallPath(string path)
+    private void SaveClientPath(SkyClientKind kind, string path)
     {
-        _settings.SkyInstallPath = path;
+        SavedClients.SetPath(_settings, kind, path);
+        _settings.SkyInstallPath = null;
+        _settings.ClientPathVersion = 1;
         SettingsStore.Save(_settings);
+    }
+
+    private void DisposeAssets()
+    {
+        _iconRequest++;
+        _iconLoadTask = null;
+        _materialResolver?.Dispose();
+        _materialResolver = null;
+        _assets?.Dispose();
+        _assets = null;
+        _iconLibrary = null;
+        _meshIcons = null;
+        _meshIconPaths = null;
+        _iconErrorMessage = null;
+        foreach (var bitmap in _iconBitmapCache.Values)
+        {
+            bitmap.Bitmap.Dispose();
+        }
+
+        _iconBitmapCache.Clear();
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
 
-    private void ApplyFilter()
+    private void ApplyFilter(bool resetPage = true)
     {
         var query = SearchBox.Text.Trim();
-        var matching = string.IsNullOrEmpty(query)
-            ? _meshes
-            : _meshes.Where(entry =>
-                entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || entry.RelativePath.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
-        var displayed = matching.Take(InitialMeshDisplayLimit).Select(entry => new MeshListItem(entry)).ToList();
-        MeshList.ItemsSource = displayed;
-        MeshCountText.Text = matching.Count > displayed.Count
-            ? $"显示前 {displayed.Count:N0} / {matching.Count:N0} 个模型；请筛选缩小范围"
-            : query.Length == 0
-                ? $"{_meshes.Count:N0} 个模型"
-                : $"{matching.Count:N0} / {_meshes.Count:N0} 个模型";
+        IEnumerable<MeshListItem> matching = _meshes;
+        if (!string.IsNullOrEmpty(query))
+        {
+            matching = matching.Where(item =>
+                item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || item.RelativePath.Contains(query, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (_onlyIcons && _meshIconPaths is not null)
+        {
+            matching = matching.Where(item => _meshIconPaths.Contains(item.Entry.RelativePath));
+        }
+
+        _filteredItems = matching.ToList();
+        if (resetPage)
+        {
+            _page = 1;
+        }
+
+        var totalPages = Math.Max(1, (int)Math.Ceiling(_filteredItems.Count / (double)Math.Max(1, _pageSize)));
+        _page = Math.Clamp(_page, 1, totalPages);
+        var start = (_page - 1) * _pageSize;
+        _pageItems = _filteredItems.Skip(start).Take(_pageSize).ToList();
+        MeshList.ItemsSource = _pageItems;
+
+        var noun = _onlyIcons ? "个有图标模型" : "个模型";
+        MeshCountText.Text = _filteredItems.Count == 0
+            ? $"0 {noun}"
+            : $"第 {_page} / {totalPages} 页 · 共 {_filteredItems.Count:N0} {noun}";
+
+        BuildPagination(_filteredItems.Count == 0 ? 0 : totalPages);
+
+        if (_selectedItem is not null && _pageItems.Contains(_selectedItem))
+        {
+            _suppressSelectionChanged = true;
+            MeshList.SelectedItem = _selectedItem;
+            _suppressSelectionChanged = false;
+        }
+        else
+        {
+            _suppressSelectionChanged = true;
+            MeshList.SelectedItem = null;
+            _suppressSelectionChanged = false;
+        }
+
+        _ = RefreshPageIconsAsync();
     }
 
-    private async void MeshList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void BuildPagination(int totalPages)
     {
-        if (_busyOperation != BusyOperation.None) return;
+        foreach (var panel in new[] { PaginationTop, PaginationBottom })
+        {
+            panel.Children.Clear();
+            if (totalPages == 0)
+            {
+                panel.Visibility = Visibility.Collapsed;
+                continue;
+            }
+
+            panel.Visibility = Visibility.Visible;
+            panel.Children.Add(PageButton("上一页", _page - 1, _page <= 1));
+            foreach (var item in PageSequence(_page, totalPages))
+            {
+                if (item is null)
+                {
+                    panel.Children.Add(new TextBlock
+                    {
+                        Text = "…",
+                        Margin = new Thickness(4, 0, 4, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Opacity = 0.62,
+                    });
+                }
+                else
+                {
+                    panel.Children.Add(PageButton(item.Value.ToString(), item.Value, false, item.Value == _page));
+                }
+            }
+
+            panel.Children.Add(PageButton("下一页", _page + 1, _page >= totalPages));
+        }
+    }
+
+    private Button PageButton(string label, int target, bool disabled, bool active = false)
+    {
+        var button = new Button
+        {
+            Content = label,
+            FontSize = 12,
+            MinWidth = 24,
+            Padding = new Thickness(6, 2, 6, 2),
+            IsEnabled = !disabled,
+            FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
+        };
+        if (active && Application.Current.Resources.TryGetValue("AccentButtonStyle", out var style)
+            && style is Style accent)
+        {
+            button.Style = accent;
+        }
+
+        button.Click += (_, _) =>
+        {
+            _page = target;
+            ApplyFilter(false);
+            var first = _pageItems.FirstOrDefault();
+            if (first is not null)
+            {
+                MeshList.ScrollIntoView(first);
+            }
+        };
+        return button;
+    }
+
+    private static IEnumerable<int?> PageSequence(int current, int total)
+    {
+        if (total <= 7)
+        {
+            for (var index = 1; index <= total; index++)
+            {
+                yield return index;
+            }
+
+            yield break;
+        }
+
+        var pages = new SortedSet<int> { 1, total, current - 1, current, current + 1 };
+        if (current <= 2)
+        {
+            pages.Add(2);
+            pages.Add(3);
+        }
+
+        if (current >= total - 2)
+        {
+            pages.Add(total - 1);
+            pages.Add(total - 2);
+            pages.Add(total - 3);
+        }
+
+        var previous = 0;
+        foreach (var value in pages.Where(value => value >= 1 && value <= total))
+        {
+            if (previous != 0 && value - previous > 1)
+            {
+                yield return null;
+            }
+
+            yield return value;
+            previous = value;
+        }
+    }
+
+    private void MeshList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressSelectionChanged || _busyOperation != BusyOperation.None) return;
         if (MeshList.SelectedItem is not MeshListItem item) return;
+        SelectMesh(item, _settings.AutoRenderOnSelection);
+    }
+
+    private void SelectMesh(MeshListItem item, bool render)
+    {
         _selectedItem = item;
         SelectionTitle.Text = item.Name;
         SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath} | 等待渲染";
         ShowSelectedModelInfo(item);
         RefreshInteractionState();
-        if (_settings.AutoRenderOnSelection) await LoadMeshAsync(item);
+        _ = UpdateModelIconAsync(item);
+        if (render)
+        {
+            _ = LoadMeshAsync(item);
+        }
     }
 
     private async void RenderButton_Click(object sender, RoutedEventArgs e)
@@ -301,10 +697,13 @@ public sealed partial class MainWindow : Window
         EndModelTransition();
         _selectedItem = null;
         _payload = null;
+        _suppressSelectionChanged = true;
         MeshList.SelectedItem = null;
+        _suppressSelectionChanged = false;
         SelectionTitle.Text = "未选择模型";
         SelectionMeta.Text = string.Empty;
         ShowEmptyModelInfo();
+        SetModelIcon(null);
         PreviewHint.Text = "选择一个模型以预览";
         PreviewHint.Visibility = Visibility.Visible;
         _renderer?.SetScene(null);
@@ -314,6 +713,13 @@ public sealed partial class MainWindow : Window
 
     private async Task LoadMeshAsync(MeshListItem item)
     {
+        var source = _assets;
+        if (source is null)
+        {
+            SetStatus("请先选择 Sky 安装目录", InfoBarSeverity.Warning);
+            return;
+        }
+
         var request = ++_renderRequest;
         var notification = BeginProgressNotification($"正在加载 {item.Name}...");
         var completed = false;
@@ -327,41 +733,45 @@ public sealed partial class MainWindow : Window
 
             UpdateModelTransition("正在解析模型...");
             UpdateProgressNotification(notification, "正在解析模型...");
+            var resolver = _materialResolver ??= new SkyMaterialResolver(source);
             var loaded = await Task.Run(() =>
             {
-                var mesh = TgcMeshReader.ReadMesh(item.Entry.FullPath);
-                var material = SkyResourceResolver.ResolveMaterial(item.Entry.FullPath);
-                var scale = SkyResourceResolver.ResolveScale(item.Entry.FullPath) ?? 1f;
-                var texturePath = material is null
-                    ? null
-                    : SkyResourceResolver.FindTextureFile(item.Entry.FullPath, material.DiffuseTex);
-                return (Mesh: mesh, Material: material, Scale: scale, TexturePath: texturePath);
+                var relativePath = item.Entry.RelativePath;
+                var mesh = TgcMeshReader.ReadMesh(
+                    source.ReadAllBytes(relativePath),
+                    relativePath,
+                    item.Name);
+                var scale = resolver.ResolveScale(relativePath) ?? 1f;
+                var texture = resolver.ResolveTexture(relativePath);
+                return (Mesh: mesh, Scale: scale, Texture: texture);
             });
             if (request != _renderRequest) return;
 
             UpdateModelTransition("正在读取颜色贴图...");
             UpdateProgressNotification(notification, "正在读取颜色贴图...");
-            TextureData? texture = null;
+            TextureData? textureData = null;
             string? textureError = null;
-            if (loaded.Material is null || string.IsNullOrWhiteSpace(loaded.Material.DiffuseTex))
+            string? textureDisplayPath = null;
+            if (loaded.Texture.RelativePath is null)
             {
-                textureError = "未找到关联材质或 diffuseTex";
-            }
-            else if (loaded.TexturePath is null)
-            {
-                textureError = $"找不到贴图文件: {loaded.Material.DiffuseTex}";
+                textureError = loaded.Texture.Error ?? "未找到关联材质或 diffuseTex";
             }
             else
             {
+                textureDisplayPath = DisplayAssetPath(loaded.Texture.RelativePath);
                 try
                 {
-                    UpdateProgressNotification(notification, "正在读取颜色贴图...");
-                    texture = await TextureData.LoadAsync(loaded.TexturePath);
+                    var textureBytes = await Task.Run(
+                        () => source.ReadAllBytes(loaded.Texture.RelativePath));
+                    textureData = await TextureData.LoadAsync(
+                        textureBytes,
+                        System.IO.Path.GetExtension(loaded.Texture.RelativePath));
                 }
                 catch (Exception ex)
                 {
                     textureError = $"贴图加载失败: {ex.Message}";
-                    AppLog.Write($"Texture load failed: path={loaded.TexturePath}; error={ex}");
+                    AppLog.Write(
+                        $"Texture load failed: path={loaded.Texture.RelativePath}; error={ex}");
                 }
             }
             if (request != _renderRequest) return;
@@ -371,9 +781,9 @@ public sealed partial class MainWindow : Window
             _payload = await Task.Run(() => ModelPayloadFactory.Create(
                 loaded.Mesh,
                 loaded.Scale,
-                loaded.Material,
-                loaded.TexturePath,
-                texture,
+                loaded.Texture.Material,
+                textureDisplayPath,
+                textureData,
                 textureError));
             if (request != _renderRequest) return;
 
@@ -384,19 +794,19 @@ public sealed partial class MainWindow : Window
             ShowModelInfo(item, _payload);
             EndModelTransition();
 
-            var textureStatus = texture is null
+            var textureStatus = textureData is null
                 ? $"颜色模式回退白模: {textureError}"
-                : $"{texture.DisplayFormat} {texture.Width}x{texture.Height}";
+                : $"{textureData.DisplayFormat} {textureData.Width}x{textureData.Height}";
             AppLog.Write(
                 $"Model loaded: path={loaded.Mesh.SourcePath}; triangles={_payload.TriangleCount}; "
-                + $"texture={loaded.TexturePath ?? "<none>"}; textureStatus={textureStatus}");
+                + $"texture={textureDisplayPath ?? "<none>"}; textureStatus={textureStatus}");
             SetStatus(
                 $"已加载 {loaded.Mesh.Name} · {textureStatus}",
-                texture is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
+                textureData is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
             CompleteProgressNotification(
                 notification,
                 $"已加载 {loaded.Mesh.Name} · {textureStatus}",
-                texture is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
+                textureData is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
             completed = true;
         }
         catch (Exception ex)
@@ -413,6 +823,13 @@ public sealed partial class MainWindow : Window
             if (!completed) CancelProgressNotification(notification);
             if (_busyOperation == BusyOperation.Render) SetBusyOperation(BusyOperation.None);
         }
+    }
+
+    private string DisplayAssetPath(string relativePath)
+    {
+        return _assets is not null && _assets.TryGetFile(relativePath, out var file)
+            ? file.DisplayPath
+            : relativePath;
     }
 
     private void BeginModelTransition(string stage)
@@ -485,12 +902,15 @@ public sealed partial class MainWindow : Window
         InfoShaderValue.Text = "—";
         InfoSamplerValue.Text = "—";
         InfoGpuValue.Text = RendererDisplayName();
+        SetModelIcon(null);
     }
 
     private void ShowIndexInfo(string installRoot, string assetsRoot, int count)
     {
         ShowEmptyModelInfo();
-        InfoSummaryText.Text = $"已索引 {count:N0} 个模型";
+        InfoSummaryText.Text = _clientKind is null
+            ? $"已索引 {count:N0} 个模型"
+            : $"已索引 {count:N0} 个模型 · {ClientLabel(_clientKind.Value)}";
         InfoCategoryValue.Text = "资源索引";
         SetPathValue(InfoAbsolutePathValue, installRoot);
         SetPathValue(InfoRelativePathValue, assetsRoot);
@@ -571,12 +991,24 @@ public sealed partial class MainWindow : Window
 
     private object BuildModelInfoExport(MeshListItem item, ModelPayload? payload)
     {
-        var file = new FileInfo(item.Entry.FullPath);
+        var asset = _assets is not null && _assets.TryGetFile(item.Entry.RelativePath, out var file)
+            ? file
+            : null;
         return new
         {
             schemaVersion = 1,
             exportedAt = DateTimeOffset.Now,
             application = new { name = "Sky Model Viewer", frontend = "WinUI", renderer = "D3D11" },
+            client = _clientKind is null
+                ? null
+                : new
+                {
+                    kind = SavedClients.Key(_clientKind.Value),
+                    label = ClientLabel(_clientKind.Value),
+                    root = _clientKind.Value == SkyClientKind.Netease
+                        ? _settings.NeteaseInstallPath
+                        : _settings.SteamInstallPath,
+                },
             model = new
             {
                 name = item.Name,
@@ -584,9 +1016,9 @@ public sealed partial class MainWindow : Window
                 paths = new { relative = item.Entry.RelativePath, absolute = item.Entry.FullPath },
                 file = new
                 {
-                    extension = file.Extension,
-                    sizeBytes = file.Exists ? file.Length : (long?)null,
-                    lastModified = file.Exists ? file.LastWriteTimeUtc : (DateTime?)null,
+                    extension = System.IO.Path.GetExtension(item.Entry.RelativePath),
+                    sizeBytes = asset?.Length,
+                    lastModified = asset?.LastWriteTime,
                 },
                 geometry = BuildGeometryExport(payload),
                 material = BuildMaterialExport(payload),
@@ -690,6 +1122,30 @@ public sealed partial class MainWindow : Window
             ? Visibility.Visible
             : Visibility.Collapsed;
         _renderer?.SetMode(_previewMode);
+    }
+
+    private void ApplyPreviewModeButtons()
+    {
+        var index = (int)_previewMode;
+        var buttons = new[]
+        {
+            WhiteModeButton,
+            ColorModeButton,
+            WireModeButton,
+            CompareHorizontalModeButton,
+            CompareVerticalModeButton,
+        };
+        for (var buttonIndex = 0; buttonIndex < buttons.Length; buttonIndex++)
+        {
+            buttons[buttonIndex].IsChecked = buttonIndex == index;
+        }
+
+        CompareHorizontalOverlay.Visibility = _previewMode == PreviewMode.CompareHorizontal
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        CompareVerticalOverlay.Visibility = _previewMode == PreviewMode.CompareVertical
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void PreviewPanel_Loaded(object sender, RoutedEventArgs e)
@@ -798,11 +1254,13 @@ public sealed partial class MainWindow : Window
         var hasSelection = _selectedItem is not null;
         BrowseButton.IsEnabled = !busy;
         ScanButton.IsEnabled = !busy;
-        InstallPathBox.IsEnabled = !busy;
         SearchBox.IsEnabled = !busy;
+        PageSizeBox.IsEnabled = !busy;
         MeshList.IsEnabled = !busy && _meshes.Count > 0;
         RenderButton.IsEnabled = !busy && hasSelection;
         ClearButton.IsEnabled = !busy && hasSelection;
+        OnlyIconsSwitch.IsEnabled = !busy && _meshIcons is not null && _iconLibrary is not null;
+        IconsButton.IsEnabled = _assets is not null;
         var previewModeEnabled = _busyOperation != BusyOperation.Render;
         WhiteModeButton.IsEnabled = previewModeEnabled;
         ColorModeButton.IsEnabled = previewModeEnabled;
@@ -812,6 +1270,685 @@ public sealed partial class MainWindow : Window
         CopyModelInfoButton.IsEnabled = hasSelection && !_modelTransitionActive;
         SetProgressVisual(ScanButtonIcon, ScanProgressRing, _busyOperation == BusyOperation.Index);
         SetProgressVisual(RenderButtonIcon, RenderProgressRing, _busyOperation == BusyOperation.Render);
+        UpdateRestoreButtons();
+    }
+
+    private static string ClientLabel(SkyClientKind kind)
+    {
+        return kind == SkyClientKind.Netease ? "网易国服" : "TGC国际服";
+    }
+
+    private void UpdateRestoreButtons()
+    {
+        var busy = _busyOperation != BusyOperation.None;
+        var steam = SavedClients.Path(_settings, SkyClientKind.Steam);
+        var netease = SavedClients.Path(_settings, SkyClientKind.Netease);
+        RestoreSteamButton.IsEnabled = !busy && !string.IsNullOrWhiteSpace(steam);
+        RestoreNeteaseButton.IsEnabled = !busy && !string.IsNullOrWhiteSpace(netease);
+        ToolTipService.SetToolTip(
+            RestoreSteamButton,
+            string.IsNullOrWhiteSpace(steam) ? "未记住 TGC 国际服目录" : steam);
+        ToolTipService.SetToolTip(
+            RestoreNeteaseButton,
+            string.IsNullOrWhiteSpace(netease) ? "未记住 网易国服目录" : netease);
+    }
+
+    private void UpdateClientBadge()
+    {
+        var dark = RootGrid.ActualTheme == ElementTheme.Dark;
+        var kind = _clientKind;
+        if (kind is null)
+        {
+            var hasSaved = !string.IsNullOrWhiteSpace(_settings.SteamInstallPath)
+                || !string.IsNullOrWhiteSpace(_settings.NeteaseInstallPath);
+            ClientBadgeText.Text = hasSaved ? "⏳ 未加载" : "❔ 未选择";
+            ClientBadge.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+            ClientBadge.BorderBrush = new SolidColorBrush(dark
+                ? Windows.UI.Color.FromArgb(255, 61, 61, 61)
+                : Windows.UI.Color.FromArgb(255, 225, 225, 225));
+            ClientBadgeText.Foreground = new SolidColorBrush(dark
+                ? Windows.UI.Color.FromArgb(255, 200, 200, 200)
+                : Windows.UI.Color.FromArgb(255, 102, 102, 102));
+            return;
+        }
+
+        if (kind.Value == SkyClientKind.Netease)
+        {
+            ClientBadgeText.Text = "🏮 网易国服";
+            ClientBadge.Background = new SolidColorBrush(dark
+                ? Windows.UI.Color.FromArgb(255, 58, 44, 26)
+                : Windows.UI.Color.FromArgb(255, 255, 244, 229));
+            ClientBadge.BorderBrush = new SolidColorBrush(dark
+                ? Windows.UI.Color.FromArgb(255, 122, 90, 43)
+                : Windows.UI.Color.FromArgb(255, 232, 188, 116));
+            ClientBadgeText.Foreground = new SolidColorBrush(dark
+                ? Windows.UI.Color.FromArgb(255, 255, 192, 106)
+                : Windows.UI.Color.FromArgb(255, 168, 90, 0));
+        }
+        else
+        {
+            ClientBadgeText.Text = "🌍 TGC国际服";
+            ClientBadge.Background = new SolidColorBrush(dark
+                ? Windows.UI.Color.FromArgb(255, 30, 58, 95)
+                : Windows.UI.Color.FromArgb(255, 234, 242, 255));
+            ClientBadge.BorderBrush = new SolidColorBrush(dark
+                ? Windows.UI.Color.FromArgb(255, 45, 91, 138)
+                : Windows.UI.Color.FromArgb(255, 184, 212, 245));
+            ClientBadgeText.Foreground = new SolidColorBrush(dark
+                ? Windows.UI.Color.FromArgb(255, 140, 196, 255)
+                : Windows.UI.Color.FromArgb(255, 27, 95, 168));
+        }
+    }
+
+    private void UpdateInstallStatus()
+    {
+        if (_busyOperation == BusyOperation.Index)
+        {
+            TitleStatusText.Text = "⏳ 正在加载...";
+            return;
+        }
+
+        if (_clientKind is not null)
+        {
+            var root = SavedClients.Path(_settings, _clientKind.Value) ?? _installPath ?? string.Empty;
+            var name = System.IO.Path.GetFileName(root.TrimEnd('\\', '/'));
+            TitleStatusText.Text = $"已选择 {(string.IsNullOrWhiteSpace(name) ? root : name)}";
+            return;
+        }
+
+        var saved = new List<string>();
+        if (!string.IsNullOrWhiteSpace(_settings.SteamInstallPath)) saved.Add("TGC国际服");
+        if (!string.IsNullOrWhiteSpace(_settings.NeteaseInstallPath)) saved.Add("网易国服");
+        TitleStatusText.Text = saved.Count > 0
+            ? $"已记住：{string.Join(" / ", saved)}"
+            : "未选择 Sky 安装目录";
+    }
+
+    private void SetIconBusy(bool busy)
+    {
+        IconsProgressRing.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        IconsProgressRing.IsActive = busy;
+        IconsButtonIcon.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void SetModelIcon(ImageSource? source)
+    {
+        ModelIconImage.Source = source;
+        ModelIconImage.Visibility = source is null ? Visibility.Collapsed : Visibility.Visible;
+        ModelIconFallback.Visibility = source is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private Task LoadIconIndexAsync(ISkyAssetSource source)
+    {
+        var request = ++_iconRequest;
+        var task = LoadIconIndexCoreAsync(source, request);
+        _iconLoadTask = task;
+        return task;
+    }
+
+    private async Task LoadIconIndexCoreAsync(ISkyAssetSource source, int request)
+    {
+        SetIconBusy(true);
+        try
+        {
+            var library = await SkyIconLibrary.LoadAsync(source);
+            if (request != _iconRequest || !ReferenceEquals(_assets, source))
+            {
+                return;
+            }
+
+            _iconLibrary = library;
+            _iconErrorMessage = null;
+            _meshIcons = new SkyMeshIconIndex(library);
+            _meshIconPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in _meshes)
+            {
+                var outfit = _meshIcons.Lookup(item.Name);
+                if (outfit is not null && library.Supports(outfit.Icon))
+                {
+                    _meshIconPaths.Add(item.Entry.RelativePath);
+                }
+            }
+
+            AppLog.Write(
+                $"Icon index: kind={source.Kind}; entries={library.Entries.Count}; "
+                + $"regions={library.Regions?.Count ?? 0}; message={library.Message}");
+            SetStatus(library.Message, InfoBarSeverity.Informational);
+            RefreshInteractionState();
+            if (_onlyIcons)
+            {
+                ApplyFilter();
+            }
+            else
+            {
+                await RefreshPageIconsAsync();
+            }
+
+            if (_selectedItem is not null)
+            {
+                await UpdateModelIconAsync(_selectedItem);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (request != _iconRequest)
+            {
+                return;
+            }
+
+            AppLog.Write($"Icon index failed: {ex}");
+            _iconLibrary = null;
+            _iconErrorMessage = ex.Message;
+            _meshIcons = null;
+            _meshIconPaths = null;
+            OnlyIconsSwitch.IsOn = false;
+            _onlyIcons = false;
+            SetStatus($"图标索引失败: {ex.Message}", InfoBarSeverity.Warning);
+            RefreshInteractionState();
+        }
+        finally
+        {
+            if (request == _iconRequest)
+            {
+                SetIconBusy(false);
+            }
+        }
+    }
+
+    private async Task RefreshPageIconsAsync()
+    {
+        if (_meshIcons is null || _iconLibrary is null)
+        {
+            return;
+        }
+
+        foreach (var item in _pageItems)
+        {
+            await EnsureMeshIconAsync(item);
+        }
+    }
+
+    private async Task EnsureMeshIconAsync(MeshListItem item)
+    {
+        if (item.HasIcon || _meshIcons is null || _iconLibrary is null)
+        {
+            return;
+        }
+
+        var outfit = _meshIcons.Lookup(item.Name);
+        if (outfit is null || !_iconLibrary.Supports(outfit.Icon))
+        {
+            return;
+        }
+
+        var key = outfit.Icon + "@32";
+        if (_iconBitmapCache.TryGetValue(key, out var cached))
+        {
+            ApplyMeshIcon(item, cached);
+            return;
+        }
+
+        await _iconSemaphore.WaitAsync();
+        try
+        {
+            if (_iconBitmapCache.TryGetValue(key, out cached))
+            {
+                ApplyMeshIcon(item, cached);
+                return;
+            }
+
+            var image = await _iconLibrary.RenderAsync(outfit.Icon, 32);
+            if (image is null)
+            {
+                return;
+            }
+
+            var bitmap = await IconBitmapFactory.CreateAsync(image);
+            _iconBitmapCache[key] = bitmap;
+            ApplyMeshIcon(item, bitmap);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write($"Icon render failed: icon={outfit.Icon}; {ex.Message}");
+        }
+        finally
+        {
+            _iconSemaphore.Release();
+        }
+    }
+
+    private static void ApplyMeshIcon(MeshListItem item, IconBitmap bitmap)
+    {
+        item.IconSource = bitmap.Source;
+        item.HasIcon = true;
+    }
+
+    private async Task UpdateModelIconAsync(MeshListItem? item)
+    {
+        var request = ++_modelIconRequest;
+        SetModelIcon(null);
+        if (item is null || _meshIcons is null || _iconLibrary is null)
+        {
+            return;
+        }
+
+        var outfit = _meshIcons.Lookup(item.Name);
+        if (outfit is null || !_iconLibrary.Supports(outfit.Icon))
+        {
+            return;
+        }
+
+        var key = outfit.Icon + "@24";
+        if (!_iconBitmapCache.TryGetValue(key, out var bitmap))
+        {
+            var image = await _iconLibrary.RenderAsync(outfit.Icon, 24);
+            if (request != _modelIconRequest || image is null)
+            {
+                return;
+            }
+
+            bitmap = await IconBitmapFactory.CreateAsync(image);
+            _iconBitmapCache[key] = bitmap;
+        }
+
+        if (request != _modelIconRequest)
+        {
+            return;
+        }
+
+        SetModelIcon(bitmap.Source);
+    }
+
+    private void MeshIconImage_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement element && element.DataContext is MeshListItem item)
+        {
+            _ = EnsureMeshIconAsync(item);
+        }
+    }
+
+    private void PageSizeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (PageSizeBox.SelectedItem is not int size || !SavedClients.PageSizes.Contains(size))
+        {
+            return;
+        }
+
+        _pageSize = size;
+        _settings.MeshPageSize = size;
+        SettingsStore.Save(_settings);
+        ApplyFilter();
+    }
+
+    private void OnlyIconsSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        _onlyIcons = OnlyIconsSwitch.IsOn;
+        _settings.OnlyShowIcons = _onlyIcons;
+        SettingsStore.Save(_settings);
+        ApplyFilter();
+    }
+
+    private async void RestoreSteamButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RestoreSavedClientAsync(SkyClientKind.Steam);
+    }
+
+    private async void RestoreNeteaseButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RestoreSavedClientAsync(SkyClientKind.Netease);
+    }
+
+    private async Task RestoreSavedClientAsync(SkyClientKind kind)
+    {
+        var path = SavedClients.Path(_settings, kind);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            ShowTransientNotification($"未记住{ClientLabel(kind)}目录", InfoBarSeverity.Warning);
+            return;
+        }
+
+        var detected = SkyInstallScanner.DetectClient(path);
+        if (detected != kind)
+        {
+            ShowTransientNotification(
+                $"该目录检测为{(detected is null ? "未知客户端" : ClientLabel(detected.Value))}，请使用对应恢复按钮",
+                InfoBarSeverity.Error);
+            return;
+        }
+
+        _installPath = path;
+        await ScanInstallPathAsync(path, kind);
+    }
+
+    private async void IconsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_assets is null)
+        {
+            const string message = "请先选择 Sky 安装目录（Steam 或网易国服）。";
+            SetStatus(message, InfoBarSeverity.Warning);
+            ShowTransientNotification(message, InfoBarSeverity.Warning);
+            return;
+        }
+
+        IconOverlay.Visibility = Visibility.Visible;
+        IconFilterBox.Text = string.Empty;
+        IconFeedbackText.Visibility = Visibility.Collapsed;
+        await EnsureIconLibraryAsync();
+        await RenderIconGridAsync();
+        IconFilterBox.Focus(FocusState.Programmatic);
+    }
+
+    private async Task EnsureIconLibraryAsync()
+    {
+        if (_iconLibrary is not null)
+        {
+            return;
+        }
+
+        if (_iconLoadTask is not null)
+        {
+            try
+            {
+                await _iconLoadTask;
+            }
+            catch
+            {
+                // The loader already reports its failure through the status bar.
+            }
+
+            return;
+        }
+
+        if (_assets is not null)
+        {
+            await LoadIconIndexAsync(_assets);
+        }
+    }
+
+    private async void IconFilterBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        await RenderIconGridAsync();
+    }
+
+    private async Task RenderIconGridAsync()
+    {
+        var request = ++_iconPanelRequest;
+        if (_iconLibrary is null)
+        {
+            IconStatusText.Text = _iconErrorMessage is null
+                ? "正在读取客户端图标资源..."
+                : $"本地图标解析失败：{_iconErrorMessage}";
+            IconGrid.ItemsSource = null;
+            return;
+        }
+
+        var query = IconFilterBox.Text.Trim().ToLowerInvariant();
+        var matching = _iconLibrary.Entries
+            .Where(entry => _iconLibrary.Supports(entry.Icon))
+            .Where(entry => query.Length == 0
+                || $"{entry.Name} {entry.Type} {entry.Season}".ToLowerInvariant().Contains(query))
+            .ToList();
+        var visible = matching
+            .Take(160)
+            .Select(entry => new IconCardItem(
+                entry,
+                _iconLibrary.Regions?.GetValueOrDefault(entry.Icon)))
+            .ToList();
+        IconStatusText.Text = _iconLibrary.Message
+            + (matching.Count > visible.Count
+                ? $"｜当前显示前 {visible.Count} 个，可继续筛选"
+                : string.Empty);
+        IconGrid.ItemsSource = visible;
+
+        foreach (var card in visible)
+        {
+            if (request != _iconPanelRequest)
+            {
+                return;
+            }
+
+            var key = card.Entry.Icon + "@96";
+            if (_iconBitmapCache.TryGetValue(key, out var cached))
+            {
+                card.SetIcon(cached.Image, cached.Source);
+                continue;
+            }
+
+            var image = await _iconLibrary.RenderAsync(card.Entry.Icon, 96);
+            if (request != _iconPanelRequest)
+            {
+                return;
+            }
+
+            if (image is null)
+            {
+                continue;
+            }
+
+            var bitmap = await IconBitmapFactory.CreateAsync(image);
+            _iconBitmapCache[key] = bitmap;
+            card.SetIcon(image, bitmap.Source);
+        }
+    }
+
+    private void IconClose_Click(object sender, RoutedEventArgs e)
+    {
+        CloseIconOverlay();
+    }
+
+    private void IconOverlayBackdrop_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        CloseIconOverlay();
+    }
+
+    private void IconEscape_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        CloseIconOverlay();
+        args.Handled = true;
+    }
+
+    private void CloseIconOverlay()
+    {
+        IconOverlay.Visibility = Visibility.Collapsed;
+        _iconPanelRequest++;
+        IconFeedbackText.Visibility = Visibility.Collapsed;
+    }
+
+    private async void IconGrid_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject origin && FindAncestor<Button>(origin) is not null)
+        {
+            return;
+        }
+
+        if (e.ClickedItem is not IconCardItem card)
+        {
+            return;
+        }
+
+        CloseIconOverlay();
+        await OpenIconModelAsync(card.Entry);
+    }
+
+    private async Task OpenIconModelAsync(SkyOutfitEntry entry)
+    {
+        var mesh = SkyMeshIconIndex.FindMeshEntry(_meshes.Select(item => item.Entry), entry);
+        if (mesh is null)
+        {
+            ShowTransientNotification($"没有找到 {entry.Name} 对应的模型文件", InfoBarSeverity.Error);
+            return;
+        }
+
+        var item = _meshes.FirstOrDefault(candidate => ReferenceEquals(candidate.Entry, mesh))
+            ?? _meshes.FirstOrDefault(candidate => candidate.Entry.RelativePath == mesh.RelativePath);
+        if (item is null)
+        {
+            return;
+        }
+
+        if (!_filteredItems.Contains(item))
+        {
+            SearchBox.Text = string.Empty;
+            _onlyIcons = false;
+            OnlyIconsSwitch.IsOn = false;
+            ApplyFilter();
+        }
+
+        var index = _filteredItems.IndexOf(item);
+        if (index >= 0)
+        {
+            var page = index / Math.Max(1, _pageSize) + 1;
+            if (page != _page)
+            {
+                _page = page;
+                ApplyFilter(false);
+            }
+
+            _suppressSelectionChanged = true;
+            MeshList.SelectedItem = item;
+            _suppressSelectionChanged = false;
+            MeshList.ScrollIntoView(item);
+        }
+
+        SelectMesh(item, true);
+    }
+
+    private void IconCopyJson_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not IconCardItem card)
+        {
+            return;
+        }
+
+        var payload = new
+        {
+            name = card.Entry.Name,
+            icon = card.Entry.Icon,
+            type = card.Entry.Type,
+            season = card.Entry.Season,
+            mesh = card.Entry.Mesh,
+            atlas = card.Region?.Atlas ?? string.Empty,
+            uv = card.Region?.Uv,
+        };
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(JsonSerializer.Serialize(payload, ModelInfoJsonOptions));
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+            ShowIconFeedback($"已复制 JSON：{card.Entry.Name}", false);
+        }
+        catch (Exception ex)
+        {
+            ShowIconFeedback($"复制 JSON 失败：{ex.Message}", true);
+        }
+    }
+
+    private async void IconCopyImage_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not IconCardItem card || card.Image is null)
+        {
+            ShowIconFeedback("图标尚未渲染完成", true);
+            return;
+        }
+
+        try
+        {
+            var bytes = await IconBitmapFactory.EncodePngBytesAsync(card.Image);
+            var stream = new InMemoryRandomAccessStream();
+            using (var writer = new DataWriter(stream))
+            {
+                writer.WriteBytes(bytes);
+                await writer.StoreAsync();
+                await writer.FlushAsync();
+                writer.DetachStream();
+            }
+            stream.Seek(0);
+            var package = new DataPackage();
+            package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+            ShowIconFeedback($"已复制图片：{card.Entry.Name}", false);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write($"Copy image failed: {ex}");
+            ShowIconFeedback($"复制图片失败：{ex.Message}", true);
+        }
+    }
+
+    private async void IconDownload_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not IconCardItem card || card.Image is null)
+        {
+            ShowIconFeedback("图标尚未渲染完成", true);
+            return;
+        }
+
+        try
+        {
+            var picker = new FileSavePicker
+            {
+                SuggestedFileName = SafeIconName(card.Entry.Name),
+                SuggestedStartLocation = PickerLocationId.Downloads,
+            };
+            picker.FileTypeChoices.Add("PNG 图片", new List<string> { ".png" });
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+            var file = await picker.PickSaveFileAsync();
+            if (file is null)
+            {
+                return;
+            }
+
+            var bytes = await IconBitmapFactory.EncodePngBytesAsync(card.Image);
+            File.WriteAllBytes(file.Path, bytes);
+            ShowIconFeedback($"已保存图片：{card.Entry.Name}", false);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Write($"Save image failed: {ex}");
+            ShowIconFeedback($"保存图片失败：{ex.Message}", true);
+        }
+    }
+
+    private async void ShowIconFeedback(string text, bool bad)
+    {
+        var version = ++_iconFeedbackVersion;
+        IconFeedbackText.Text = text;
+        IconFeedbackText.Foreground = new SolidColorBrush(bad
+            ? Windows.UI.Color.FromArgb(255, 209, 52, 56)
+            : Windows.UI.Color.FromArgb(255, 43, 108, 176));
+        IconFeedbackText.Visibility = Visibility.Visible;
+        await Task.Delay(2200);
+        if (version == _iconFeedbackVersion)
+        {
+            IconFeedbackText.Visibility = Visibility.Collapsed;
+            IconFeedbackText.Text = string.Empty;
+        }
+    }
+
+    private static string SafeIconName(string value)
+    {
+        var invalid = System.IO.Path.GetInvalidFileNameChars();
+        var name = new string(value
+            .Select(character => invalid.Contains(character) ? '_' : character)
+            .ToArray()).Trim();
+        return string.IsNullOrWhiteSpace(name) ? "icon" : name;
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T match)
+            {
+                return match;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
     }
 
     private static void SetProgressVisual(UIElement icon, ProgressRing progress, bool active)

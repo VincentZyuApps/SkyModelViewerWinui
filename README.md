@@ -48,7 +48,7 @@ WebUI 会按客户端类型自动选择资源读取方式：Steam 直接读取 `
 
 WebUI 提供白模、颜色、线框、三栏左右和三栏上下五种视图，以及方向箭头、主题切换和接近 Blender 习惯的视图控制。颜色模式会从本机材质定义解析贴图，并在浏览器中解码支持的 KTX/BC4/BC7 数据。
 
-本地图标：Steam 客户端从 `UIPackedAtlas.lua` 与 `UIPackedAtlas*.ktx` 提取暖色物品图标；网易国服按 `icon` 名称的 FNV-1a 哈希从网易 CBG 图标库加载（经 `/cbg-icon/` 代理），需要本地网络可访问该图标服务。
+本地图标：Steam 客户端从 `UIPackedAtlas.lua` 与 `UIPackedAtlas*.ktx` 提取暖色物品图标；网易国服从 pak 内 `UIPackedAtlas.lua.luac` 解析同款图标映射。二者都只读取本机资源，不依赖远程图标服务。
 
 ### GitHub Pages
 
@@ -89,9 +89,11 @@ npm run dev -- --debug-console-log --debug-file-log --console-log-level=debug --
 1. 打开 [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui/releases)。
 2. 下载最新的 `SkyModelViewer-<版本>-win-x64.zip`；GitHub 会在 Release 页面显示文件摘要信息。
 3. 将压缩包完整解压到本地软件目录，然后运行 `SkyModel.Viewer.exe`。
-4. 在应用中点击“寻找 Sky.exe”，选择 Steam 安装目录中的 `Sky.exe`，再点击“索引资源”。
+4. 在应用中点击“寻找 Sky.exe”，选择 Steam 或网易国服安装目录中的 `Sky.exe`，再点击“索引资源”。
 
 WinUI 应用会把 Sky 路径和 `跟随系统`、`浅色模式`、`深色模式`主题设置保存到可执行文件同级的 `settings.yaml`；首次运行且文件不存在时默认使用 `跟随系统` 并自动创建。
+
+WinUI 端同样支持 Steam 国际服与网易国服：两套目录会分别保存在 `settings.yaml`，启动时按上次使用的客户端自动恢复，也可用左侧按钮手动切换。模型列表支持分页、按图标筛选，并可从本地图标面板复制 JSON、复制图片或下载 PNG。
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ 猫头鹰发型白模预览
 

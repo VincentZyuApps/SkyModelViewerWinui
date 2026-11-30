@@ -9,7 +9,11 @@ public static class TgcMeshReader
 {
     public static MeshData ReadMesh(string filepath)
     {
-        var raw = File.ReadAllBytes(filepath);
+        return ReadMesh(File.ReadAllBytes(filepath), filepath, Path.GetFileNameWithoutExtension(filepath));
+    }
+
+    public static MeshData ReadMesh(byte[] raw, string sourcePath, string? name = null)
+    {
         if (raw.Length < 0x58)
         {
             throw new InvalidDataException("File is too small to be a valid .mesh file.");
@@ -267,8 +271,8 @@ public static class TgcMeshReader
 
         return new MeshData
         {
-            Name = Path.GetFileNameWithoutExtension(filepath),
-            SourcePath = filepath,
+            Name = name ?? Path.GetFileNameWithoutExtension(sourcePath),
+            SourcePath = sourcePath,
             Vertices = vertices,
             PackedVertexAttrs = packedVertexAttrs,
             Uv0 = uv0,

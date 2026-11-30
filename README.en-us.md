@@ -29,6 +29,9 @@ Requirements:
 - A Chromium-based browser with the File System Access API, such as Microsoft Edge or Google Chrome.
 - Your own legally installed Steam or NetEase (China) copy of *Sky: Children of the Light*.
 
+> [!IMPORTANT]
+> Directory selection relies on the File System Access API, which is currently supported only by Chromium browsers such as Chrome and Edge; Firefox and Safari do not support `showDirectoryPicker` and will report a selection failure. The WebUI does not support Firefox for now; use a Chromium browser or the WinUI desktop app.
+
 ```powershell
 git clone https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui.git
 cd SkyModelViewerWinuiAndWebui/SkyModel.Webui
@@ -45,7 +48,7 @@ The WebUI selects the reader automatically: Steam reads `data/assets`, while Net
 
 The WebUI provides white, color, wireframe, three-column horizontal, and three-row vertical views, plus orientation arrows, theme switching, and Blender-style viewport controls. Color mode resolves local material definitions and decodes supported KTX/BC4/BC7 textures in the browser.
 
-Local icons: Steam clients extract warm item icons from `UIPackedAtlas.lua` and `UIPackedAtlas*.ktx`; NetEase clients load icons from the NetEase CBG icon library by FNV-1a hashing the icon name (through the `/cbg-icon/` proxy), so the icon service must be reachable.
+Local icons: Steam clients extract warm item icons from `UIPackedAtlas.lua` and `UIPackedAtlas*.ktx`; NetEase clients parse the same mapping from `UIPackedAtlas.lua.luac` inside the pak. Both read only local files and do not depend on a remote icon service.
 
 ### GitHub Pages
 
@@ -86,9 +89,11 @@ File logs rotate at 10 MiB and retain only the newest five files. Configure thei
 1. Open [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui/releases).
 2. Download the latest `SkyModelViewer-<version>-win-x64.zip`; GitHub shows the file digest on the Release page.
 3. Extract the complete archive to a local software directory and run `SkyModel.Viewer.exe`.
-4. Select `Sky.exe` with the **Find Sky.exe** button, then choose **Index assets**.
+4. Select `Sky.exe` with the **Find Sky.exe** button from a Steam or NetEase installation, then choose **Index assets**.
 
 The WinUI app stores the Sky path and the System, Light, or Dark theme preference in `settings.yaml` beside the executable. It defaults to System on first run and creates the file automatically when it is missing.
+
+The WinUI app also supports both Steam and NetEase (China) clients. It stores the two directories separately in `settings.yaml`, restores the last used client on startup, and offers left-side buttons for manual switching. The model list supports paging and icon-only filtering, and the local icon panel can copy JSON, copy an image, or download a PNG.
 
 > WinUI 3 · Vortice / Direct3D 11 ↓ Owl hairstyle white model preview
 

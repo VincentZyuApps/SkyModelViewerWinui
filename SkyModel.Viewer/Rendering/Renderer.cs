@@ -107,18 +107,23 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     private ID3D11RasterizerState? _solidRasterizer;
     private ID3D11RasterizerState? _wireRasterizer;
     private ID3D11DepthStencilState? _depthState;
+    private ID3D11DepthStencilState? _arrowDepthState;
     private ID3D11SamplerState? _linearWrapSampler;
     private ID3D11SamplerState? _linearClampSampler;
     private ID3D11SamplerState? _pointWrapSampler;
     private ID3D11SamplerState? _pointClampSampler;
     private ID3D11Buffer? _vertexBuffer;
     private ID3D11Buffer? _indexBuffer;
+    private ID3D11Buffer? _arrowVertexBufferX;
+    private ID3D11Buffer? _arrowVertexBufferY;
+    private ID3D11Buffer? _arrowVertexBufferZ;
     private ID3D11Texture2D? _texture;
     private ID3D11ShaderResourceView? _textureView;
     private ModelPayload? _scene;
     private PreviewMode _mode = PreviewMode.CompareHorizontal;
     private Color4 _background = new(0.97f, 0.97f, 0.97f, 1.0f);
     private Vector4 _wireColor = new(0.12f, 0.12f, 0.12f, 1.0f);
+    private bool _showArrows;
     private float _yaw = -2.356f;
     private float _pitch = -0.35f;
     private float _zoom = 1.0f;
@@ -156,6 +161,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
             CreateTexture(scene.Texture);
         }
 
+        BuildArrows();
         Frame();
     }
 
@@ -171,6 +177,12 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         _wireColor = dark
             ? new Vector4(0.94f, 0.94f, 0.94f, 1f)
             : new Vector4(0.10f, 0.10f, 0.10f, 1f);
+        Draw();
+    }
+
+    public void SetArrows(bool show)
+    {
+        _showArrows = show;
         Draw();
     }
 
@@ -238,6 +250,17 @@ internal sealed unsafe class PreviewRenderer : IDisposable
                 foreach (var viewport in PreviewViewportLayout.Create(_mode, _width, _height))
                 {
                     DrawViewport(viewport);
+                }
+            }
+
+            if (_showArrows && _scene is not null
+                && _arrowVertexBufferX is not null
+                && _arrowVertexBufferY is not null
+                && _arrowVertexBufferZ is not null)
+            {
+                foreach (var viewport in PreviewViewportLayout.Create(_mode, _width, _height))
+                {
+                    DrawArrowViewport(viewport, _arrowVertexBufferX, _arrowVertexBufferY, _arrowVertexBufferZ);
                 }
             }
 
@@ -337,6 +360,12 @@ internal sealed unsafe class PreviewRenderer : IDisposable
             DepthEnable = true,
             DepthWriteMask = DepthWriteMask.All,
             DepthFunc = ComparisonFunction.LessEqual,
+            StencilEnable = false,
+        });
+        _arrowDepthState = _device.CreateDepthStencilState(new DepthStencilDescription
+        {
+            DepthEnable = false,
+            DepthWriteMask = DepthWriteMask.Zero,
             StencilEnable = false,
         });
         _linearWrapSampler = _device.CreateSamplerState(SamplerDescription.LinearWrap);
@@ -442,6 +471,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
             (int)(viewport.Left + viewport.Width),
             (int)(viewport.Top + viewport.Height));
         _context.RSSetState(viewport.Mode == PreviewMode.Wire ? _wireRasterizer : _solidRasterizer);
+        _context.OMSetDepthStencilState(_depthState);
 
         var textureEnabled = viewport.Mode == PreviewMode.Color && _textureView is not null;
         var baseColor = viewport.Mode switch
@@ -464,6 +494,135 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         SetConstantBuffer(constants);
         _context.PSSetSampler(0, SelectSampler(_scene.Texture));
         _context.DrawIndexed((uint)_scene.Indices.Length, 0, 0);
+    }
+
+    private void BuildArrows()
+    {
+        ReleaseArrows();
+        if (_device is null || _scene is null) return;
+
+        var radius = Math.Max(_scene.Radius, 0.0001f);
+        var length = radius * 1.25f;
+        var thickness = radius * 0.03f;
+        _arrowVertexBufferX = BuildArrowBuffer(_scene.Center, Vector3.UnitX, length, thickness);
+        _arrowVertexBufferY = BuildArrowBuffer(_scene.Center, Vector3.UnitY, length, thickness);
+        _arrowVertexBufferZ = BuildArrowBuffer(_scene.Center, Vector3.UnitZ, length, thickness);
+    }
+
+    private ID3D11Buffer BuildArrowBuffer(Vector3 origin, Vector3 axis, float length, float thickness)
+    {
+        var vertices = new List<PreviewVertex>();
+        var right = axis.X != 0f ? Vector3.UnitY : Vector3.UnitX;
+        var up = Vector3.Normalize(Vector3.Cross(axis, right));
+        var side = Vector3.Normalize(Vector3.Cross(up, axis));
+        var tip = origin + axis * length;
+        var shaftStart = origin + axis * (length * 0.05f);
+        var shaftEnd = origin + axis * (length * 0.7f);
+        var p0 = shaftStart - side * thickness + up * thickness;
+        var p1 = shaftStart - side * thickness - up * thickness;
+        var p2 = shaftEnd - side * thickness - up * thickness;
+        var p3 = shaftEnd - side * thickness + up * thickness;
+        AddQuad(vertices, p0, p1, p2, p3);
+        var headLeft = shaftEnd - side * (thickness * 3f);
+        var headRight = shaftEnd + side * (thickness * 3f);
+        var headUp = shaftEnd + up * (thickness * 3f);
+        var headDown = shaftEnd - up * (thickness * 3f);
+        AddTriangle(vertices, tip, headLeft, headUp);
+        AddTriangle(vertices, tip, headUp, headRight);
+        AddTriangle(vertices, tip, headRight, headDown);
+        AddTriangle(vertices, tip, headDown, headLeft);
+        return _device!.CreateBuffer(vertices.ToArray().AsSpan(), BindFlags.VertexBuffer);
+
+        static void AddQuad(List<PreviewVertex> target, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            AddTriangle(target, a, b, c);
+            AddTriangle(target, a, c, d);
+        }
+
+        static void AddTriangle(List<PreviewVertex> target, Vector3 a, Vector3 b, Vector3 c)
+        {
+            var normal = Vector3.Normalize(Vector3.Cross(b - a, c - a));
+            target.Add(new PreviewVertex(a, normal, Vector2.Zero));
+            target.Add(new PreviewVertex(b, normal, Vector2.Zero));
+            target.Add(new PreviewVertex(c, normal, Vector2.Zero));
+        }
+    }
+
+    private void DrawArrowViewport(PreviewViewport viewport, ID3D11Buffer x, ID3D11Buffer y, ID3D11Buffer z)
+    {
+        if (_scene is null || viewport.Width == 0 || viewport.Height == 0)
+        {
+            return;
+        }
+
+        _context!.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+        _context.IASetInputLayout(_inputLayout);
+        _context.VSSetShader(_vertexShader);
+        _context.VSSetConstantBuffer(0, _constantBuffer!);
+        _context.PSSetShader(_pixelShader);
+        _context.PSSetConstantBuffer(0, _constantBuffer!);
+        _context.PSSetShaderResource(0, null!);
+        _context.OMSetDepthStencilState(_arrowDepthState);
+        _context.PSSetSampler(0, _linearWrapSampler!);
+        _context.RSSetState(_solidRasterizer);
+        _context.RSSetViewport(new Viewport(
+            viewport.Left,
+            viewport.Top,
+            viewport.Width,
+            viewport.Height));
+        _context.RSSetScissorRect(
+            (int)viewport.Left,
+            (int)viewport.Top,
+            (int)(viewport.Left + viewport.Width),
+            (int)(viewport.Top + viewport.Height));
+
+        var projection = CreateArrowViewProjection(viewport.Width, viewport.Height);
+        DrawArrowAxis(x, new Vector4(0.894f, 0.29f, 0.29f, 1f), projection);
+        DrawArrowAxis(y, new Vector4(0.26f, 0.627f, 0.278f, 1f), projection);
+        DrawArrowAxis(z, new Vector4(0.262f, 0.52f, 0.847f, 1f), projection);
+    }
+
+    private void DrawArrowAxis(ID3D11Buffer buffer, Vector4 color, Matrix4x4 viewProjection)
+    {
+        _context!.IASetVertexBuffer(0, buffer, (uint)sizeof(PreviewVertex));
+        var constants = new SceneConstants
+        {
+            WorldViewProjection = viewProjection,
+            BaseColor = SrgbToLinear(color),
+            LightDirectionAndTexture = Vector4.Zero,
+            TextureOptions = new Vector4(0f, 0f, 1f, 0f),
+        };
+        SetConstantBuffer(constants);
+        var vertexCount = checked((int)(buffer.Description.ByteWidth / (uint)sizeof(PreviewVertex)));
+        _context.Draw((uint)vertexCount, 0);
+    }
+
+    private Matrix4x4 CreateArrowViewProjection(uint width, uint height)
+    {
+        var radius = _scene!.Radius;
+        var aspect = Math.Max(width / (float)Math.Max(height, 1), 0.01f);
+        const float fieldOfView = 35f * MathF.PI / 180f;
+        var halfVertical = fieldOfView * 0.5f;
+        var halfHorizontal = MathF.Atan(MathF.Tan(halfVertical) * aspect);
+        var fitAngle = MathF.Max(0.08f, MathF.Min(halfVertical, halfHorizontal));
+        var distance = radius / MathF.Sin(fitAngle) * _zoom;
+        var target = _scene.Center + _pan;
+        var eye = target + CameraDirection() * distance;
+        var nearPlane = Math.Max(radius * 0.005f, 0.0001f);
+        var farPlane = Math.Max(distance + radius * 4f, nearPlane + 1f);
+        var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
+        var projection = Matrix4x4.CreatePerspectiveFieldOfView(fieldOfView, aspect, nearPlane, farPlane);
+        return view * projection;
+    }
+
+    private void ReleaseArrows()
+    {
+        _arrowVertexBufferX?.Dispose();
+        _arrowVertexBufferY?.Dispose();
+        _arrowVertexBufferZ?.Dispose();
+        _arrowVertexBufferX = null;
+        _arrowVertexBufferY = null;
+        _arrowVertexBufferZ = null;
     }
 
     private Matrix4x4 CreateViewProjection(uint width, uint height)
@@ -612,6 +771,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         _texture?.Dispose();
         _indexBuffer?.Dispose();
         _vertexBuffer?.Dispose();
+        ReleaseArrows();
         _textureView = null;
         _texture = null;
         _indexBuffer = null;
@@ -639,6 +799,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         _pointWrapSampler?.Dispose();
         _linearClampSampler?.Dispose();
         _linearWrapSampler?.Dispose();
+        _arrowDepthState?.Dispose();
         _depthState?.Dispose();
         _wireRasterizer?.Dispose();
         _solidRasterizer?.Dispose();

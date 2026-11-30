@@ -90,7 +90,80 @@ header p,
 
 .header-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
+}
+
+.client-info {
+  padding: 2px 8px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.install-path-popover {
+  position: fixed;
+  z-index: 60;
+  min-width: 260px;
+  padding: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .28);
+}
+
+.install-path-popover strong {
+  display: block;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.install-path-popover p {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.install-path-popover button {
+  margin-top: 4px;
+  padding: 4px 8px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.info-row span {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.info-row strong {
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+  word-break: break-all;
+}
+
+.info-commit {
+  margin-top: 6px;
+  color: var(--faint);
+  font-size: 11px;
 }
 
 .primary,
@@ -691,6 +764,17 @@ section {
   min-height: 0;
 }
 
+#stage-hint {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  z-index: 3;
+  color: var(--muted);
+  font-size: 11px;
+  opacity: .55;
+  pointer-events: none;
+}
+
 #stage-loading {
   position: absolute;
   inset: 0;
@@ -963,14 +1047,13 @@ canvas {
 
 .icon-actions {
   width: 100%;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 3px;
   margin-top: 3px;
 }
 
 .icon-action {
-  grid-column: span 1;
   min-width: 0;
   padding: 2px 3px;
   color: var(--muted);
@@ -981,10 +1064,6 @@ canvas {
   line-height: 1.45;
   font-family: inherit;
   transition: color .15s, border-color .15s, background-color .15s;
-}
-
-.icon-action:first-child {
-  grid-column: 1 / -1;
 }
 
 .icon-action:hover:not(:disabled) {
@@ -1171,7 +1250,7 @@ canvas {
   height: 22px;
   padding: 0 8px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--surface-soft);
   color: var(--muted);
   font-size: 11px;
