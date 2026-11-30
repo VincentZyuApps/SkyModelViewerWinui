@@ -30,8 +30,9 @@ def render(
         raise ReleaseNotesError("Release commit must be a complete 40-character SHA")
 
     tag = f"v{version}"
-    asset_name = f"SkyModelViewer-{version}-win-x64.zip"
+    asset_base = f"SkyModelViewer-{version}-win-x64"
     release_base = f"https://github.com/{repository}/releases"
+    downloads = f"{release_base}/download/{tag}"
     previous_release = (
         f"[`{previous_tag}`]({release_base}/tag/{previous_tag})"
         if previous_tag
@@ -42,7 +43,8 @@ def render(
         "__VERSION__": version,
         "__TAG__": tag,
         "__SHA__": sha.lower(),
-        "__ASSET_URL__": f"{release_base}/download/{tag}/{asset_name}",
+        "__ASSET_URL__": f"{downloads}/{asset_base}.zip",
+        "__SETUP_ASSET_URL__": f"{downloads}/{asset_base}-setup.exe",
         "__PREVIOUS_RELEASE__": previous_release,
         "__COMMIT_LOG__": commits.strip() or "- 暂无提交记录 / No commits found.",
     }

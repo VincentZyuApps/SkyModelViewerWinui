@@ -23,7 +23,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
       artifact_name: ${{ steps.version.outputs.artifact_name }}
-      asset_name: ${{ steps.version.outputs.asset_name }}
+      asset_base: ${{ steps.version.outputs.asset_base }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -54,7 +54,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
           echo "artifact_name=SkyModelViewer-v${version}-win-x64-${GITHUB_RUN_ID}-${short_sha}" >> "$GITHUB_OUTPUT"
-          echo "asset_name=SkyModelViewer-${version}-win-x64.zip" >> "$GITHUB_OUTPUT"
+          echo "asset_base=SkyModelViewer-${version}-win-x64" >> "$GITHUB_OUTPUT"
 
       - name: Validate release target
         if: steps.trigger.outputs.action == 'release'
@@ -100,8 +100,6 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.should_build == 'true'
     runs-on: windows-latest
-    env:
-      VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -145,42 +143,34 @@ jobs:
           npm test
           npm run build
 
-      - name: Publish application
-        run: >-
-          dotnet publish SkyModel.Viewer/SkyModel.Viewer.csproj -c Release -r win-x64
-          --self-contained true -o artifacts/SkyModelViewer-${{ env.VERSION }}-win-x64
-
-      - name: Verify published brand assets
+      - name: Install pinned Inno Setup compiler
         shell: pwsh
         run: |
-          $publishDirectory = "artifacts/SkyModelViewer-$env:VERSION-win-x64"
-          $requiredFiles = @(
-            "$publishDirectory/Assets/Brand/SkyModelViewer.64.png",
-            "$publishDirectory/Assets/Brand/SkyModelViewer.ico",
-            "$publishDirectory/SkyModel.Viewer.pri"
-          )
-          $missingFiles = $requiredFiles | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) }
-          if ($missingFiles) {
-            Write-Error "Published package is missing required brand/runtime resources: $($missingFiles -join ', ')"
-            exit 1
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'inno-6.7.4'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $setup
+          if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne 'A549929319F9120716677C685535CA4671E4B937B5FDC87E2585F32D8EB30E8C') {
+            throw 'Inno Setup compiler checksum mismatch.'
           }
-          Write-Host "Verified published brand assets and PRI resource: $($requiredFiles -join ', ')"
+          $process = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/NOICONS', "/DIR=`"$dir`"") -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0 -or !(Test-Path -LiteralPath (Join-Path $dir 'ISCC.exe') -PathType Leaf)) {
+            throw "Inno Setup installation failed ($($process.ExitCode))."
+          }
 
-      - name: Assemble portable bundle
-        id: bundle
+      - name: Package portable ZIP and Setup.exe
         shell: pwsh
         run: |
-          $assetName = "${{ needs.prepare.outputs.asset_name }}"
-          Compress-Archive "artifacts/SkyModelViewer-$env:VERSION-win-x64/*" $assetName -Force
-          $hash = Get-FileHash -Algorithm SHA256 $assetName
-          Write-Host "SHA256 ($assetName) = $($hash.Hash)"
-          "asset_name=$assetName" >> $env:GITHUB_OUTPUT
+          ./scripts/package/package-winui.ps1 -OutputDirectory artifacts -InnoCompiler (Join-Path $env:RUNNER_TEMP 'inno-6.7.4/ISCC.exe')
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
           name: ${{ needs.prepare.outputs.artifact_name }}
-          path: ${{ steps.bundle.outputs.asset_name }}
+          path: |
+            artifacts/${{ needs.prepare.outputs.asset_base }}.zip
+            artifacts/${{ needs.prepare.outputs.asset_base }}-setup.exe
+            artifacts/${{ needs.prepare.outputs.asset_base }}.zip.sha256
+            artifacts/${{ needs.prepare.outputs.asset_base }}-setup.exe.sha256
           retention-days: 7
           if-no-files-found: error
 
@@ -241,12 +231,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
-          ASSET_NAME: ${{ needs.prepare.outputs.asset_name }}
+          ASSET_BASE: ${{ needs.prepare.outputs.asset_base }}
         run: |
           set -euo pipefail
+          portable="$ASSET_BASE.zip"
+          installer="$ASSET_BASE-setup.exe"
+          (cd release-files && sha256sum --check -- "$portable.sha256" "$installer.sha256")
           args=(
             release create "$RELEASE_TAG"
-            "release-files/$ASSET_NAME"
+            "release-files/$portable"
+            "release-files/$installer"
             --repo "$GITHUB_REPOSITORY"
             --target "$GITHUB_SHA"
             --title "Sky Model Viewer $VERSION"

@@ -59,6 +59,9 @@
                                 BorderThickness="1"
                                 CornerRadius="4"
                                 Click="ClientBadge_Click" local:ViewerLocale.Tip="shared.clientInfo">
+                            <Button.RenderTransform>
+                                <TranslateTransform Y="2" />
+                            </Button.RenderTransform>
                             <TextBlock x:Name="ClientBadgeText"
                                        Text="❔ 未选择"
                                        FontSize="11"

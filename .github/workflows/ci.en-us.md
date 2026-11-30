@@ -49,13 +49,23 @@ prepare ──→ build ──→ release (only [build-release])
               │
               ├─ restore / build / test (.NET solution)
               ├─ npm ci / test / build (WebUI)
-              ├─ publish (WinUI self-contained)
+              ├─ publish once; package portable ZIP and Setup.exe
               └─ upload artifact
 ```
+
+## 📦 Local packaging
+
+On Windows x64, install the .NET 10 SDK, Python, and Inno Setup 6.7.4. Run from the repository root and replace the compiler and output paths as needed:
+
+```powershell
+uv run python scripts/fonts/fetch_fonts.py
+./scripts/package/package-winui.ps1 -OutputDirectory 'D:\temp\codex\SkyModelViewerWinui\package' -InnoCompiler 'C:\path\to\ISCC.exe' -Python (uv python find)
+```
+
+The script produces `SkyModelViewer-<version>-win-x64.zip`, `SkyModelViewer-<version>-win-x64-setup.exe`, and their `.sha256` files from one self-contained WinUI publish. CI pins and verifies the compiler, runs the same script, and retains both packages and their checksums in the Actions artifact for seven days. The release job verifies the checksums before attaching the ZIP and EXE to the release.
 
 ## 📌 Version
 
 - WinUI and WebUI share one product version; `Directory.Build.props` is the single source of truth.
 - Update it with `uv run python scripts/version/bump.py <SemVer>`.
 - Verify before releasing with `uv run python scripts/version/bump.py --check`.
-- Artifacts are named like `SkyModelViewer-<version>-win-x64.zip` and are kept for 7 days.

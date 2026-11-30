@@ -42,9 +42,19 @@ git commit -m "feat(webui): 在此填写本次改动说明 [pub-page]"
 git commit -m "docs: 在此填写本次改动说明"
 ```
 
+## 📦 本地打包
+
+在 Windows x64 上准备 .NET 10 SDK、Python 和 Inno Setup 6.7.4。在仓库根目录运行（按本机环境替换编译器和输出路径）：
+
+```powershell
+uv run python scripts/fonts/fetch_fonts.py
+./scripts/package/package-winui.ps1 -OutputDirectory 'D:\temp\codex\SkyModelViewerWinui\package' -InnoCompiler 'C:\path\to\ISCC.exe' -Python (uv python find)
+```
+
+脚本从同一次 WinUI 自包含发布生成 `SkyModelViewer-<版本>-win-x64.zip`、`SkyModelViewer-<版本>-win-x64-setup.exe` 和两个 `.sha256` 文件。CI 固定并校验编译器，使用同一打包脚本；两个包及摘要保留在 Actions Artifact 中 7 天，Release 验证摘要后附上 ZIP 和 EXE。
+
 ## 📌 版本号
 
 - WinUI 与 WebUI 共用同一产品版本，以根目录 `Directory.Build.props` 为主版本源。
 - 修改版本统一运行 `uv run python scripts/version/bump.py <SemVer>`。
 - 发布前运行 `uv run python scripts/version/bump.py --check` 校验三处版本一致。
-- Artifact 命名形如 `SkyModelViewer-<版本>-win-x64.zip`，保留 7 天。
