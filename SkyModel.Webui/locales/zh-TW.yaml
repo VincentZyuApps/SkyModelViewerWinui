@@ -98,7 +98,8 @@ shared:
   saveImage: 💾 儲存圖片
   iconsLoading: 正在讀取用戶端圖示資源…
   iconsFailed: '本機圖示解析失敗：{error}'
-  iconLimit: '目前顯示前 {count} 個，可繼續篩選'
+  iconPagination: 圖示分頁
+  iconIndexPage: '第 {page} / {pages} 頁 · 本頁 {shown} 個 · 共 {count} 個圖示'
   iconMissingModel: '找不到 {name} 對應的模型檔案'
   noIconImage: 圖示尚未算繪完成
   jsonCopied: '已複製 JSON：{name}'

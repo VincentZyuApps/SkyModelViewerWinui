@@ -1214,6 +1214,12 @@ canvas {
   display: none;
 }
 
+.icon-pagination {
+  justify-content: flex-start;
+  padding: 8px 16px 12px;
+  border-top: 1px solid var(--border);
+}
+
 .page-btn {
   min-width: 24px;
   padding: 3px 6px;

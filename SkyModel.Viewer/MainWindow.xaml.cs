@@ -87,6 +87,9 @@ public sealed partial class MainWindow : Window
     private string? _iconErrorMessage;
     private int _iconRequest;
     private int _iconPanelRequest;
+    private const int IconPageSize = 100;
+    private int _iconPage = 1;
+    private int _iconPages;
     private int _page = 1;
     private int _pageSize;
     private bool _onlyIcons;
@@ -564,6 +567,7 @@ public sealed partial class MainWindow : Window
     private void DisposeAssets()
     {
         _iconRequest++;
+        _iconPanelRequest++;
         _iconCancellation?.Cancel();
         _iconCancellation = null;
         _iconLoading.End();
@@ -644,45 +648,47 @@ public sealed partial class MainWindow : Window
 
     private void BuildPagination(int totalPages)
     {
-        foreach (var (scroller, panel) in new[]
-        {
-            (PaginationTopScroller, PaginationTop),
-            (PaginationBottomScroller, PaginationBottom),
-        })
-        {
-            panel.Children.Clear();
-            if (totalPages == 0)
-            {
-                scroller.Visibility = Visibility.Collapsed;
-                continue;
-            }
-
-            scroller.Visibility = Visibility.Visible;
-            scroller.ChangeView(0, null, null);
-            panel.Children.Add(PageButton(T("shared.previous"), _page - 1, _page <= 1));
-            foreach (var item in PageSequence(_page, totalPages))
-            {
-                if (item is null)
-                {
-                    panel.Children.Add(new TextBlock
-                    {
-                        Text = "…",
-                        Margin = new Thickness(4, 0, 4, 0),
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Opacity = 0.62,
-                    });
-                }
-                else
-                {
-                    panel.Children.Add(PageButton(item.Value.ToString(), item.Value, false, item.Value == _page));
-                }
-            }
-
-            panel.Children.Add(PageButton(T("shared.next"), _page + 1, _page >= totalPages));
-        }
+        BuildPagination(PaginationTopScroller, PaginationTop, _page, totalPages, ChangeMeshPage);
+        BuildPagination(PaginationBottomScroller, PaginationBottom, _page, totalPages, ChangeMeshPage);
     }
 
-    private Button PageButton(string label, int target, bool disabled, bool active = false)
+    private void ChangeMeshPage(int page)
+    {
+        _page = page;
+        ApplyFilter(false);
+        if (_pageItems.FirstOrDefault() is { } first) MeshList.ScrollIntoView(first);
+    }
+
+    private static void BuildPagination(ScrollViewer scroller, StackPanel panel, int page, int totalPages, Action<int> onPageChange)
+    {
+        panel.Children.Clear();
+        scroller.Visibility = totalPages == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (totalPages == 0) return;
+
+        scroller.ChangeView(0, null, null);
+        panel.Children.Add(PageButton(T("shared.previous"), page - 1, page <= 1, onPageChange));
+        foreach (var item in PageSequence(page, totalPages))
+        {
+            if (item is null)
+            {
+                panel.Children.Add(new TextBlock
+                {
+                    Text = "…",
+                    Margin = new Thickness(4, 0, 4, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Opacity = 0.62,
+                });
+            }
+            else
+            {
+                panel.Children.Add(PageButton(item.Value.ToString(), item.Value, false, onPageChange, item.Value == page));
+            }
+        }
+
+        panel.Children.Add(PageButton(T("shared.next"), page + 1, page >= totalPages, onPageChange));
+    }
+
+    private static Button PageButton(string label, int target, bool disabled, Action<int> onPageChange, bool active = false)
     {
         var button = new Button
         {
@@ -699,16 +705,7 @@ public sealed partial class MainWindow : Window
             button.Style = accent;
         }
 
-        button.Click += (_, _) =>
-        {
-            _page = target;
-            ApplyFilter(false);
-            var first = _pageItems.FirstOrDefault();
-            if (first is not null)
-            {
-                MeshList.ScrollIntoView(first);
-            }
-        };
+        if (!active) button.Click += (_, _) => onPageChange(target);
         return button;
     }
 
@@ -1728,13 +1725,15 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        IconOverlay.Visibility = Visibility.Visible;
+        _iconPage = 1;
         IconFilterBox.Text = string.Empty;
+        IconOverlay.Visibility = Visibility.Visible;
         IconFeedbackText.Visibility = Visibility.Collapsed;
         var source = _assets;
+        var request = ++_iconPanelRequest;
         IconFilterBox.Focus(FocusState.Programmatic);
         await EnsureIconLibraryAsync();
-        if (IconOverlay.Visibility == Visibility.Visible && ReferenceEquals(source, _assets)) await RenderIconGridAsync();
+        if (request == _iconPanelRequest && ReferenceEquals(source, _assets)) await RenderIconGridAsync();
     }
 
     private async Task EnsureIconLibraryAsync()
@@ -1766,36 +1765,59 @@ public sealed partial class MainWindow : Window
 
     private async void IconFilterBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        if (IconOverlay.Visibility != Visibility.Visible || _iconLibrary is null) return;
+        _iconPage = 1;
         await RenderIconGridAsync();
+    }
+
+    private async void ChangeIconPage(int page)
+    {
+        _iconPage = page;
+        await RenderIconGridAsync();
+    }
+
+    private void UpdateIconPagination()
+    {
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(IconPaginationScroller, T("shared.iconPagination"));
+        BuildPagination(IconPaginationScroller, IconPagination, _iconPage, _iconPages, ChangeIconPage);
     }
 
     private async Task RenderIconGridAsync()
     {
         var request = ++_iconPanelRequest;
-        if (_iconLibrary is null)
+        var library = _iconLibrary;
+        if (library is null)
         {
             SetIconStatus(_iconErrorMessage is null
                 ? Msg("shared.iconsLoading")
                 : Msg("shared.iconsFailed", ("error", _iconErrorMessage)));
             IconGrid.ItemsSource = null;
+            _iconPages = 0;
+            UpdateIconPagination();
             return;
         }
 
-        var query = IconFilterBox.Text.Trim().ToLowerInvariant();
-        var matching = _iconLibrary.Entries
-            .Where(entry => _iconLibrary.Supports(entry.Icon))
+        var query = IconFilterBox.Text.Trim();
+        var matching = library.Entries
+            .Where(entry => library.Supports(entry.Icon))
             .Where(entry => query.Length == 0
-                || $"{entry.Name} {entry.Type} {entry.Season}".ToLowerInvariant().Contains(query))
+                || $"{entry.Name} {entry.Type} {entry.Season}".Contains(query, StringComparison.OrdinalIgnoreCase))
             .ToList();
+        _iconPages = (int)Math.Ceiling(matching.Count / (double)IconPageSize);
+        _iconPage = Math.Clamp(_iconPage, 1, Math.Max(1, _iconPages));
         var visible = matching
-            .Take(160)
-            .Select(entry => new IconCardItem(
-                entry,
-                _iconLibrary.Regions?.GetValueOrDefault(entry.Icon)))
+            .Skip((_iconPage - 1) * IconPageSize)
+            .Take(IconPageSize)
+            .Select(entry => new IconCardItem(entry, library.Regions?.GetValueOrDefault(entry.Icon)))
             .ToList();
-        SetIconStatus(_iconLibrary.Regions is null ? Msg("shared.noIconMapping")
-            : Msg(matching.Count > visible.Count ? "shared.iconLimit" : "shared.iconCount", ("count", visible.Count)));
+        var status = library.Regions is null ? Msg("shared.noIconMapping") : _iconPages == 0
+            ? Msg("shared.iconCount", ("count", 0))
+            : Msg("shared.iconIndexPage", ("page", _iconPage), ("pages", _iconPages),
+                ("shown", visible.Count), ("count", matching.Count.ToString("N0")));
+        SetIconStatus(status);
         IconGrid.ItemsSource = visible;
+        if (visible.Count > 0) IconGrid.ScrollIntoView(visible[0], ScrollIntoViewAlignment.Leading);
+        UpdateIconPagination();
 
         foreach (var card in visible)
         {
@@ -1811,7 +1833,7 @@ public sealed partial class MainWindow : Window
                 continue;
             }
 
-            var image = await _iconLibrary.RenderAsync(card.Entry.Icon, 96);
+            var image = await library.RenderAsync(card.Entry.Icon, 96);
             if (request != _iconPanelRequest)
             {
                 return;
@@ -1823,6 +1845,11 @@ public sealed partial class MainWindow : Window
             }
 
             var bitmap = await IconBitmapFactory.CreateAsync(image);
+            if (request != _iconPanelRequest)
+            {
+                bitmap.Bitmap.Dispose();
+                return;
+            }
             _iconBitmapCache[key] = bitmap;
             card.SetIcon(image, bitmap.Source);
         }
@@ -1848,6 +1875,9 @@ public sealed partial class MainWindow : Window
     {
         IconOverlay.Visibility = Visibility.Collapsed;
         _iconPanelRequest++;
+        IconGrid.ItemsSource = null;
+        _iconPages = 0;
+        UpdateIconPagination();
         IconFeedbackText.Visibility = Visibility.Collapsed;
     }
 
@@ -2020,6 +2050,7 @@ public sealed partial class MainWindow : Window
     private void RefreshIconText()
     {
         IconStatusText.Text = _iconStatusMessage?.Format() ?? T("shared.noClient");
+        UpdateIconPagination();
         if (IconFeedbackText.Visibility == Visibility.Visible && _iconFeedbackMessage is { } feedback)
             IconFeedbackText.Text = feedback.Format();
     }

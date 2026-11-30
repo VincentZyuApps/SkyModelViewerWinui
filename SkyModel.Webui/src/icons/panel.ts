@@ -2,10 +2,11 @@ import type { DirectoryHandleLike } from '../client/types'
 import type { IconImage, OutfitEntry } from './atlas'
 import type { IconLibrary, IconSource } from './library'
 import { applyLocale, formatMessage, msg, t, type Message } from '../i18n'
+import { pageWindow, renderPagination } from '../pagination'
 
 type SourceGetter = () => IconSource | undefined
 
-const MAX_VISIBLE = 160
+const ICON_PAGE_SIZE = 100
 
 type CardTask = {
   card: HTMLDivElement
@@ -23,11 +24,14 @@ export function initIconPanel(getSource: SourceGetter, getLibrary: () => Promise
   const status = document.querySelector<HTMLElement>('#icon-status')
   const feedback = document.querySelector<HTMLElement>('#icon-feedback')
   const grid = document.querySelector<HTMLElement>('#icon-grid')
-  if (!button || !panel || !closeButton || !filter || !status || !feedback || !grid) return
+  const pagination = document.querySelector<HTMLElement>('#icon-pagination')
+  if (!button || !panel || !closeButton || !filter || !status || !feedback || !grid || !pagination) return
 
   let library: IconLibrary | undefined
   let lastAssets: DirectoryHandleLike | undefined
   let request = 0
+  let page = 1
+  let pages = 0
   let feedbackTimer: number | undefined
   let statusMessages: Message[] = []
   let feedbackMessage: Message = ''
@@ -35,6 +39,7 @@ export function initIconPanel(getSource: SourceGetter, getLibrary: () => Promise
   function close() {
     panel!.hidden = true
     request += 1
+    clearGrid()
   }
 
   function setStatus(...messages: Message[]) {
@@ -190,23 +195,36 @@ export function initIconPanel(getSource: SourceGetter, getLibrary: () => Promise
     art.replaceWith(canvas)
   }
 
+  function updatePagination() {
+    renderPagination(pagination!, page, pages, (next) => {
+      page = next
+      void renderGrid(++request)
+    })
+  }
+
+  function clearGrid() {
+    grid!.replaceChildren()
+    pages = 0
+    updatePagination()
+  }
+
   async function renderGrid(current: number) {
-    if (!library) {
-      grid!.replaceChildren()
-      return
-    }
+    const currentLibrary = library
+    if (!currentLibrary) return
     const query = filter!.value.trim().toLowerCase()
-    const matching = library.entries.filter((entry) => {
-      if (!library!.supports(entry.icon)) return false
+    const matching = currentLibrary.entries.filter((entry) => {
+      if (!currentLibrary.supports(entry.icon)) return false
       if (!query) return true
       return `${entry.name} ${entry.type} ${entry.season}`.toLowerCase().includes(query)
     })
-    const visible = matching.slice(0, MAX_VISIBLE)
-    const count = matching.length > visible.length
-      ? msg('shared.iconLimit', { count: visible.length })
-      : msg('shared.iconCount', { count: visible.length })
-    if (library.regions) setStatus(count)
-    else if (library.kind === 'netease') setStatus(msg('web.iconRemoteFallback'), count)
+    const bounds = pageWindow(matching.length, ICON_PAGE_SIZE, page)
+    page = bounds.page
+    pages = bounds.pages
+    const visible = matching.slice(bounds.start, bounds.end)
+    const count = pages === 0 ? msg('shared.iconCount', { count: 0 })
+      : msg('shared.iconIndexPage', { page, pages, shown: visible.length, count: matching.length.toLocaleString() })
+    if (currentLibrary.regions) setStatus(count)
+    else if (currentLibrary.kind === 'netease') setStatus(msg('web.iconRemoteFallback'), count)
     else setStatus(msg('shared.noIconMapping'))
     grid!.replaceChildren()
     const tasks: CardTask[] = []
@@ -215,12 +233,14 @@ export function initIconPanel(getSource: SourceGetter, getLibrary: () => Promise
       grid!.append(task.card)
       tasks.push(task)
     }
+    grid!.scrollTop = 0
+    updatePagination()
 
     let next = 0
     const worker = async () => {
       while (next < tasks.length && current === request) {
         const task = tasks[next++]
-        const image = await library!.render(task.entry.icon, 96)
+        const image = await currentLibrary.render(task.entry.icon, 96)
         if (current !== request) return
         if (image) {
           paint(task.art, image)
@@ -238,7 +258,7 @@ export function initIconPanel(getSource: SourceGetter, getLibrary: () => Promise
     const source = getSource()
     if (!source) {
       setStatus(msg('shared.noClient'))
-      grid!.replaceChildren()
+      clearGrid()
       return
     }
     const current = ++request
@@ -247,7 +267,7 @@ export function initIconPanel(getSource: SourceGetter, getLibrary: () => Promise
       return
     }
     setStatus(msg('shared.iconsLoading'))
-    grid!.replaceChildren()
+    clearGrid()
     try {
       const loaded = await getLibrary()
       if (current !== request || getSource()?.assets !== source.assets) return
@@ -259,12 +279,13 @@ export function initIconPanel(getSource: SourceGetter, getLibrary: () => Promise
       library = undefined
       lastAssets = undefined
       setStatus(msg('shared.iconsFailed', { error: error instanceof Error ? error.message : String(error) }))
-      grid!.replaceChildren()
+      clearGrid()
     }
   }
 
   button.addEventListener('click', () => {
     panel!.hidden = false
+    page = 1
     filter!.value = ''
     filter!.focus()
     void load()
@@ -272,8 +293,9 @@ export function initIconPanel(getSource: SourceGetter, getLibrary: () => Promise
   closeButton.addEventListener('click', close)
   panel.querySelector('[data-icon-close]')?.addEventListener('click', close)
   filter.addEventListener('input', () => {
+    page = 1
     if (!library) return
-    void renderGrid(request)
+    void renderGrid(++request)
   })
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !panel!.hidden) close()
@@ -283,6 +305,7 @@ export function initIconPanel(getSource: SourceGetter, getLibrary: () => Promise
     refreshLocale() {
       applyLocale(panel)
       setStatus(...statusMessages)
+      updatePagination()
       if (!feedback.hidden) feedback.textContent = formatMessage(feedbackMessage)
     },
   }

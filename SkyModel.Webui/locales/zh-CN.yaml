@@ -98,7 +98,8 @@ shared:
   saveImage: 💾 保存图片
   iconsLoading: 正在读取客户端图标资源…
   iconsFailed: '本地图标解析失败：{error}'
-  iconLimit: '当前显示前 {count} 个，可继续筛选'
+  iconPagination: 图标分页
+  iconIndexPage: '第 {page} / {pages} 页 · 本页 {shown} 个 · 共 {count} 个图标'
   iconMissingModel: '没有找到 {name} 对应的模型文件'
   noIconImage: 图标尚未渲染完成
   jsonCopied: '已复制 JSON：{name}'
