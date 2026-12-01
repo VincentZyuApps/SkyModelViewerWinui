@@ -236,6 +236,11 @@ jobs:
             --target "$GITHUB_SHA"
             --title "Sky Model Viewer $VERSION"
             --notes-file release_body.md
-            --latest
           )
+          # A hyphen in build metadata alone does not make a SemVer prerelease.
+          if [[ "${VERSION%%+*}" == *-* ]]; then
+            args+=(--prerelease --latest=false)
+          else
+            args+=(--latest)
+          fi
           gh "${args[@]}"

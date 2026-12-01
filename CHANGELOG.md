@@ -4,9 +4,10 @@
 
 This log records user-facing changes in published versions. See GitHub Releases for downloads and full commit messages. Dates use UTC+08:00.
 
-## [Unreleased] - 0.5.0-beta.1
+## [0.5.0-beta.1] - 2026-12-02
 
 - **服装质感（实验）：** 两端均可在渲染设置中选择双色光照，并用 0–100% 布料柔化强度调节暗部散射与柔和高光。原始贴图可随时对照，现有预设外观不变。 / Both viewers add an opt-in experimental cloth preset with two-tone lighting and adjustable shadow scattering and sheen. Raw texture comparison and the existing presets are unchanged.
+- **已知限制：** 本版布料仍是完全不透明的预览，尚未模拟薄布逆光透射。 / The cloth preview remains opaque; light transmission through backlit fabric is not simulated in this beta.
 - **双端渲染设置：** 从预览标题旁打开可收起的右侧面板，实时调整环境光、主光、曝光和整体冷暖。窄窗口改用抽屉；「原始贴图（无光照）」可检查贴图原色，不会清除光照参数。 / Both viewers offer a collapsible render-settings pane with live lighting, exposure, and overall warmth controls. Raw texture mode bypasses lighting without discarding your settings.
 - **光照预设和高级设置：** 两端统一提供默认、柔光、暖光和可恢复的自定义设置。展开「高级光照」可分别控制环境光和主光的冷暖，以及调整主光角度。 / Both viewers offer matching Default, Soft light and Warm light presets and recall your last custom settings. Advanced lighting adds independent light tints and key light angles.
 - **预览色彩：** 两端使用相同的贴图预览光照默认值；WebUI 按 KTX 格式识别线性与 sRGB 贴图并直接上传解码像素。预览不模拟游戏角色着色器或场景光照。 / Both viewers share textured-preview lighting defaults; WebUI now respects KTX color space and uploads decoded pixels directly. The preview does not emulate the game's avatar shaders or scene lighting.

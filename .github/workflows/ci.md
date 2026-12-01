@@ -58,6 +58,7 @@ uv run python scripts/fonts/fetch_fonts.py
 - WinUI 与 WebUI 共用同一产品版本，以根目录 `Directory.Build.props` 为主版本源。
 - 修改版本统一运行 `uv run python scripts/version/bump.py <SemVer>`。
 - 发布前运行 `uv run python scripts/version/bump.py --check` 校验三处版本一致。
+- 带预发布后缀（如 `-beta.1`、`-rc.1`）会创建 GitHub Pre-release，不替换 Latest 稳定版。
 
 ## 📝 Release 说明
 
