@@ -13,7 +13,7 @@ except ImportError as error:
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_SOURCE = ROOT / "docs" / "images" / "brand" / "sky-model-viewer.logo-03d.png"
+DEFAULT_SOURCE = ROOT / "docs" / "images" / "brand" / "sky-model-viewer.logo.png"
 VIEWER_ICON = ROOT / "SkyModel.Viewer" / "Assets" / "Brand" / "SkyModelViewer.ico"
 VIEWER_TITLEBAR_LOGO = ROOT / "SkyModel.Viewer" / "Assets" / "Brand" / "SkyModelViewer.64.png"
 WEB_ICON_32 = ROOT / "SkyModel.Webui" / "public" / "brand" / "sky-model-viewer-32.png"
