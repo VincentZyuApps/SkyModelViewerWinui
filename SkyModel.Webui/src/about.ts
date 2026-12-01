@@ -1,6 +1,6 @@
+import { version } from '../package.json'
 import { t } from './i18n'
 
-declare const __APP_VERSION__: string
 const project = 'https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui'
 
 export function initAbout() {
@@ -25,7 +25,7 @@ export function initAbout() {
     button.setAttribute('aria-expanded', 'false')
     if (restoreFocus) button.focus()
   }
-  popup.querySelector('#about-version')!.textContent = `Sky Model Viewer · v${__APP_VERSION__}`
+  popup.querySelector('#about-version')!.textContent = `Sky Model Viewer · v${version}`
   popup.querySelector<HTMLAnchorElement>('#about-project')!.href = project
   button.addEventListener('click', () => {
     if (!popup.hidden) { close(); return }
