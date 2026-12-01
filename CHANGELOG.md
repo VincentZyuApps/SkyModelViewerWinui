@@ -1,0 +1,71 @@
+# 更新日志 / Changelog
+
+这里记录已发布版本对用户可见的变化。每个版本的完整提交记录和下载文件见 [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui/releases)。日期使用北京时间（UTC+08:00）。
+
+This log records user-facing changes in published versions. See GitHub Releases for downloads and full commit messages. Dates use UTC+08:00.
+
+## [0.3.6] - 2026-12-01
+
+- **双端图标索引：** 弹窗固定每页 100 个图标，支持翻页并显示匹配总数；重新打开或修改搜索会回到第一页。 / The icon browser shows 100 icons per page, includes pagination and a total match count, and returns to the first page when reopened or filtered.
+- **WebUI 版本显示：** 「关于」直接从项目版本读取并随构建打包，避免开发服务器沿用旧版本；Pages 部署前校验双端版本一致。 / About reads the project version directly at build time and no longer keeps a stale dev-server version; Pages checks that both viewers agree before deploying.
+- **使用与发布文档：** 新增 Steam 与网易国服的安装目录截图教程，精简双语 README 的徽章表格；Release 提供更新亮点与完整提交记录。 / Added illustrated Steam and NetEase installation-folder instructions, consolidated the badge tables, and improved release notes with highlights and full commit messages.
+
+## [0.3.5] - 2026-12-01
+
+- **WinUI 安装版：** 新增 Windows x64 Setup EXE，支持选目录、原地升级并保留设置，完成页可选带 Sky Logo 的桌面快捷方式。便携 ZIP 继续提供。 / New Windows x64 installer with a custom folder, in-place upgrades that preserve settings, and an optional branded desktop shortcut. The portable ZIP is still available.
+- **双端体验：** 对齐顶部操作、列表分页和预览工具栏；资源索引、模型预览、本地图标各自显示阶段进度，有可计数的工作量时显示百分比。 / Aligned the controls, paging and preview toolbar across both viewers; indexing, previews and local icons show separate progress, with percentages where work can be counted.
+- **加载与文档：** WebUI 将网格解析和压缩纹理解码移到 Worker；重扫失败时保留原预览。修复中英文 README 的截图链接。 / WebUI parses meshes and decodes compressed textures in a worker; a failed rescan keeps the previous preview. Fixed screenshot links in both READMEs.
+
+## [0.3.4] - 2026-11-30
+
+- **双端界面：** 新增「关于」及简体中文、繁體中文、English 切换。 / Added an About panel and UI language switching between Simplified Chinese, Traditional Chinese and English on both viewers.
+- **WinUI 显示：** 支持每显示器 DPI 感知，并可复制显示诊断信息。 / Added per-monitor DPI awareness and copyable display diagnostics to WinUI.
+
+## [0.3.3] - 2026-11-30
+
+- **双端工具与外观：** 完善客户端信息浮层（包含可读取的游戏版本）、顶部按钮、设计字体与系统字体切换。 / Improved client details (including the game version when available), top-bar controls and switching between the bundled design font and the system font.
+- **WinUI：** 改进本地图标显示、模型列表滚轮和分页操作，修复部分图标缺字及每页数量文字裁切。 / Refined local icon display, model-list scrolling and pagination, fixing missing glyphs and clipped page-size values.
+- **分发：** WinUI 发布随包提供设计字体；补充双端本地图标预览和构建文档。 / WinUI releases bundle the design font, and the documentation adds local icon previews and build instructions.
+
+## [0.3.1-rc.1] - 2026-11-30
+
+- **双端客户端支持：** 可从 Steam 国际服和网易国服读取模型，分别记住两个客户端的路径并恢复上次选择。 / Both viewers can read Steam and NetEase China models, remember their folders separately and restore the last client.
+- **本地图标：** 可从本地图集解析图标，在模型列表中展示并按是否有图标筛选；WebUI 图标卡还支持复制 JSON、复制图片和下载。 / Added local atlas icons, model-list icons and icon-only filtering; WebUI icon cards can also copy JSON or images and download images.
+- **WebUI 与构建：** 增加分页、紧凑列表和 GitHub Pages 构建；修复资源目录被忽略导致的 CI 缺文件问题。 / Added WebUI pagination, a denser model list and GitHub Pages builds; fixed CI builds missing ignored source assets.
+
+## [0.2.4-beta.1] - 2026-09-02
+
+- **双端加载反馈：** 切换模型时显示三个加载阶段，操作通知展示进度和结果，完成后自动淡出；连续操作不再被旧结果覆盖。 / Added three-stage model loading and auto-dismissing operation notifications; stale results no longer overwrite a newer selection.
+- **WebUI：** 修复加载遮罩无法消失的问题，并改进 KTX 纹理上传与首帧诊断。 / Fixed a stuck loading overlay and improved KTX texture upload and first-frame diagnostics.
+
+## [0.2.3] - 2026-09-01
+
+- 将 0.2.3 系列升级为正式版，保留候选版的 Sky 品牌图标和紧凑列表；中英文 README 首屏加入品牌 Logo。 / Promoted the 0.2.3 release candidates to stable, retaining the Sky icons and compact list; both READMEs now feature the logo.
+
+## [0.2.3-rc.3] - 2026-08-29
+
+- **WinUI：** 修复便携发布包缺少标题栏品牌图片的问题，构建时检查 PNG、ICO 和 PRI。 / Fixed a missing title-bar logo in the portable WinUI build and added checks for PNG, ICO and PRI resources.
+- **WebUI：** 收紧模型列表的行间距和内边距，一屏可看更多模型。 / Reduced spacing in the WebUI model list so more models fit on screen.
+
+## [0.2.3-rc.2] - 2026-08-28
+
+- **品牌：** 为 WinUI 应用、任务栏和标题栏，以及 WebUI 顶栏和浏览器标签页配置 Sky Logo；同时压缩顶栏占用。 / Added Sky branding to the desktop app, taskbar and title bar, and to the WebUI header and favicon; tightened the header layout.
+- **开发服务：** WebUI 重复启动时能识别已有实例并提示访问地址。 / Starting the WebUI dev server again now reports the existing instance and its address.
+
+## [0.2.2-rc.1] - 2026-08-28
+
+- **主题：** WinUI 首次启动默认跟随系统，旧版未标记的设置迁移到新默认值；已保存的偏好适用时继续保留。 / WinUI now defaults to the system theme, migrating unversioned legacy settings while retaining saved preferences where applicable.
+
+## [0.2.2-beta.3] - 2026-08-27
+
+- **WinUI 预览：** 增加横向和纵向三视图，与 WebUI 对齐为五种预览模式。 / Added horizontal and vertical comparison views to WinUI, matching all five WebUI preview modes.
+- **WebUI 快捷键与显示：** 可用方向键或 `W`/`S` 切换模型、`A`/`D` 切换渲染模式；修复高 DPI 下比较视图错位。 / Arrow keys or `W`/`S` switch models, and `A`/`D` cycle render modes; fixed misaligned comparison views at high DPI.
+
+## [0.2.1-beta.2] - 2026-08-27
+
+- **桌面版：** 用 WinUI 3／Direct3D 11 重构本地模型预览，提供模型列表、自动渲染和主题、路径、窗口设置持久化。 / Rebuilt the local desktop viewer with WinUI 3 and Direct3D 11, including a model list, automatic rendering and persisted settings.
+- **WebUI：** 新增基于 Three.js 的本地资源浏览、模型详情及多视图对比。 / Introduced a Three.js WebUI with local asset browsing, model details and comparison views.
+
+## [fonts-v1] - 2026-11-30
+
+- **构建资源，不是应用版本。** 提供 WinUI 构建用的 LXGW WenKai Regular 字体；许可证为 SIL Open Font License 1.1，见 [OFL.txt](OFL.txt)。 / **Build resource, not an app version.** Provides LXGW WenKai Regular for WinUI builds under the SIL Open Font License 1.1.

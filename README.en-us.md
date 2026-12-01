@@ -1,12 +1,13 @@
 > **[【📖 English README doc】](README.en-us.md)**
 > **[【📖 简体中文 README 文档】](README.md)**
+> **[【📝 Changelog】](CHANGELOG.md)**
 
 # 🔭 Sky Model Viewer
 
 Sky Model Viewer indexes and previews model resources from a local installation of *Sky: Children of the Light*. This repository offers two ways to use it: a Three.js WebUI for local development and diagnostics, and a WinUI 3 desktop app distributed through GitHub Releases.
 
 <p align="center">
-  <img src="docs/images/brand/sky-model-viewer.logo-03d.png" alt="Sky Model Viewer logo" width="360">
+  <img src="docs/images/brand/sky-model-viewer.logo.png" alt="Sky Model Viewer logo" width="360">
 </p>
 
 ## 🙏 Upstream project and credits
@@ -18,6 +19,20 @@ This project is based on and inspired by **kfhammond/SkyModelViewer**:
 Thank you to the original author for open-sourcing this Sky model viewer.
 
 > **About the fork relationship**: this repository is maintained independently. Leaving the upstream fork network keeps repository search, collaborator display, and contribution history clear; the upstream source and credit remain in this section.
+
+## Find the Sky installation folder
+
+Both the WebUI and WinUI app read your local copy of *Sky: Children of the Light*. Open the folder for your client:
+
+**Steam (global):** In your Steam Library, right-click *Sky: Children of the Light* → **Manage (管理)** → **Browse local files (浏览本地文件)**. The folder should contain `Sky.exe` and `data/assets`.
+
+![Steam Library: right-click Sky, then choose Manage → Browse local files](docs/images/tutorial/locate.sky-tgc-global.file.path.png)
+
+**NetEase (China):** In the NetEase launcher, open **My Games (我的游戏)**, select **光·遇**, then open the menu in the lower-right corner and click **View files (查看文件)**. The folder should contain `Sky.exe` and `pak/initial.pak`.
+
+![NetEase launcher: select Sky, open the lower-right menu, and choose View files](docs/images/tutorial/locate.sky-netease-cn.file.path.png)
+
+When File Explorer opens, press `Alt+D` to select the full path in the address bar, then `Ctrl+C` to copy it. Copy **the folder containing `Sky.exe`**, not the executable itself or the `data` or `pak` subfolder.
 
 ## 🌐 WebUI: run locally or deploy statically
 
@@ -39,15 +54,7 @@ npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:62019/` as printed by the terminal, then choose the installation directory for your client:
-
-- Steam: the directory containing `Sky.exe` and `data/assets`.
-- NetEase China: the directory containing `Sky.exe` and `pak/initial.pak`.
-
-> The author's example install paths (choose your actual location):
->
-> - Steam: `G:\GGames\Steam\steamapps\common\Sky Children of the Light`
-> - NetEase China: `G:\GGames\FeverApps\sky`
+Open `http://127.0.0.1:62019/` as printed by the terminal, or use the GitHub Pages link below. Click **Choose Sky folder**. In the dialog, press `Alt+D` and use `Ctrl+V` to paste the [copied installation path](#find-the-sky-installation-folder) into the address bar. Press `Enter` to go there, then click **Select Folder**. If your browser asks for permission, allow it to read the folder.
 
 The WebUI selects the reader automatically: Steam reads `data/assets`, while NetEase China reads `pak/*.pak` (standard ZIP). The browser remembers the Steam and NetEase directories separately; use the left-side "Restore Steam" / "Restore NetEase" buttons to switch, and startup restores the last used client by default. The browser may ask for permission again after a refresh or browser restart.
 
@@ -58,8 +65,6 @@ Local icons: Steam clients extract warm item icons from `UIPackedAtlas.lua` and 
 ### GitHub Pages
 
 Online entry: <https://vincentzyuapps.github.io/SkyModelViewerWinuiAndWebui/>
-
-[Preview index for both viewers](docs/preview.md)
 
 The hosted page contains only the viewer code, not game models or textures. Use Chrome or Edge and select your local Sky installation directory there.
 
@@ -100,7 +105,7 @@ File logs rotate at 10 MiB and retain only the newest five files. Configure thei
 1. Open [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui/releases).
 2. **Installer:** Run `SkyModelViewer-<version>-win-x64-setup.exe`. You can choose an empty, writable folder on first install without administrator rights. Launch from the Start menu, or opt into a desktop shortcut on the final setup page. Later installers reuse the original directory and preserve `settings.yaml` and logs.
 3. **Portable:** Alternatively, download `SkyModelViewer-<version>-win-x64.zip`, extract the complete archive, and run `SkyModel.Viewer.exe`. Setup does not scan for or take over extracted copies. GitHub shows the digest for both files on the Release page.
-4. Select `Sky.exe` with the **Find Sky.exe** button from a Steam or NetEase installation, then choose **Index assets**.
+4. Click **Choose Sky folder**. In the **Find Sky.exe** dialog, press `Alt+D` and use `Ctrl+V` to paste the [copied installation path](#find-the-sky-installation-folder) into the address bar. Press `Enter` to go there, then select `Sky.exe` and click **Open**. The app starts indexing automatically.
 
 The WinUI app stores the Sky path and the System, Light, or Dark theme preference in `settings.yaml` beside the executable. It defaults to System on first run and creates the file automatically when it is missing.
 
@@ -173,7 +178,7 @@ Technologies and direct dependencies are grouped by viewer. Transitive dependenc
 ## ⚙️ Build automation
 
 - **WinUI**: a commit containing `[build-action]` builds and uploads a Windows artifact retained for 7 days; on `main`, `[build-release]` also creates the matching `v<version>` tag and GitHub Release.
-- **WebUI**: pushes to `main` that touch `SkyModel.Webui/**` build and deploy to GitHub Pages.
+- **WebUI**: a push to `main` builds and deploys to GitHub Pages when it changes the WebUI, the Pages workflow, or version configuration and the final commit includes `[pub-page]`.
 
 See [.github/workflows/ci.md](.github/workflows/ci.md) for the full triggers, pipeline stages, and versioning rules.
 

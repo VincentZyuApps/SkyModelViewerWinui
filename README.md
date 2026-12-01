@@ -1,12 +1,13 @@
 > **[【📖 English README doc】](README.en-us.md)**
 > **[【📖 简体中文 README 文档】](README.md)**
+> **[【📝 更新日志】](CHANGELOG.md)**
 
 # 🔭 Sky Model Viewer
 
 Sky Model Viewer 用于在本机索引并预览《Sky: Children of the Light》的模型资源。本仓库提供两种使用方式：适合本地开发与调试的 Three.js WebUI，以及可直接从 GitHub Releases 下载的 WinUI 3 桌面应用。
 
 <p align="center">
-  <img src="docs/images/brand/sky-model-viewer.logo-03d.png" alt="Sky Model Viewer 标志" width="360">
+  <img src="docs/images/brand/sky-model-viewer.logo.png" alt="Sky Model Viewer 标志" width="360">
 </p>
 
 ## 🙏 上游项目与致谢
@@ -18,6 +19,20 @@ Sky Model Viewer 用于在本机索引并预览《Sky: Children of the Light》�
 在此感谢原作者对 Sky 模型查看工具的开源贡献。
 
 > **关于 Fork 关系**：本仓库独立维护。解除与上游的 fork 关系，是为了让仓库搜索、协作者展示和贡献记录更清晰；上游来源与感谢仍保留在上方。
+
+## 查找 Sky 安装目录
+
+WebUI 和 WinUI 都需要读取本机的《光·遇》安装目录。按你使用的客户端打开对应的文件夹：
+
+**Steam 国际服**：在 Steam「库」中右键「Sky 光遇」→「管理」→「浏览本地文件」。打开的文件夹应包含 `Sky.exe` 和 `data/assets`。
+
+![Steam 库中右键 Sky 光遇，选择管理 → 浏览本地文件](docs/images/tutorial/locate.sky-tgc-global.file.path.png)
+
+**网易国服**：在网易发烧游戏的「我的游戏」中选中「光·遇」，点击右下角菜单 →「查看文件」。打开的文件夹应包含 `Sky.exe` 和 `pak/initial.pak`。
+
+![网易发烧游戏中选中光·遇，点击右下角菜单 → 查看文件](docs/images/tutorial/locate.sky-netease-cn.file.path.png)
+
+文件资源管理器打开后，按 `Alt+D` 选中地址栏里的完整路径，再按 `Ctrl+C` 复制。复制的是 **`Sky.exe` 所在的文件夹**，不是 `Sky.exe` 本身，也不是 `data` 或 `pak` 子目录。
 
 ## 🌐 WebUI：本机运行或静态部署
 
@@ -39,15 +54,7 @@ npm install
 npm run dev
 ```
 
-打开终端显示的 `http://127.0.0.1:62019/`，按客户端类型选择安装目录：
-
-- Steam 国际服：选择包含 `Sky.exe` 与 `data/assets` 的目录。
-- 网易国服：选择包含 `Sky.exe` 与 `pak/initial.pak` 的目录。
-
-> 作者本机的安装路径示例（请按实际安装位置选择）：
->
-> - Steam 国际服：`G:\GGames\Steam\steamapps\common\Sky Children of the Light`
-> - 网易国服：`G:\GGames\FeverApps\sky`
+打开终端显示的 `http://127.0.0.1:62019/` 或下方的 GitHub Pages 在线版，点击 **选择 Sky 安装目录**。在弹出的窗口中按 `Alt+D`，用 `Ctrl+V` 把[复制好的安装路径](#查找-sky-安装目录)粘贴到地址栏，按 `Enter` 跳转，再点击 **选择文件夹**。如果浏览器提示授权，请允许读取该文件夹。
 
 WebUI 会按客户端类型自动选择资源读取方式：Steam 直接读取 `data/assets`，网易国服读取 `pak/*.pak`（标准 ZIP）。网页会在浏览器本地分别记住国际服和国服目录；左侧「恢复国际服 / 恢复网易国服」可切换，启动时默认恢复上次使用的客户端，浏览器可能在刷新或重启后要求重新授权。
 
@@ -58,8 +65,6 @@ WebUI 提供白模、颜色、线框、三栏左右和三栏上下五种视图�
 ### GitHub Pages
 
 在线入口：<https://vincentzyuapps.github.io/SkyModelViewerWinuiAndWebui/>
-
-[两端截图索引](docs/preview.md)
 
 该页面只托管查看器代码，不包含游戏模型或贴图；仍需使用 Chrome / Edge 在本地选择 Sky 安装目录。
 
@@ -100,7 +105,7 @@ npm run dev -- --debug-console-log --debug-file-log --console-log-level=debug --
 1. 打开 [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui/releases)。
 2. **安装版**：运行 `SkyModelViewer-<版本>-win-x64-setup.exe`。首次可选择当前用户可写的空目录，无需管理员权限；安装完成页可勾选创建桌面快捷方式，也可从开始菜单启动。后续安装包自动找到原目录并覆盖升级，保留 `settings.yaml` 和日志。
 3. **便携版**：也可以下载 `SkyModelViewer-<版本>-win-x64.zip`，完整解压后运行 `SkyModel.Viewer.exe`。安装器不会扫描或接管手动解压的目录。两种文件的摘要可在 Release 页面查看。
-4. 在应用中点击“寻找 Sky.exe”，选择 Steam 或网易国服安装目录中的 `Sky.exe`，再点击“索引资源”。
+4. 在应用中点击 **选择 Sky 安装目录**。在「寻找 Sky.exe」窗口中按 `Alt+D`，用 `Ctrl+V` 把[复制好的安装路径](#查找-sky-安装目录)粘贴到地址栏，按 `Enter` 跳转。选中 `Sky.exe` 并点击 **打开**，应用会自动开始索引。
 
 WinUI 应用会把 Sky 路径和 `跟随系统`、`浅色模式`、`深色模式`主题设置保存到可执行文件同级的 `settings.yaml`；首次运行且文件不存在时默认使用 `跟随系统` 并自动创建。
 
@@ -173,7 +178,7 @@ WinUI 端同样支持 Steam 国际服与网易国服：两套目录会分别保�
 ## ⚙️ 自动构建
 
 - **WinUI**：提交信息带 `[build-action]` 构建并上传保留 7 天的 Windows Artifact；`main` 分支带 `[build-release]` 还会创建 `v<版本>` 标签与 GitHub Release。
-- **WebUI**：推送到 `main` 且改动涉及 `SkyModel.Webui/**` 时，自动构建并部署到 GitHub Pages。
+- **WebUI**：推送到 `main` 时，若本次推送改动了 WebUI、Pages 工作流或版本配置，且最后一条提交带 `[pub-page]`，就构建并部署到 GitHub Pages。
 
 详细的触发词、流水线阶段与版本号规范见 [.github/workflows/ci.md](.github/workflows/ci.md)。
 
