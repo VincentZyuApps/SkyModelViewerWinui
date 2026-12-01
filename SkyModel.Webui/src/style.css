@@ -804,9 +804,25 @@ section {
   min-width: 0;
 }
 
-.preview-workspace { position: relative; display: grid; min-height: 0; grid-template-columns: minmax(0, 1fr) auto; }
+.preview-workspace {
+  /* Match the WinUI drawer's width, breakpoint, and cubic ease-out. */
+  --render-pane-width: 300px;
+  --render-pane-duration: 200ms;
+  --render-pane-ease: cubic-bezier(.333333, 1, .666667, 1);
+  position: relative;
+  display: grid;
+  min-height: 0;
+  overflow: clip;
+  grid-template-columns: minmax(0, 1fr) 0px;
+}
+@media (width >= 1280px) {
+  .preview-workspace { transition: grid-template-columns var(--render-pane-duration) var(--render-pane-ease); }
+  .preview-workspace.render-settings-open { grid-template-columns: minmax(0, 1fr) var(--render-pane-width); }
+}
 #render-settings {
-  width: 300px;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: var(--render-pane-width);
   max-width: 100%;
   min-height: 0;
   padding: 14px;
@@ -814,8 +830,17 @@ section {
   border-left: 1px solid var(--border);
   background: var(--surface);
   z-index: 5;
+  transform: translateX(100%);
+  visibility: hidden;
+  transition: transform var(--render-pane-duration) var(--render-pane-ease), visibility 0s var(--render-pane-duration);
 }
-#render-settings[hidden], .render-settings-hint[hidden] { display: none; }
+.render-settings-open #render-settings {
+  transform: translateX(0);
+  visibility: visible;
+  transition-delay: 0s;
+}
+#render-settings-toggle[aria-expanded="true"] { background: var(--selected); border-color: var(--selected-border); }
+.render-settings-hint[hidden] { display: none; }
 .render-settings-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .render-texture-only { margin-top: 12px; }
 .render-setting-row { display: grid; grid-template-columns: minmax(0, 1fr) 74px; align-items: center; gap: 4px 8px; margin: 12px 0; }
@@ -823,8 +848,8 @@ section {
 .render-setting-row input { width: 100%; min-width: 0; }
 .render-setting-row input[type="range"] { padding: 0; accent-color: var(--blue); }
 .render-settings-hint { color: var(--muted); font-size: 12px; line-height: 1.5; }
-@media (width < 1280px) {
-  #render-settings { position: absolute; inset: 0 0 0 auto; box-shadow: -6px 0 18px #0002; }
+@media (prefers-reduced-motion: reduce) {
+  .preview-workspace { --render-pane-duration: 0s; }
 }
 
 #stage-hint {

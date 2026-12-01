@@ -539,6 +539,9 @@
                     </Grid>
 
                     <Grid x:Name="PreviewWorkspace" Grid.Row="1" MinHeight="200">
+                        <Grid.Clip>
+                            <RectangleGeometry x:Name="PreviewWorkspaceClip" />
+                        </Grid.Clip>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition x:Name="RenderSettingsColumn" Width="0" />
@@ -615,10 +618,13 @@
                                 </StackPanel>
                             </Grid>
                         </Grid>
-                        <Border x:Name="RenderSettingsPane" Grid.Column="1" Canvas.ZIndex="2" Margin="0,8,0,0"
+                        <Border x:Name="RenderSettingsPane" Grid.ColumnSpan="2" Canvas.ZIndex="2" Margin="0,8,0,0"
                                 HorizontalAlignment="Right" Width="300" Visibility="Collapsed"
                                 Background="{ThemeResource ViewerPanelBackground}" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="1,0,0,0">
-                            <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="RenderSettingsSlide" />
+                            </Border.RenderTransform>
+                            <ScrollViewer x:Name="RenderSettingsScroll" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                 <StackPanel Padding="14" Spacing="10">
                                     <Grid ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>

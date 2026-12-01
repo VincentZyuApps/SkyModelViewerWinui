@@ -173,6 +173,7 @@ public sealed partial class MainWindow : Window
             _windowSizeSaveTimer.Stop();
             _renderFrameTimer?.Stop();
             _renderSaveTimer?.Stop();
+            StopRenderSettingsAnimation();
             TryCaptureWindowSize();
             SettingsStore.Save(_settings);
             _renderer?.Dispose();
@@ -1279,9 +1280,11 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void PreviewPanel_SizeChanged(object sender, SizeChangedEventArgs e) => _renderer?.Resize();
+    private void PreviewPanel_SizeChanged(object sender, SizeChangedEventArgs e) => ResizePreview();
 
-    private void PreviewPanel_CompositionScaleChanged(SwapChainPanel sender, object args) => _renderer?.Resize();
+    private void PreviewPanel_CompositionScaleChanged(SwapChainPanel sender, object args) => ResizePreview();
+
+    private void ResizePreview() => _renderer?.Resize(RenderSettingsDocked ? PreviewWorkspace.ActualWidth : null);
 
     private void PreviewSurface_ActualThemeChanged(FrameworkElement sender, object args) => UpdateRendererTheme();
 

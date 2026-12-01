@@ -23,6 +23,7 @@ export function normalizeRenderSettings(value: unknown): RenderSettings {
 
 export function bindRenderSettings(onChange: (settings: RenderSettings) => void) {
   const panel = document.querySelector<HTMLElement>('#render-settings')!
+  const workspace = panel.parentElement!
   const toggle = document.querySelector<HTMLButtonElement>('#render-settings-toggle')!
   const close = panel.querySelector<HTMLButtonElement>('[data-render-close]')!
   const textureOnly = panel.querySelector<HTMLInputElement>('#texture-only')!
@@ -78,16 +79,19 @@ export function bindRenderSettings(onChange: (settings: RenderSettings) => void)
   textureOnly.addEventListener('change', () => { update({ ...settings, textureOnly: textureOnly.checked }); sync() })
   panel.querySelector('[data-render-reset]')!.addEventListener('click', () => { update(null); sync() })
 
-  function setOpen(open: boolean) {
-    panel.hidden = !open
+  let open = false
+  function setOpen(next: boolean) {
+    open = next
+    workspace.classList.toggle('render-settings-open', open)
     toggle.setAttribute('aria-expanded', String(open))
+    if (!open) toggle.focus({ preventScroll: true })
+    panel.inert = !open
     if (open) close.focus({ preventScroll: true })
-    else toggle.focus({ preventScroll: true })
   }
-  toggle.addEventListener('click', () => setOpen(panel.hidden !== false))
+  toggle.addEventListener('click', () => setOpen(!open))
   close.addEventListener('click', () => setOpen(false))
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !event.defaultPrevented && !panel.hidden && document.querySelector('#icon-panel')?.hasAttribute('hidden') && !document.querySelector(':popover-open')) {
+    if (event.key === 'Escape' && !event.defaultPrevented && open && document.querySelector('#icon-panel')?.hasAttribute('hidden') && !document.querySelector(':popover-open')) {
       setOpen(false)
       event.preventDefault()
     }

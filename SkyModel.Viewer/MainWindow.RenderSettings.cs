@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -5,17 +6,28 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Windows.UI.ViewManagement;
 using VirtualKey = Windows.System.VirtualKey;
 
 namespace SkyModel.Viewer;
 
 public sealed partial class MainWindow
 {
+    // Keep the drawer dimensions and motion in step with the WebUI CSS.
+    private const double RenderSettingsWidth = 300;
+    private const double RenderSettingsDockBreakpoint = 1280;
+    private const double RenderSettingsDurationMs = 200;
     private readonly List<Action> _syncRenderFields = [];
+    private readonly UISettings _renderSettingsMotion = new();
     private DispatcherQueueTimer? _renderFrameTimer;
     private DispatcherQueueTimer? _renderSaveTimer;
     private bool _syncingRenderSettings;
     private bool _renderSettingsOpen;
+    private double _renderSettingsProgress;
+    private double _renderSettingsAnimationFrom;
+    private long? _renderSettingsAnimationStart;
+
+    private bool RenderSettingsDocked => RootGrid.ActualWidth >= RenderSettingsDockBreakpoint;
 
     private void InitializeRenderSettings()
     {
@@ -42,7 +54,11 @@ public sealed partial class MainWindow
             SaveRenderSettingChange(_settings.RenderPreview with { TextureOnly = RenderTextureOnly.IsOn });
             SyncRenderSettings();
         };
-        PreviewWorkspace.SizeChanged += (_, _) => LayoutRenderSettings();
+        PreviewWorkspace.SizeChanged += (_, args) =>
+        {
+            PreviewWorkspaceClip.Rect = new(0, 0, args.NewSize.Width, args.NewSize.Height);
+            LayoutRenderSettings();
+        };
         RootGrid.SizeChanged += (_, _) => LayoutRenderSettings();
         var escape = new KeyboardAccelerator { Key = VirtualKey.Escape };
         escape.Invoked += (_, args) =>
@@ -127,19 +143,58 @@ public sealed partial class MainWindow
 
     private void SetRenderSettingsOpen(bool open)
     {
+        if (_renderSettingsOpen == open) return;
         _renderSettingsOpen = open;
         RenderSettingsButton.IsChecked = open;
+        if (!open) RenderSettingsButton.Focus(FocusState.Programmatic);
+        RenderSettingsPane.IsHitTestVisible = open;
+        RenderSettingsScroll.IsEnabled = open;
+        StopRenderSettingsAnimation();
+
+        var target = open ? 1d : 0d;
+        if (_renderSettingsMotion.AnimationsEnabled && _renderSettingsProgress != target)
+        {
+            _renderSettingsAnimationFrom = _renderSettingsProgress;
+            _renderSettingsAnimationStart = Stopwatch.GetTimestamp();
+            CompositionTarget.Rendering += AnimateRenderSettings;
+        }
+        else
+        {
+            _renderSettingsProgress = target;
+        }
         LayoutRenderSettings();
-        (open ? (Control)RenderSettingsClose : RenderSettingsButton).Focus(FocusState.Programmatic);
+        if (open) RenderSettingsClose.Focus(FocusState.Programmatic);
+    }
+
+    private void AnimateRenderSettings(object? sender, object args)
+    {
+        if (_renderSettingsAnimationStart is not long start) return;
+        var target = _renderSettingsOpen ? 1d : 0d;
+        var distance = target - _renderSettingsAnimationFrom;
+        // On reversal, continue from the currently displayed position without a jump.
+        var duration = RenderSettingsDurationMs * Math.Abs(distance);
+        var remaining = 1 - Math.Min(1, Stopwatch.GetElapsedTime(start).TotalMilliseconds / duration);
+        _renderSettingsProgress = remaining > 0
+            ? _renderSettingsAnimationFrom + distance * (1 - remaining * remaining * remaining)
+            : target;
+        if (remaining <= 0) StopRenderSettingsAnimation();
+        LayoutRenderSettings();
+    }
+
+    private void StopRenderSettingsAnimation()
+    {
+        if (_renderSettingsAnimationStart is null) return;
+        CompositionTarget.Rendering -= AnimateRenderSettings;
+        _renderSettingsAnimationStart = null;
     }
 
     private void LayoutRenderSettings()
     {
-        var docked = RootGrid.ActualWidth >= 1280;
-        RenderSettingsPane.Visibility = _renderSettingsOpen ? Visibility.Visible : Visibility.Collapsed;
-        Grid.SetColumn(RenderSettingsPane, docked ? 1 : 0);
-        RenderSettingsPane.Width = docked || PreviewWorkspace.ActualWidth <= 0 ? 300 : Math.Min(300, PreviewWorkspace.ActualWidth);
-        RenderSettingsColumn.Width = new GridLength(_renderSettingsOpen && docked ? 300 : 0);
+        var width = PreviewWorkspace.ActualWidth > 0 ? Math.Min(RenderSettingsWidth, PreviewWorkspace.ActualWidth) : RenderSettingsWidth;
+        RenderSettingsPane.Width = width;
+        RenderSettingsSlide.X = width * (1 - _renderSettingsProgress);
+        RenderSettingsPane.Visibility = _renderSettingsOpen || _renderSettingsProgress > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RenderSettingsColumn.Width = new GridLength(RenderSettingsDocked ? width * _renderSettingsProgress : 0);
     }
 
     private void UpdateRenderSettingsAvailability()

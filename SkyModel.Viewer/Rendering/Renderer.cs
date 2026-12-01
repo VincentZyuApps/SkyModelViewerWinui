@@ -132,6 +132,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     private Vector3 _pan;
     private uint _width;
     private uint _height;
+    private uint _bufferWidth;
 
     internal (uint Width, uint Height)? BackBufferSize => _backBuffer is { } buffer
         ? (buffer.Description.Width, buffer.Description.Height)
@@ -199,12 +200,17 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         Draw();
     }
 
-    public void Resize()
+    public void Resize(double? reservedWidth = null)
     {
         if (_disposed || _device is null) return;
         var width = (uint)Math.Max(1, Math.Round(_panel.ActualWidth * _panel.CompositionScaleX));
         var height = (uint)Math.Max(1, Math.Round(_panel.ActualHeight * _panel.CompositionScaleY));
-        if (_swapChain is not null && width == _width && height == _height)
+        // When the docked drawer moves, update the visible viewport without reallocating the buffers on every frame.
+        var bufferWidth = reservedWidth is double reserve
+            ? Math.Max(width, (uint)Math.Round(reserve * _panel.CompositionScaleX))
+            : width;
+        var recreateBuffers = _swapChain is null || bufferWidth != _bufferWidth || height != _height;
+        if (!recreateBuffers && width == _width)
         {
             UpdateMatrixTransform();
             return;
@@ -212,8 +218,18 @@ internal sealed unsafe class PreviewRenderer : IDisposable
 
         _width = width;
         _height = height;
-        CreateSizeDependentResources();
-        Draw();
+        _bufferWidth = bufferWidth;
+        try
+        {
+            if (recreateBuffers) CreateSizeDependentResources();
+            _swapChain?.SetSourceSize(_width, _height);
+            UpdateMatrixTransform();
+            Draw();
+        }
+        catch (SharpGenException exception) when (IsDeviceLost(exception.ResultCode))
+        {
+            RecreateAfterDeviceLoss(exception.ResultCode);
+        }
     }
 
     public void Orbit(double deltaX, double deltaY)
@@ -397,7 +413,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         {
             var description = new SwapChainDescription1
             {
-                Width = _width,
+                Width = _bufferWidth,
                 Height = _height,
                 Format = Format.B8G8R8A8_UNorm,
                 BufferCount = 2,
@@ -417,7 +433,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         }
         else
         {
-            var result = _swapChain.ResizeBuffers(2, _width, _height, Format.B8G8R8A8_UNorm, SwapChainFlags.None);
+            var result = _swapChain.ResizeBuffers(2, _bufferWidth, _height, Format.B8G8R8A8_UNorm, SwapChainFlags.None);
             if (IsDeviceLost(result))
             {
                 RecreateAfterDeviceLoss(result);
@@ -426,12 +442,11 @@ internal sealed unsafe class PreviewRenderer : IDisposable
             result.CheckError();
         }
 
-        UpdateMatrixTransform();
         _backBuffer = _swapChain.GetBuffer<ID3D11Texture2D>(0);
         _renderTarget = _device!.CreateRenderTargetView(_backBuffer);
         _depthTexture = _device.CreateTexture2D(new Texture2DDescription
         {
-            Width = _width,
+            Width = _bufferWidth,
             Height = _height,
             MipLevels = 1,
             ArraySize = 1,

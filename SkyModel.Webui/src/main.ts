@@ -118,7 +118,7 @@ app.innerHTML = `
       </div>
       <div class="preview-workspace">
         <div id="stage" data-layout="triple-x"><div id="compare-labels"><span data-i18n="shared.white"></span><span data-i18n="shared.color"></span><span data-i18n="shared.wire"></span></div><div id="stage-loading" hidden><div class="loading-content"><strong data-loading-title></strong><span data-loading-stage aria-live="polite"></span><progress max="100"></progress></div></div><div id="stage-hint" data-i18n="shared.mouseHint"></div><p id="empty" data-i18n="shared.chooseModel"></p></div>
-        <div id="render-settings" role="region" aria-labelledby="render-settings-title" hidden>
+        <div id="render-settings" role="region" aria-labelledby="render-settings-title" inert>
           <div class="render-settings-header"><strong id="render-settings-title" data-i18n="render.title"></strong><button class="theme" type="button" data-render-close data-i18n="render.collapse"></button></div>
           <label class="toggle render-texture-only"><input id="texture-only" type="checkbox"><span></span><b data-i18n="render.textureOnly"></b></label>
           <div data-render-fields></div>
