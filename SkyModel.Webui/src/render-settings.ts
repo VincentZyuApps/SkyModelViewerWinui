@@ -1,8 +1,8 @@
 export const renderControls = {
-  ambient: { min: 0, max: 1, step: 0.01, initial: 0.65 },
-  keyLight: { min: 0, max: 1, step: 0.01, initial: 0.35 },
-  exposure: { min: -2, max: 2, step: 0.01, initial: 0 },
-  warmth: { min: -100, max: 100, step: 1, initial: 0 },
+  ambient: { min: 0, max: 1, step: 0.01, initial: 0.72 },
+  keyLight: { min: 0, max: 1, step: 0.01, initial: 0.28 },
+  exposure: { min: -2, max: 2, step: 0.01, initial: 0.10 },
+  warmth: { min: -100, max: 100, step: 1, initial: 40 },
 } as const
 
 type Parameter = keyof typeof renderControls

@@ -6,10 +6,10 @@ internal sealed record PreviewRenderSettings
 {
     // Keep defaults and ranges in step with the WebUI's render-settings.ts.
     public bool TextureOnly { get; init; }
-    public double Ambient { get; init; } = 0.65;
-    public double KeyLight { get; init; } = 0.35;
-    public double Exposure { get; init; }
-    public double Warmth { get; init; }
+    public double Ambient { get; init; } = 0.72;
+    public double KeyLight { get; init; } = 0.28;
+    public double Exposure { get; init; } = 0.10;
+    public double Warmth { get; init; } = 40;
 
     internal static PreviewRenderSettings Default { get; } = new();
 

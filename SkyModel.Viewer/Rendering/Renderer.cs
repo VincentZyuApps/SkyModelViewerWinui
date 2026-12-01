@@ -132,7 +132,6 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     private Vector3 _pan;
     private uint _width;
     private uint _height;
-    private uint _bufferWidth;
 
     internal (uint Width, uint Height)? BackBufferSize => _backBuffer is { } buffer
         ? (buffer.Description.Width, buffer.Description.Height)
@@ -200,17 +199,14 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         Draw();
     }
 
-    public void Resize(double? reservedWidth = null)
+    public void Resize(Windows.Foundation.Size? arrangedSize = null)
     {
         if (_disposed || _device is null) return;
-        var width = (uint)Math.Max(1, Math.Round(_panel.ActualWidth * _panel.CompositionScaleX));
-        var height = (uint)Math.Max(1, Math.Round(_panel.ActualHeight * _panel.CompositionScaleY));
-        // When the docked drawer moves, update the visible viewport without reallocating the buffers on every frame.
-        var bufferWidth = reservedWidth is double reserve
-            ? Math.Max(width, (uint)Math.Round(reserve * _panel.CompositionScaleX))
-            : width;
-        var recreateBuffers = _swapChain is null || bufferWidth != _bufferWidth || height != _height;
-        if (!recreateBuffers && width == _width)
+        // Match the buffer to the arranged viewport. Cropping an oversized swap chain can
+        // leave the compositor stretching the preview relative to the XAML comparison guides.
+        var width = (uint)Math.Max(1, Math.Round((arrangedSize?.Width ?? _panel.ActualWidth) * _panel.CompositionScaleX));
+        var height = (uint)Math.Max(1, Math.Round((arrangedSize?.Height ?? _panel.ActualHeight) * _panel.CompositionScaleY));
+        if (_swapChain is not null && width == _width && height == _height)
         {
             UpdateMatrixTransform();
             return;
@@ -218,11 +214,9 @@ internal sealed unsafe class PreviewRenderer : IDisposable
 
         _width = width;
         _height = height;
-        _bufferWidth = bufferWidth;
         try
         {
-            if (recreateBuffers) CreateSizeDependentResources();
-            _swapChain?.SetSourceSize(_width, _height);
+            CreateSizeDependentResources();
             UpdateMatrixTransform();
             Draw();
         }
@@ -413,7 +407,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         {
             var description = new SwapChainDescription1
             {
-                Width = _bufferWidth,
+                Width = _width,
                 Height = _height,
                 Format = Format.B8G8R8A8_UNorm,
                 BufferCount = 2,
@@ -433,7 +427,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         }
         else
         {
-            var result = _swapChain.ResizeBuffers(2, _bufferWidth, _height, Format.B8G8R8A8_UNorm, SwapChainFlags.None);
+            var result = _swapChain.ResizeBuffers(2, _width, _height, Format.B8G8R8A8_UNorm, SwapChainFlags.None);
             if (IsDeviceLost(result))
             {
                 RecreateAfterDeviceLoss(result);
@@ -446,7 +440,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         _renderTarget = _device!.CreateRenderTargetView(_backBuffer);
         _depthTexture = _device.CreateTexture2D(new Texture2DDescription
         {
-            Width = _bufferWidth,
+            Width = _width,
             Height = _height,
             MipLevels = 1,
             ArraySize = 1,

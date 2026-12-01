@@ -14,8 +14,10 @@ public sealed class RendererTests
         var writer = new SerializerBuilder().WithNamingConvention(convention).Build();
         var legacy = reader.Deserialize<ViewerSettings>("themeVersion: 1");
         Assert.Equal(PreviewRenderSettings.Default, legacy.RenderPreview);
-        Assert.Equal(0.65, legacy.RenderPreview.Ambient);
-        Assert.Equal(0.35, legacy.RenderPreview.KeyLight);
+        Assert.Equal(0.72, legacy.RenderPreview.Ambient);
+        Assert.Equal(0.28, legacy.RenderPreview.KeyLight);
+        Assert.Equal(0.10, legacy.RenderPreview.Exposure);
+        Assert.Equal(40, legacy.RenderPreview.Warmth);
 
         legacy.RenderPreview = new() { TextureOnly = true, Ambient = 0.4, KeyLight = 0.6, Exposure = 0.5, Warmth = -25 };
         var restored = reader.Deserialize<ViewerSettings>(writer.Serialize(legacy));
@@ -26,7 +28,7 @@ public sealed class RendererTests
     public void NormalizesInvalidRenderSettings()
     {
         var normalized = new PreviewRenderSettings { TextureOnly = true, Ambient = double.NaN, KeyLight = 4, Exposure = -5, Warmth = 110 }.Normalize();
-        Assert.Equal(new PreviewRenderSettings { TextureOnly = true, Ambient = 0.65, KeyLight = 1, Exposure = -2, Warmth = 100 }, normalized);
+        Assert.Equal(new PreviewRenderSettings { TextureOnly = true, Ambient = 0.72, KeyLight = 1, Exposure = -2, Warmth = 100 }, normalized);
         Assert.Equal(0.12f, normalized.ToShaderLighting().W);
     }
 
