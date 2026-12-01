@@ -129,13 +129,24 @@ shared:
 render:
   title: 🎛️ Render settings
   collapse: Collapse
-  textureOnly: Texture only
+  presets: Lighting presets
+  preset_default: Default
+  preset_soft: Soft light
+  preset_warm: Warm light
+  preset_custom: Custom
+  textureOnly: Raw texture (no lighting)
+  rawHint: Showing the original texture colors. Turn this off to restore your settings, or choose a preset to switch back to lighting.
   ambient: Ambient light
   keyLight: Key light
   exposure: Exposure (EV)
-  warmth: Warmth
+  warmth: Overall warmth
+  advanced: Advanced lighting
+  ambientWarmth: Ambient warmth
+  keyWarmth: Key light warmth
+  keyAzimuth: Key light azimuth (°)
+  keyElevation: Key light elevation (°)
   reset: Reset to defaults
-  hint: Load a textured model in a texture view to preview these settings.
+  hint: Load a textured model and switch to a texture view to see these settings take effect.
 native:
   preparingRender: Preparing render data…
   modelFailed: Could not load the model

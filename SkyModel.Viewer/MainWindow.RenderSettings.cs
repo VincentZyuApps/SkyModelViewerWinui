@@ -4,6 +4,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI.ViewManagement;
@@ -18,6 +19,7 @@ public sealed partial class MainWindow
     private const double RenderSettingsDockBreakpoint = 1280;
     private const double RenderSettingsDurationMs = 200;
     private readonly List<Action> _syncRenderFields = [];
+    private readonly Dictionary<string, ToggleButton> _renderPresetButtons = [];
     private readonly UISettings _renderSettingsMotion = new();
     private DispatcherQueueTimer? _renderFrameTimer;
     private DispatcherQueueTimer? _renderSaveTimer;
@@ -32,6 +34,7 @@ public sealed partial class MainWindow
     private void InitializeRenderSettings()
     {
         _settings.RenderPreview = (_settings.RenderPreview ?? PreviewRenderSettings.Default).Normalize();
+        _settings.CustomRenderPreview = PreviewRenderSettings.RestoreCustom(_settings.RenderPreview, _settings.CustomRenderPreview);
         _renderFrameTimer = DispatcherQueue.CreateTimer();
         _renderFrameTimer.Interval = TimeSpan.FromMilliseconds(16);
         _renderFrameTimer.IsRepeating = false;
@@ -41,13 +44,20 @@ public sealed partial class MainWindow
         _renderSaveTimer.IsRepeating = false;
         _renderSaveTimer.Tick += (_, _) => SettingsStore.Save(_settings);
 
-        AddRenderField("ambient", 0, 1, 0.01, s => s.Ambient, (s, v) => s with { Ambient = v });
-        AddRenderField("keyLight", 0, 1, 0.01, s => s.KeyLight, (s, v) => s with { KeyLight = v });
-        AddRenderField("exposure", -2, 2, 0.01, s => s.Exposure, (s, v) => s with { Exposure = v });
-        AddRenderField("warmth", -100, 100, 1, s => s.Warmth, (s, v) => s with { Warmth = v });
+        foreach (var id in PreviewRenderSettings.Presets.Keys.Append("custom")) AddRenderPreset(id);
+        AutomationProperties.SetLabeledBy(RenderPresetsGrid, RenderPresetLabel);
+        AutomationProperties.SetLabeledBy(RenderTextureOnly, RenderTextureOnlyLabel);
+        AddRenderField(RenderSettingsFields, "ambient", s => s.Ambient, (s, v) => s with { Ambient = v });
+        AddRenderField(RenderSettingsFields, "keyLight", s => s.KeyLight, (s, v) => s with { KeyLight = v });
+        AddRenderField(RenderSettingsFields, "exposure", s => s.Exposure, (s, v) => s with { Exposure = v });
+        AddRenderField(RenderSettingsFields, "warmth", s => s.Warmth, (s, v) => s with { Warmth = v });
+        AddRenderField(RenderAdvancedFields, "ambientWarmth", s => s.AmbientWarmth, (s, v) => s with { AmbientWarmth = v });
+        AddRenderField(RenderAdvancedFields, "keyWarmth", s => s.KeyWarmth, (s, v) => s with { KeyWarmth = v });
+        AddRenderField(RenderAdvancedFields, "keyAzimuth", s => s.KeyAzimuth, (s, v) => s with { KeyAzimuth = v });
+        AddRenderField(RenderAdvancedFields, "keyElevation", s => s.KeyElevation, (s, v) => s with { KeyElevation = v });
         RenderSettingsButton.Click += (_, _) => SetRenderSettingsOpen(!_renderSettingsOpen);
         RenderSettingsClose.Click += (_, _) => SetRenderSettingsOpen(false);
-        RenderSettingsReset.Click += (_, _) => { SaveRenderSettingChange(PreviewRenderSettings.Default); SyncRenderSettings(); };
+        RenderSettingsReset.Click += (_, _) => ApplyRenderPreset("default");
         RenderTextureOnly.Toggled += (_, _) =>
         {
             if (_syncingRenderSettings) return;
@@ -71,12 +81,35 @@ public sealed partial class MainWindow
         SyncRenderSettings();
     }
 
-    private void AddRenderField(string key, double min, double max, double step,
+    private void AddRenderPreset(string id)
+    {
+        var index = _renderPresetButtons.Count;
+        var column = index % 2;
+        var row = index / 2;
+        if (column == 0) RenderPresetsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var button = new ToggleButton { HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 30, Padding = new Thickness(6, 3, 6, 3) };
+        ViewerLocale.SetKey(button, "render.preset_" + id);
+        Grid.SetRow(button, row);
+        Grid.SetColumn(button, column);
+        RenderPresetsGrid.Children.Add(button);
+        _renderPresetButtons.Add(id, button);
+        button.Click += (_, _) => ApplyRenderPreset(id);
+    }
+
+    private void ApplyRenderPreset(string id)
+    {
+        var preset = id == "custom" ? _settings.CustomRenderPreview : PreviewRenderSettings.Presets[id];
+        if (preset is not null) SaveRenderSettingChange(preset.AsLighting());
+        SyncRenderSettings();
+    }
+
+    private void AddRenderField(Panel parent, string key,
         Func<PreviewRenderSettings, double> get, Func<PreviewRenderSettings, double, PreviewRenderSettings> set)
     {
         var label = new TextBlock();
         ViewerLocale.SetKey(label, "render." + key);
-        var slider = new Slider { Minimum = min, Maximum = max, StepFrequency = step, SmallChange = step, IsThumbToolTipEnabled = false };
+        var range = PreviewRenderSettings.GetControl(key);
+        var slider = new Slider { Minimum = range.Min, Maximum = range.Max, StepFrequency = range.Step, SmallChange = range.Step, IsThumbToolTipEnabled = false };
         var input = new TextBox { MinWidth = 0, Width = 74, VerticalAlignment = VerticalAlignment.Center, InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Number) } } };
         AutomationProperties.SetLabeledBy(slider, label);
         AutomationProperties.SetLabeledBy(input, label);
@@ -89,7 +122,7 @@ public sealed partial class MainWindow
         var row = new StackPanel { Spacing = 2 };
         row.Children.Add(label);
         row.Children.Add(controls);
-        RenderSettingsFields.Children.Add(row);
+        parent.Children.Add(row);
 
         string FormatValue() => get(_settings.RenderPreview).ToString("0.##", CultureInfo.CurrentCulture);
         _syncRenderFields.Add(() =>
@@ -101,7 +134,7 @@ public sealed partial class MainWindow
         slider.ValueChanged += (_, args) =>
         {
             if (_syncingRenderSettings) return;
-            SaveRenderSettingChange(set(_settings.RenderPreview, args.NewValue));
+            SaveRenderSettingChange(set(_settings.RenderPreview, args.NewValue), manual: true);
             _syncingRenderSettings = true;
             input.Text = FormatValue();
             _syncingRenderSettings = false;
@@ -109,7 +142,7 @@ public sealed partial class MainWindow
         input.TextChanged += (_, _) =>
         {
             if (_syncingRenderSettings || !double.TryParse(input.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) || !double.IsFinite(value)) return;
-            SaveRenderSettingChange(set(_settings.RenderPreview, value));
+            SaveRenderSettingChange(set(_settings.RenderPreview, value), manual: true);
             _syncingRenderSettings = true;
             slider.Value = get(_settings.RenderPreview);
             _syncingRenderSettings = false;
@@ -127,15 +160,30 @@ public sealed partial class MainWindow
     {
         _syncingRenderSettings = true;
         RenderTextureOnly.IsOn = _settings.RenderPreview.TextureOnly;
+        RenderRawHint.Visibility = RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
         foreach (var field in _syncRenderFields) field();
         _syncingRenderSettings = false;
+        SyncRenderPresets();
     }
 
-    private void SaveRenderSettingChange(PreviewRenderSettings settings)
+    private void SyncRenderPresets()
+    {
+        var settings = _settings.RenderPreview;
+        var active = settings.TextureOnly ? null : settings.FindPreset() ?? "custom";
+        foreach (var (id, button) in _renderPresetButtons)
+        {
+            button.IsChecked = id == active;
+            button.IsEnabled = id != "custom" || _settings.CustomRenderPreview is not null;
+        }
+    }
+
+    private void SaveRenderSettingChange(PreviewRenderSettings settings, bool manual = false)
     {
         var normalized = settings.Normalize();
         if (_settings.RenderPreview == normalized) return;
         _settings.RenderPreview = normalized;
+        if (manual) _settings.CustomRenderPreview = normalized.AsLighting();
+        SyncRenderPresets();
         if (_renderFrameTimer is { IsRunning: false }) _renderFrameTimer.Start();
         _renderSaveTimer?.Stop();
         _renderSaveTimer?.Start();
@@ -207,7 +255,6 @@ public sealed partial class MainWindow
     {
         if (!_renderSettingsOpen) return;
         var focused = FocusManager.GetFocusedElement(RootGrid.XamlRoot) as DependencyObject;
-        if (focused is not (TextBox or Slider)) return;
         for (var element = focused; element is not null; element = VisualTreeHelper.GetParent(element))
         {
             if (element != RenderSettingsPane) continue;

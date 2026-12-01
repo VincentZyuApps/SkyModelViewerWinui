@@ -74,6 +74,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         public Vector4 LightDirectionAndTexture;
         public Vector4 TextureOptions;
         public Vector4 PreviewLighting;
+        public Vector4 PreviewLightTints;
     }
 
     private static readonly FeatureLevel[] FeatureLevels =
@@ -506,13 +507,14 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         {
             WorldViewProjection = CreateViewProjection(viewport.Width, viewport.Height),
             BaseColor = baseColor,
-            LightDirectionAndTexture = new Vector4(-0.45f, -0.72f, -0.53f, textureEnabled ? 1f : 0f),
+            LightDirectionAndTexture = textureEnabled ? new Vector4(-_renderSettings.ToKeyDirection(), 1f) : new Vector4(-0.45f, -0.72f, -0.53f, 0f),
             TextureOptions = new Vector4(
                 _scene.Texture?.FlipV == true ? 1f : 0f,
                 _scene.Texture?.Encoding == TextureEncoding.Bc4 ? 1f : 0f,
                 0f,
                 _renderSettings.TextureOnly ? 1f : 0f),
             PreviewLighting = _renderSettings.ToShaderLighting(),
+            PreviewLightTints = _renderSettings.ToShaderLightTints(),
         };
         SetConstantBuffer(constants);
         _context.PSSetSampler(0, SelectSampler(_scene.Texture));

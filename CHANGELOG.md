@@ -6,7 +6,8 @@ This log records user-facing changes in published versions. See GitHub Releases 
 
 ## [Unreleased] - 0.4.0
 
-- **双端渲染设置：** 从预览标题旁打开可收起的右侧面板，实时调整环境光、主光、曝光和冷暖。窄窗口改用抽屉；「仅贴图」可检查未经过预览光照的颜色。 / Both viewers offer a collapsible render-settings pane with live lighting, exposure, and warmth controls and a lighting-free texture view.
+- **双端渲染设置：** 从预览标题旁打开可收起的右侧面板，实时调整环境光、主光、曝光和整体冷暖。窄窗口改用抽屉；「原始贴图（无光照）」可检查贴图原色，不会清除光照参数。 / Both viewers offer a collapsible render-settings pane with live lighting, exposure, and overall warmth controls. Raw texture mode bypasses lighting without discarding your settings.
+- **光照预设和高级设置：** 两端统一提供默认、柔光、暖光和可恢复的自定义设置。展开「高级光照」可分别控制环境光和主光的冷暖，以及调整主光角度。 / Both viewers offer matching Default, Soft light and Warm light presets and recall your last custom settings. Advanced lighting adds independent light tints and key light angles.
 - **预览色彩：** 两端使用相同的贴图预览光照默认值；WebUI 按 KTX 格式识别线性与 sRGB 贴图并直接上传解码像素。预览不模拟游戏角色着色器或场景光照。 / Both viewers share textured-preview lighting defaults; WebUI now respects KTX color space and uploads decoded pixels directly. The preview does not emulate the game's avatar shaders or scene lighting.
 
 ## [0.3.6] - 2026-12-01

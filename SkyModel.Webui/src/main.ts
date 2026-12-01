@@ -120,8 +120,17 @@ app.innerHTML = `
         <div id="stage" data-layout="triple-x"><div id="compare-labels"><span data-i18n="shared.white"></span><span data-i18n="shared.color"></span><span data-i18n="shared.wire"></span></div><div id="stage-loading" hidden><div class="loading-content"><strong data-loading-title></strong><span data-loading-stage aria-live="polite"></span><progress max="100"></progress></div></div><div id="stage-hint" data-i18n="shared.mouseHint"></div><p id="empty" data-i18n="shared.chooseModel"></p></div>
         <div id="render-settings" role="region" aria-labelledby="render-settings-title" inert>
           <div class="render-settings-header"><strong id="render-settings-title" data-i18n="render.title"></strong><button class="theme" type="button" data-render-close data-i18n="render.collapse"></button></div>
-          <label class="toggle render-texture-only"><input id="texture-only" type="checkbox"><span></span><b data-i18n="render.textureOnly"></b></label>
+          <div class="render-presets">
+            <strong id="render-presets-label" data-i18n="render.presets"></strong>
+            <div class="render-presets-grid" data-render-presets role="group" aria-labelledby="render-presets-label"></div>
+          </div>
+          <label class="toggle render-texture-only"><b data-i18n="render.textureOnly"></b><input id="texture-only" type="checkbox" role="switch"><span aria-hidden="true"></span></label>
+          <p class="render-settings-hint" id="render-raw-hint" data-render-raw-hint data-i18n="render.rawHint" hidden></p>
           <div data-render-fields></div>
+          <details class="render-advanced">
+            <summary data-i18n="render.advanced"></summary>
+            <div data-render-advanced-fields></div>
+          </details>
           <button class="theme" type="button" data-render-reset data-i18n="render.reset"></button>
           <p class="render-settings-hint" data-render-hint data-i18n="render.hint"></p>
         </div>
@@ -1111,7 +1120,7 @@ renderButton.addEventListener('click', renderSelection)
 clearButton.addEventListener('click', () => clearSelection())
 document.addEventListener('keydown', (event) => {
   const target = event.target as HTMLElement | null
-  if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+  if (target?.closest('#render-settings, input, textarea, select, [contenteditable="true"]')) return
   if (operationGate.current) return
   if (event.key === 'Enter') {
     if (event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || renderButton.disabled || target?.closest('button')) return

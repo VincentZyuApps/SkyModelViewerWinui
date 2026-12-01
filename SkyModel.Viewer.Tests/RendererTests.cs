@@ -1,3 +1,4 @@
+using System.Numerics;
 using Vortice.D3DCompiler;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -19,9 +20,35 @@ public sealed class RendererTests
         Assert.Equal(0.10, legacy.RenderPreview.Exposure);
         Assert.Equal(40, legacy.RenderPreview.Warmth);
 
-        legacy.RenderPreview = new() { TextureOnly = true, Ambient = 0.4, KeyLight = 0.6, Exposure = 0.5, Warmth = -25 };
+        legacy = reader.Deserialize<ViewerSettings>("renderPreview: {textureOnly: true, ambient: 0.4, keyLight: 0.6, exposure: 0.5, warmth: -25}");
+        Assert.Equal(0, legacy.RenderPreview.AmbientWarmth);
+        Assert.Equal(0, legacy.RenderPreview.KeyWarmth);
+        Assert.Equal(40.3, legacy.RenderPreview.KeyAzimuth);
+        Assert.Equal(46, legacy.RenderPreview.KeyElevation);
+        Assert.Null(legacy.CustomRenderPreview);
+        legacy.CustomRenderPreview = PreviewRenderSettings.RestoreCustom(legacy.RenderPreview, null);
+        Assert.Equal(legacy.RenderPreview with { TextureOnly = false }, legacy.CustomRenderPreview);
+
+        legacy.RenderPreview = PreviewRenderSettings.Presets["default"];
         var restored = reader.Deserialize<ViewerSettings>(writer.Serialize(legacy));
         Assert.Equal(legacy.RenderPreview, restored.RenderPreview);
+        Assert.Equal(legacy.CustomRenderPreview, PreviewRenderSettings.RestoreCustom(restored.RenderPreview, restored.CustomRenderPreview));
+    }
+
+    [Fact]
+    public void PresetsUseSharedLightTintsAndNormalizedDirections()
+    {
+        Assert.Equal(new[] { "default", "soft", "warm" }, PreviewRenderSettings.Presets.Keys);
+        var defaults = PreviewRenderSettings.Default;
+        Assert.Equal("default", defaults.FindPreset());
+        Assert.Null(PreviewRenderSettings.RestoreCustom(defaults, null));
+        Assert.Equal(Vector3.Normalize(new(0.45f, 0.72f, 0.53f)), defaults.ToKeyDirection());
+        var warm = PreviewRenderSettings.Presets["warm"];
+        Assert.Equal("warm", warm.FindPreset());
+        Assert.Equal(new Vector4(-0.06f, 0.225f, 0, 0), warm.ToShaderLightTints());
+        var manual = (warm with { KeyAzimuth = 90, KeyElevation = 30.04 }).Normalize();
+        Assert.Null(manual.FindPreset());
+        Assert.True(Vector3.Distance(new((float)(Math.Sqrt(3) / 2), 0.5f, 0), manual.ToKeyDirection()) < 0.00001f);
     }
 
     [Fact]

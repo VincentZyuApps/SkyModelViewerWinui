@@ -634,10 +634,33 @@
                                         <TextBlock local:ViewerLocale.Key="render.title" FontWeight="SemiBold" VerticalAlignment="Center" />
                                         <Button x:Name="RenderSettingsClose" Grid.Column="1" local:ViewerLocale.Key="render.collapse" />
                                     </Grid>
-                                    <ToggleSwitch x:Name="RenderTextureOnly" MinWidth="0" OnContent="" OffContent="">
-                                        <ToggleSwitch.Header><TextBlock local:ViewerLocale.Key="render.textureOnly" /></ToggleSwitch.Header>
-                                    </ToggleSwitch>
+                                    <StackPanel Spacing="6">
+                                        <TextBlock x:Name="RenderPresetLabel" local:ViewerLocale.Key="render.presets" FontWeight="SemiBold" />
+                                        <Grid x:Name="RenderPresetsGrid" ColumnSpacing="6" RowSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                        </Grid>
+                                    </StackPanel>
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="RenderTextureOnlyLabel" local:ViewerLocale.Key="render.textureOnly"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        <ToggleSwitch x:Name="RenderTextureOnly" Grid.Column="1" Width="44"
+                                                      MinWidth="0" MinHeight="0" OnContent="" OffContent="" />
+                                    </Grid>
+                                    <TextBlock x:Name="RenderRawHint" local:ViewerLocale.Key="render.rawHint"
+                                               Visibility="Collapsed" FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                                               AutomationProperties.LiveSetting="Polite" />
                                     <StackPanel x:Name="RenderSettingsFields" Spacing="10" />
+                                    <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0">
+                                        <Expander.Header><TextBlock local:ViewerLocale.Key="render.advanced" /></Expander.Header>
+                                        <StackPanel x:Name="RenderAdvancedFields" Spacing="10" Padding="8,0,8,8" />
+                                    </Expander>
                                     <Button x:Name="RenderSettingsReset" local:ViewerLocale.Key="render.reset" />
                                     <TextBlock x:Name="RenderSettingsHint" local:ViewerLocale.Key="render.hint"
                                                FontSize="12" Opacity="0.7" TextWrapping="Wrap" />

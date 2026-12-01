@@ -1,24 +1,52 @@
-export const renderControls = {
-  ambient: { min: 0, max: 1, step: 0.01, initial: 0.72 },
-  keyLight: { min: 0, max: 1, step: 0.01, initial: 0.28 },
-  exposure: { min: -2, max: 2, step: 0.01, initial: 0.10 },
-  warmth: { min: -100, max: 100, step: 1, initial: 40 },
-} as const
+import catalog from './render-lighting.json'
 
-type Parameter = keyof typeof renderControls
+type Parameter = keyof typeof catalog.controls
+type BuiltInPreset = keyof typeof catalog.presets
+type Preset = BuiltInPreset | 'custom'
 export type RenderSettings = Record<Parameter, number> & { textureOnly: boolean }
+type RenderPreferences = { settings: RenderSettings; custom: RenderSettings | null }
 const storageKey = 'sky-model-viewer-render-settings-v1'
+const controls = Object.entries(catalog.controls) as [Parameter, { min: number; max: number; step: number }][]
+const builtInPresets = Object.keys(catalog.presets) as BuiltInPreset[]
+const advanced = new Set<Parameter>(['ambientWarmth', 'keyWarmth', 'keyAzimuth', 'keyElevation'])
 
 export function normalizeRenderSettings(value: unknown): RenderSettings {
-  const input = (typeof value === 'object' && value !== null ? value : {}) as Partial<RenderSettings>
-  const read = (key: Parameter) => {
-    const candidate = input[key], { min, max, initial } = renderControls[key]
-    if (typeof candidate !== 'number' || !Number.isFinite(candidate)) return initial
+  const input = asObject(value)
+  const result = { ...catalog.presets.default, textureOnly: input.textureOnly === true }
+  for (const [key, { min, max, step }] of controls) {
+    const candidate = input[key]
+    if (typeof candidate !== 'number' || !Number.isFinite(candidate)) continue
     const clamped = Math.min(max, Math.max(min, candidate))
-    const scale = key === 'warmth' ? 1 : 100
-    return Math.sign(clamped) * Math.round(Math.abs(clamped) * scale) / scale
+    const scale = Math.round(1 / step)
+    result[key] = (Math.sign(clamped) * Math.round(Math.abs(clamped) * scale) / scale) || 0
   }
-  return { textureOnly: input.textureOnly === true, ambient: read('ambient'), keyLight: read('keyLight'), exposure: read('exposure'), warmth: read('warmth') }
+  return result
+}
+
+function asObject(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {}
+}
+
+export function findBuiltInPreset(settings: RenderSettings): BuiltInPreset | undefined {
+  return builtInPresets.find(preset => controls.every(([key]) => settings[key] === catalog.presets[preset][key]))
+}
+
+export function restoreRenderPreferences(value: unknown): RenderPreferences {
+  const settings = normalizeRenderSettings(value)
+  const saved = asObject(asObject(value).custom)
+  const custom = Object.keys(saved).length > 0 ? normalizeRenderSettings(saved) : !findBuiltInPreset(settings) ? settings : null
+  return { settings, custom: custom && { ...custom, textureOnly: false } }
+}
+
+export function selectRenderPreset(state: RenderPreferences, name: Preset): RenderPreferences {
+  const preset = name === 'custom' ? state.custom : catalog.presets[name]
+  return preset ? { ...state, settings: { ...preset, textureOnly: false } } : state
+}
+
+export function editRenderParameter(state: RenderPreferences, key: Parameter, value: number): RenderPreferences {
+  const settings = normalizeRenderSettings({ ...state.settings, [key]: value })
+  if (settings[key] === state.settings[key]) return state
+  return { settings, custom: { ...settings, textureOnly: false } }
 }
 
 export function bindRenderSettings(onChange: (settings: RenderSettings) => void) {
@@ -27,57 +55,86 @@ export function bindRenderSettings(onChange: (settings: RenderSettings) => void)
   const toggle = document.querySelector<HTMLButtonElement>('#render-settings-toggle')!
   const close = panel.querySelector<HTMLButtonElement>('[data-render-close]')!
   const textureOnly = panel.querySelector<HTMLInputElement>('#texture-only')!
+  const rawHint = panel.querySelector<HTMLElement>('[data-render-raw-hint]')!
   const hint = panel.querySelector<HTMLElement>('[data-render-hint]')!
-  const fields = Object.entries(renderControls).map(([key, { min, max, step }]) => {
+  const presets = [...builtInPresets, 'custom' as const].map(id => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'theme'
+    button.dataset.i18n = `render.preset_${id}`
+    button.dataset.renderPreset = id
+    panel.querySelector('[data-render-presets]')!.append(button)
+    return { id, button }
+  })
+  const fields = controls.map(([key, { min, max, step }]) => {
     const row = document.createElement('div')
     row.className = 'render-setting-row'
     row.innerHTML = `<label id="render-label-${key}" for="render-range-${key}" data-i18n="render.${key}"></label>
       <input id="render-range-${key}" type="range" min="${min}" max="${max}" step="${step}">
       <input type="number" min="${min}" max="${max}" step="${step}" aria-labelledby="render-label-${key}">`
-    panel.querySelector('[data-render-fields]')!.append(row)
-    return { key: key as Parameter, range: row.querySelector<HTMLInputElement>('[type=range]')!, number: row.querySelector<HTMLInputElement>('[type=number]')! }
+    panel.querySelector(advanced.has(key) ? '[data-render-advanced-fields]' : '[data-render-fields]')!.append(row)
+    return { key, range: row.querySelector<HTMLInputElement>('[type=range]')!, number: row.querySelector<HTMLInputElement>('[type=number]')! }
   })
-  let settings = normalizeRenderSettings(null)
-  try { settings = normalizeRenderSettings(JSON.parse(localStorage.getItem(storageKey) ?? 'null')) } catch { /* optional storage */ }
+  let state = restoreRenderPreferences(null)
+  try { state = restoreRenderPreferences(JSON.parse(localStorage.getItem(storageKey) ?? 'null')) } catch { /* optional storage */ }
   let timer: number | undefined
   const save = () => {
     if (timer === undefined) return
     window.clearTimeout(timer)
     timer = undefined
-    try { localStorage.setItem(storageKey, JSON.stringify(settings)) } catch { /* optional storage */ }
+    try { localStorage.setItem(storageKey, JSON.stringify({ ...state.settings, custom: state.custom })) } catch { /* optional storage */ }
   }
   window.addEventListener('pagehide', save)
 
   function sync() {
+    const { settings } = state
     textureOnly.checked = settings.textureOnly
+    rawHint.hidden = !settings.textureOnly
+    if (settings.textureOnly) textureOnly.setAttribute('aria-describedby', rawHint.id)
+    else textureOnly.removeAttribute('aria-describedby')
     for (const { key, range, number } of fields) {
       range.value = number.value = String(settings[key])
       range.disabled = number.disabled = settings.textureOnly
     }
+    syncPresets()
   }
 
-  function update(next: unknown) {
-    settings = normalizeRenderSettings(next)
-    onChange(settings)
+  function syncPresets() {
+    const selected = state.settings.textureOnly ? null : findBuiltInPreset(state.settings) ?? 'custom'
+    for (const { id, button } of presets) {
+      button.disabled = id === 'custom' && state.custom === null
+      button.setAttribute('aria-pressed', String(id === selected))
+    }
+  }
+
+  function update(next: RenderPreferences) {
+    if (next === state) return
+    state = next
+    onChange(state.settings)
+    syncPresets()
     window.clearTimeout(timer)
     timer = window.setTimeout(save, 300)
   }
 
   for (const { key, range, number } of fields) {
     range.addEventListener('input', () => {
-      update({ ...settings, [key]: range.valueAsNumber })
-      number.value = String(settings[key])
+      update(editRenderParameter(state, key, range.valueAsNumber))
+      number.value = String(state.settings[key])
     })
     number.addEventListener('input', () => {
       if (!Number.isFinite(number.valueAsNumber)) return
-      update({ ...settings, [key]: number.valueAsNumber })
-      range.value = String(settings[key])
+      update(editRenderParameter(state, key, number.valueAsNumber))
+      range.value = String(state.settings[key])
     })
-    number.addEventListener('change', () => { number.value = String(settings[key]) })
-    number.addEventListener('blur', () => { number.value = String(settings[key]) })
+    number.addEventListener('change', () => { number.value = String(state.settings[key]) })
+    number.addEventListener('blur', () => { number.value = String(state.settings[key]) })
   }
-  textureOnly.addEventListener('change', () => { update({ ...settings, textureOnly: textureOnly.checked }); sync() })
-  panel.querySelector('[data-render-reset]')!.addEventListener('click', () => { update(null); sync() })
+  textureOnly.addEventListener('change', () => {
+    update({ ...state, settings: { ...state.settings, textureOnly: textureOnly.checked } }); sync()
+  })
+  const applyPreset = (id: Preset) => { update(selectRenderPreset(state, id)); sync() }
+  for (const { id, button } of presets) button.addEventListener('click', () => applyPreset(id))
+  panel.querySelector('[data-render-reset]')!.addEventListener('click', () => applyPreset('default'))
 
   let open = false
   function setOpen(next: boolean) {
@@ -97,6 +154,6 @@ export function bindRenderSettings(onChange: (settings: RenderSettings) => void)
     }
   })
   sync()
-  onChange(settings)
+  onChange(state.settings)
   return { setApplicable: (applicable: boolean) => { hint.hidden = applicable } }
 }

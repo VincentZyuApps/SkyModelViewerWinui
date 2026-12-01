@@ -19,6 +19,7 @@ cbuffer SceneConstants : register(b0)
     float4 LightDirectionAndTexture;
     float4 TextureOptions;
     float4 PreviewLighting;
+    float4 PreviewLightTints;
 };
 
 Texture2D<float4> DiffuseTexture : register(t0);
@@ -41,6 +42,8 @@ float3 LinearToSrgb(float3 value)
     return lerp(upper, lower, step(value, 0.0031308f));
 }
 
+float3 Tint(float warmth) { return float3(1.0f + warmth, 1.0f, 1.0f - warmth); }
+
 float4 PSMain(PixelInput input) : SV_TARGET
 {
     float2 uv = input.Uv;
@@ -59,10 +62,10 @@ float4 PSMain(PixelInput input) : SV_TARGET
     if (LightDirectionAndTexture.w > 0.5f)
     {
         // Same linear-light preview math as WebUI's render-preview.ts.
-        float warmth = PreviewLighting.w;
+        float3 illumination = PreviewLighting.x * Tint(PreviewLightTints.x)
+            + (diffuse * PreviewLighting.y) * Tint(PreviewLightTints.y);
         lit = TextureOptions.w > 0.5f ? baseColor : baseColor
-            * (PreviewLighting.x + diffuse * PreviewLighting.y) * exp2(PreviewLighting.z)
-            * float3(1.0f + warmth, 1.0f, 1.0f - warmth);
+            * illumination * exp2(PreviewLighting.z) * Tint(PreviewLighting.w);
     }
     if (TextureOptions.z > 0.5f)
     {

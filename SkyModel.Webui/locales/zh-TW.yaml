@@ -129,13 +129,24 @@ shared:
 render:
   title: 🎛️ 渲染設定
   collapse: 收合
-  textureOnly: 僅貼圖
+  presets: 光照預設
+  preset_default: 預設
+  preset_soft: 柔光
+  preset_warm: 暖光
+  preset_custom: 自訂
+  textureOnly: 原始貼圖（無光照）
+  rawHint: 目前只顯示貼圖原色。關閉後恢復原參數，也可點選預設直接切回光照預覽。
   ambient: 環境光
   keyLight: 主光
   exposure: 曝光（EV）
-  warmth: 冷暖
+  warmth: 整體冷暖
+  advanced: 進階光照
+  ambientWarmth: 環境光冷暖
+  keyWarmth: 主光冷暖
+  keyAzimuth: 主光方位角（°）
+  keyElevation: 主光高度角（°）
   reset: 恢復預設
-  hint: 在貼圖檢視載入帶貼圖的模型後可即時預覽。
+  hint: 載入帶貼圖的模型並切到貼圖檢視後生效。
 native:
   preparingRender: 正在準備算繪資料…
   modelFailed: 模型載入失敗
