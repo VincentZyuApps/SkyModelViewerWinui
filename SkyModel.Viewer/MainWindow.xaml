@@ -397,6 +397,10 @@
                     </Grid.RowDefinitions>
 
                     <Grid RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
@@ -425,7 +429,9 @@
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </StackPanel>
-                        <Grid x:Name="PreviewCommands" Grid.Row="1" ColumnSpacing="8" RowSpacing="5" SizeChanged="PreviewCommands_SizeChanged">
+                        <ToggleButton x:Name="RenderSettingsButton" Grid.Column="1" Margin="8,0,0,0"
+                                      VerticalAlignment="Top" local:ViewerLocale.Key="render.title" />
+                        <Grid x:Name="PreviewCommands" Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="8" RowSpacing="5" SizeChanged="PreviewCommands_SizeChanged">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -503,7 +509,7 @@
                                         IsEnabled="False"
                                         local:ViewerLocale.Tip="shared.render">
                                     <Button.KeyboardAccelerators>
-                                        <KeyboardAccelerator Key="Enter" />
+                                        <KeyboardAccelerator Key="Enter" Invoked="RenderPreviewEnter_Invoked" />
                                     </Button.KeyboardAccelerators>
                                     <StackPanel Orientation="Horizontal" Spacing="7">
                                         <SymbolIcon x:Name="RenderButtonIcon" Symbol="Play" />
@@ -532,7 +538,11 @@
                         </Grid>
                     </Grid>
 
-                    <Grid Grid.Row="1" MinHeight="200">
+                    <Grid x:Name="PreviewWorkspace" Grid.Row="1" MinHeight="200">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition x:Name="RenderSettingsColumn" Width="0" />
+                        </Grid.ColumnDefinitions>
                         <Grid x:Name="PreviewSurface"
                               Margin="0,8,0,0"
                               Background="{ThemeResource ViewerPreviewBackground}"
@@ -605,6 +615,29 @@
                                 </StackPanel>
                             </Grid>
                         </Grid>
+                        <Border x:Name="RenderSettingsPane" Grid.Column="1" Canvas.ZIndex="2" Margin="0,8,0,0"
+                                HorizontalAlignment="Right" Width="300" Visibility="Collapsed"
+                                Background="{ThemeResource ViewerPanelBackground}" BorderBrush="{ThemeResource ViewerBorderBrush}" BorderThickness="1,0,0,0">
+                            <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                <StackPanel Padding="14" Spacing="10">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock local:ViewerLocale.Key="render.title" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <Button x:Name="RenderSettingsClose" Grid.Column="1" local:ViewerLocale.Key="render.collapse" />
+                                    </Grid>
+                                    <ToggleSwitch x:Name="RenderTextureOnly" MinWidth="0" OnContent="" OffContent="">
+                                        <ToggleSwitch.Header><TextBlock local:ViewerLocale.Key="render.textureOnly" /></ToggleSwitch.Header>
+                                    </ToggleSwitch>
+                                    <StackPanel x:Name="RenderSettingsFields" Spacing="10" />
+                                    <Button x:Name="RenderSettingsReset" local:ViewerLocale.Key="render.reset" />
+                                    <TextBlock x:Name="RenderSettingsHint" local:ViewerLocale.Key="render.hint"
+                                               FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Border>
                     </Grid>
 
                     <Expander x:Name="ModelInfoExpander"

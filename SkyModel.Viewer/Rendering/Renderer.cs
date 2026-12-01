@@ -73,6 +73,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         public Vector4 BaseColor;
         public Vector4 LightDirectionAndTexture;
         public Vector4 TextureOptions;
+        public Vector4 PreviewLighting;
     }
 
     private static readonly FeatureLevel[] FeatureLevels =
@@ -121,6 +122,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     private ID3D11ShaderResourceView? _textureView;
     private ModelPayload? _scene;
     private PreviewMode _mode = PreviewMode.CompareHorizontal;
+    private PreviewRenderSettings _renderSettings = PreviewRenderSettings.Default;
     private Color4 _background = new(0.97f, 0.97f, 0.97f, 1.0f);
     private Vector4 _wireColor = new(0.12f, 0.12f, 0.12f, 1.0f);
     private bool _showArrows = true;
@@ -173,6 +175,13 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     {
         _mode = mode;
         Draw();
+    }
+
+    public void SetRenderSettings(PreviewRenderSettings settings)
+    {
+        if (_renderSettings == settings) return;
+        _renderSettings = settings;
+        if (_scene?.Texture is not null && _mode is not (PreviewMode.White or PreviewMode.Wire)) Draw();
     }
 
     public void SetTheme(Windows.UI.Color color, bool dark)
@@ -493,7 +502,8 @@ internal sealed unsafe class PreviewRenderer : IDisposable
                 _scene.Texture?.FlipV == true ? 1f : 0f,
                 _scene.Texture?.Encoding == TextureEncoding.Bc4 ? 1f : 0f,
                 0f,
-                0f),
+                _renderSettings.TextureOnly ? 1f : 0f),
+            PreviewLighting = _renderSettings.ToShaderLighting(),
         };
         SetConstantBuffer(constants);
         _context.PSSetSampler(0, SelectSampler(_scene.Texture));

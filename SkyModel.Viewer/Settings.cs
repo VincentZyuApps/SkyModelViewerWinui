@@ -28,6 +28,7 @@ internal sealed class ViewerSettings
     public int WindowWidth { get; set; } = 1920;
     public int WindowHeight { get; set; } = 1080;
     public int WindowSizeVersion { get; set; }
+    public PreviewRenderSettings RenderPreview { get; set; } = PreviewRenderSettings.Default;
 }
 
 internal static class SavedClients

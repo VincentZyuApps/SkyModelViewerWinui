@@ -18,6 +18,7 @@ cbuffer SceneConstants : register(b0)
     float4 BaseColor;
     float4 LightDirectionAndTexture;
     float4 TextureOptions;
+    float4 PreviewLighting;
 };
 
 Texture2D<float4> DiffuseTexture : register(t0);
@@ -55,6 +56,14 @@ float4 PSMain(PixelInput input) : SV_TARGET
     float3 normal = normalize(input.Normal);
     float diffuse = saturate(dot(normal, normalize(-LightDirectionAndTexture.xyz)));
     float3 lit = baseColor * (0.58f + diffuse * 0.42f);
+    if (LightDirectionAndTexture.w > 0.5f)
+    {
+        // Same linear-light preview math as WebUI's render-preview.ts.
+        float warmth = PreviewLighting.w;
+        lit = TextureOptions.w > 0.5f ? baseColor : baseColor
+            * (PreviewLighting.x + diffuse * PreviewLighting.y) * exp2(PreviewLighting.z)
+            * float3(1.0f + warmth, 1.0f, 1.0f - warmth);
+    }
     if (TextureOptions.z > 0.5f)
     {
         lit = baseColor;

@@ -126,6 +126,16 @@ shared:
   invalidDirectory: 请选择包含 Sky.exe 以及 data/assets（国际服）或 pak/initial.pak（网易国服）的目录
   jsonDone: 已复制 JSON
   noIconMapping: 客户端没有可用的本地图标映射。
+render:
+  title: 🎛️ 渲染设置
+  collapse: 收起
+  textureOnly: 仅贴图
+  ambient: 环境光
+  keyLight: 主光
+  exposure: 曝光（EV）
+  warmth: 冷暖
+  reset: 恢复默认
+  hint: 在贴图视图加载带贴图的模型后可实时预览。
 native:
   preparingRender: 正在准备渲染数据…
   modelFailed: 模型加载失败

@@ -126,6 +126,16 @@ shared:
   invalidDirectory: Choose a folder containing Sky.exe and either data/assets (TGC global) or pak/initial.pak (NetEase China)
   jsonDone: JSON copied
   noIconMapping: The client has no usable local icon mapping.
+render:
+  title: 🎛️ Render settings
+  collapse: Collapse
+  textureOnly: Texture only
+  ambient: Ambient light
+  keyLight: Key light
+  exposure: Exposure (EV)
+  warmth: Warmth
+  reset: Reset to defaults
+  hint: Load a textured model in a texture view to preview these settings.
 native:
   preparingRender: Preparing render data…
   modelFailed: Could not load the model

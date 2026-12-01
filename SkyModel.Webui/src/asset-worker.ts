@@ -1,9 +1,9 @@
 /// <reference lib="webworker" />
 import { parseMesh } from './mesh'
-import { parseKtx, type KtxImage } from './texture-codec'
+import { ktxFormat, parseKtx, type KtxImage } from './texture-codec'
 
 export type AssetJob = { id: number; kind: 'mesh' | 'ktx'; bytes: ArrayBuffer; wasmPath: string }
-export type DecodedKtx = Pick<KtxImage, 'width' | 'height' | 'orientation'> & { rgba: Uint8Array }
+export type DecodedKtx = Omit<KtxImage, 'data'> & { rgba: Uint8Array; srgb: boolean }
 const scope = self as unknown as DedicatedWorkerGlobalScope
 type Decoder = (data: Uint8Array, width: number, height: number) => ArrayLike<number> | null
 type DecoderName = 'decode_bc1' | 'decode_bc3' | 'decode_bc4' | 'decode_bc7'
@@ -22,22 +22,23 @@ function loadDecoder(wasmPath: string) {
 
 async function decodeKtx(bytes: ArrayBuffer, wasmPath: string): Promise<DecodedKtx> {
   const image = parseKtx(bytes)
-  const { width, height, orientation, internalFormat: format } = image
-  if (format === 0x8058) return { width, height, orientation, rgba: image.data }
-  const decoder: DecoderName | undefined = format === 0x83f0 || format === 0x83f1 ? 'decode_bc1'
-    : format === 0x83f3 ? 'decode_bc3' : format === 0x8dbb ? 'decode_bc4'
-      : format === 0x8e8c || format === 0x8e8d ? 'decode_bc7' : undefined
-  if (!decoder) throw new Error('不支持的 KTX 格式 0x' + format.toString(16))
+  const { data, ...metadata } = image
+  const { width, height, internalFormat } = metadata
+  const format = ktxFormat(internalFormat)
+  if (!format) throw new Error('不支持的 KTX 格式 0x' + internalFormat.toString(16))
+  const [encoding, srgb] = format
+  if (encoding === 'rgba') return { ...metadata, srgb, rgba: data }
   const module = await loadDecoder(wasmPath)
-  const decoded = module[decoder](image.data, width, height)
+  const decoded = module[`decode_${encoding}`](data, width, height)
   if (!decoded || decoded.length !== width * height * 4) throw new Error('WASM 纹理解码失败')
   const rgba = new Uint8Array(decoded)
   for (let index = 0; index < rgba.length; index += 4) {
     const blue = rgba[index]
     rgba[index] = rgba[index + 2]
     rgba[index + 2] = blue
+    if (encoding === 'bc4') rgba[index + 1] = rgba[index + 2] = rgba[index]!
   }
-  return { width, height, orientation, rgba }
+  return { ...metadata, srgb, rgba }
 }
 
 scope.onmessage = async ({ data }: MessageEvent<AssetJob>) => {

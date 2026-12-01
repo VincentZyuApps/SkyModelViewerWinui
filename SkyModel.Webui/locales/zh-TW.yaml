@@ -126,6 +126,16 @@ shared:
   invalidDirectory: 請選擇包含 Sky.exe 以及 data/assets（國際服）或 pak/initial.pak（網易國服）的目錄
   jsonDone: 已複製 JSON
   noIconMapping: 用戶端沒有可用的本機圖示對應表。
+render:
+  title: 🎛️ 渲染設定
+  collapse: 收合
+  textureOnly: 僅貼圖
+  ambient: 環境光
+  keyLight: 主光
+  exposure: 曝光（EV）
+  warmth: 冷暖
+  reset: 恢復預設
+  hint: 在貼圖檢視載入帶貼圖的模型後可即時預覽。
 native:
   preparingRender: 正在準備算繪資料…
   modelFailed: 模型載入失敗

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseKtx } from '../src/texture'
+import { ktxFormat } from '../src/texture-codec'
 
 function rgbaKtx() {
   const metadataText = new TextEncoder().encode('KTXorientation\0S=r,T=d\0')
@@ -25,5 +26,21 @@ describe('parseKtx', () => {
 
   it('rejects truncated image data', () => {
     expect(() => parseKtx(rgbaKtx().slice(0, -1))).toThrow('越界')
+  })
+
+  it('recognizes sRGB RGBA8 without reinterpreting its bytes', () => {
+    const buffer = rgbaKtx()
+    new DataView(buffer).setUint32(28, 0x8c43, true)
+    const image = parseKtx(buffer)
+    expect(ktxFormat(image.internalFormat)).toEqual(['rgba', true])
+    expect([...image.data]).toEqual([10, 20, 30, 255])
+  })
+
+  it.each([
+    [0x8058, 'rgba', false], [0x83f1, 'bc1', false], [0x8c4d, 'bc1', true],
+    [0x83f3, 'bc3', false], [0x8c4f, 'bc3', true], [0x8dbb, 'bc4', false],
+    [0x8e8c, 'bc7', false], [0x8e8d, 'bc7', true],
+  ])('classifies KTX format %i', (format, encoding, srgb) => {
+    expect(ktxFormat(format)).toEqual([encoding, srgb])
   })
 })

@@ -103,6 +103,7 @@ public sealed partial class MainWindow : Window
     {
         Select(_settings.Locale);
         InitializeComponent();
+        InitializeRenderSettings();
         _indexLoading = new(DispatcherQueue, IndexLoadingPanel, IndexLoadingTitle, IndexLoadingStage, IndexLoadingBar);
         _previewLoading = new(DispatcherQueue, PreviewLoadingOverlay, PreviewLoadingTitle, PreviewLoadingStageText, PreviewLoadingBar, stage =>
         {
@@ -170,6 +171,8 @@ public sealed partial class MainWindow : Window
             _previewLoading.End();
             DisposeAssets();
             _windowSizeSaveTimer.Stop();
+            _renderFrameTimer?.Stop();
+            _renderSaveTimer?.Stop();
             TryCaptureWindowSize();
             SettingsStore.Save(_settings);
             _renderer?.Dispose();
@@ -783,6 +786,7 @@ public sealed partial class MainWindow : Window
         EndModelTransition();
         _selectedItem = null;
         _payload = null;
+        UpdateRenderSettingsAvailability();
         _suppressSelectionChanged = true;
         MeshList.SelectedItem = null;
         _suppressSelectionChanged = false;
@@ -872,6 +876,7 @@ public sealed partial class MainWindow : Window
             if (request != _renderRequest) return;
 
             _payload = payload;
+            UpdateRenderSettingsAvailability();
             SelectionTitle.Text = loaded.Mesh.Name;
             SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath}";
             PreviewHint.Visibility = Visibility.Collapsed;
@@ -918,6 +923,7 @@ public sealed partial class MainWindow : Window
     {
         _modelTransitionActive = true;
         _payload = null;
+        UpdateRenderSettingsAvailability();
         _renderer?.SetScene(null);
         PreviewHint.Visibility = Visibility.Collapsed;
         SelectionInfoContent.Visibility = Visibility.Collapsed;
@@ -953,6 +959,7 @@ public sealed partial class MainWindow : Window
     private void ShowModelLoadFailure(MeshListItem item, string message)
     {
         _payload = null;
+        UpdateRenderSettingsAvailability();
         _renderer?.SetScene(null);
         EndModelTransition();
         SelectionTitle.Text = item.Name;
@@ -1223,6 +1230,7 @@ public sealed partial class MainWindow : Window
             ? Visibility.Visible
             : Visibility.Collapsed;
         _renderer?.SetMode(_previewMode);
+        UpdateRenderSettingsAvailability();
     }
 
     private void ApplyPreviewModeButtons()
@@ -1255,6 +1263,7 @@ public sealed partial class MainWindow : Window
         try
         {
             _renderer = new PreviewRenderer(PreviewPanel);
+            _renderer.SetRenderSettings(_settings.RenderPreview);
             _renderer.SetMode(_previewMode);
             UpdateRendererTheme();
             if (_payload is not null)

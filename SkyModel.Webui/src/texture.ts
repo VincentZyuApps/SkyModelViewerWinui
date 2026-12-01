@@ -16,27 +16,15 @@ function withTimeout<T>(promise: Promise<T>, milliseconds: number, message: stri
   })
 }
 
-function canvasTextureFromRgba(image: DecodedKtx) {
-  const { rgba } = image
-  const started = performance.now()
-  log.debug('texture', 'canvas_upload_prepare_begin', 'Copying decoded pixels into a canvas', { width: image.width, height: image.height, rgbaBytes: rgba.byteLength })
-  const canvas = document.createElement('canvas')
-  canvas.width = image.width
-  canvas.height = image.height
-  const context = canvas.getContext('2d', { alpha: true })
-  if (!context) throw new Error('浏览器无法创建 2D Canvas 纹理')
-  const pixels = new Uint8ClampedArray(rgba.byteLength)
-  pixels.set(rgba)
-  context.putImageData(new ImageData(pixels, image.width, image.height), 0, 0)
-  log.debug('texture', 'canvas_upload_prepare_complete', 'Decoded pixels copied into a canvas', { milliseconds: performance.now() - started })
-
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.name = 'Sky decoded KTX canvas texture'
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-  texture.magFilter = texture.minFilter = THREE.NearestFilter
+function textureFromRgba(image: DecodedKtx) {
+  // Upload decoded bytes directly: a 2D canvas can premultiply/round RGB underneath alpha.
+  const texture = new THREE.DataTexture(image.rgba, image.width, image.height)
+  texture.name = 'Sky decoded KTX texture'
+  texture.colorSpace = image.srgb ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace
+  texture.wrapS = texture.wrapT = (image.address === undefined || /rep/i.test(image.address)) ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping
+  texture.magFilter = texture.minFilter = (image.filter === undefined || /lin/i.test(image.filter)) ? THREE.LinearFilter : THREE.NearestFilter
   texture.generateMipmaps = false
-  texture.flipY = image.orientation?.includes('T=d') ?? true
+  texture.flipY = image.orientation === undefined || /T=d/i.test(image.orientation)
   texture.needsUpdate = true
   return texture
 }
@@ -54,7 +42,7 @@ export async function textureFromFile(file: File, onProgress?: ReportLoading, si
   onProgress?.({ stage: 'ProcessTexture' })
   const image = await decodeKtxInWorker(buffer, signal)
   if (signal?.aborted) throw new DOMException('纹理解码已取消', 'AbortError')
-  const texture = canvasTextureFromRgba(image)
-  log.info('texture', 'load_complete', 'Texture decoded into a canvas texture', { file: file.name, width: image.width, height: image.height, uploadPath: 'CanvasTexture', milliseconds: performance.now() - started })
+  const texture = textureFromRgba(image)
+  log.info('texture', 'load_complete', 'Texture decoded for direct upload', { file: file.name, width: image.width, height: image.height, internalFormat: image.internalFormat.toString(16), srgb: image.srgb, flipV: texture.flipY, milliseconds: performance.now() - started })
   return texture
 }

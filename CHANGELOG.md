@@ -4,6 +4,11 @@
 
 This log records user-facing changes in published versions. See GitHub Releases for downloads and full commit messages. Dates use UTC+08:00.
 
+## [Unreleased] - 0.4.0
+
+- **双端渲染设置：** 从预览标题旁打开可收起的右侧面板，实时调整环境光、主光、曝光和冷暖。窄窗口改用抽屉；「仅贴图」可检查未经过预览光照的颜色。 / Both viewers offer a collapsible render-settings pane with live lighting, exposure, and warmth controls and a lighting-free texture view.
+- **预览色彩：** 两端使用相同的贴图预览光照默认值；WebUI 按 KTX 格式识别线性与 sRGB 贴图并直接上传解码像素。预览不模拟游戏角色着色器或场景光照。 / Both viewers share textured-preview lighting defaults; WebUI now respects KTX color space and uploads decoded pixels directly. The preview does not emulate the game's avatar shaders or scene lighting.
+
 ## [0.3.6] - 2026-12-01
 
 - **双端图标索引：** 弹窗固定每页 100 个图标，支持翻页并显示匹配总数；重新打开或修改搜索会回到第一页。 / The icon browser shows 100 icons per page, includes pagination and a total match count, and returns to the first page when reopened or filtered.

@@ -22,6 +22,8 @@ import { findMeshEntry, getMeshIconIndex, renderMeshIcon, resetMeshIconCache, ty
 import type { OutfitEntry } from './icons/atlas'
 import { applyLocale, initLocale, languages, saveLocale, t, msg, formatMessage, type Message } from './i18n'
 import { initAbout } from './about'
+import { bindRenderSettings } from './render-settings'
+import { createTexturePreview } from './render-preview'
 
 void initializeLogger()
 
@@ -91,9 +93,12 @@ app.innerHTML = `
     </aside>
     <section>
       <div class="toolbar">
-        <div class="selection-heading">
-          <div id="selection-info"><strong id="title"></strong><span id="meta" aria-live="polite"></span></div>
-          <div id="selection-loading" hidden><span class="spinner" aria-hidden="true"></span><div><strong data-i18n="shared.switching"></strong><span id="selection-loading-stage"></span></div></div>
+        <div class="preview-title-row">
+          <div class="selection-heading">
+            <div id="selection-info"><strong id="title"></strong><span id="meta" aria-live="polite"></span></div>
+            <div id="selection-loading" hidden><span class="spinner" aria-hidden="true"></span><div><strong data-i18n="shared.switching"></strong><span id="selection-loading-stage"></span></div></div>
+          </div>
+          <button id="render-settings-toggle" class="theme" type="button" aria-controls="render-settings" aria-expanded="false" data-i18n="render.title"></button>
         </div>
         <div class="viewer-actions">
           <div class="modes" aria-keyshortcuts="A D">
@@ -111,8 +116,16 @@ app.innerHTML = `
           </div>
                   </div>
       </div>
-      <div id="stage" data-layout="triple-x"><div id="compare-labels"><span data-i18n="shared.white"></span><span data-i18n="shared.color"></span><span data-i18n="shared.wire"></span></div><div id="stage-loading" hidden><div class="loading-content"><strong data-loading-title></strong><span data-loading-stage aria-live="polite"></span><progress max="100"></progress></div></div><div id="stage-hint" data-i18n="shared.mouseHint"></div></div>
-      <p id="empty" data-i18n="shared.chooseModel"></p>
+      <div class="preview-workspace">
+        <div id="stage" data-layout="triple-x"><div id="compare-labels"><span data-i18n="shared.white"></span><span data-i18n="shared.color"></span><span data-i18n="shared.wire"></span></div><div id="stage-loading" hidden><div class="loading-content"><strong data-loading-title></strong><span data-loading-stage aria-live="polite"></span><progress max="100"></progress></div></div><div id="stage-hint" data-i18n="shared.mouseHint"></div><p id="empty" data-i18n="shared.chooseModel"></p></div>
+        <div id="render-settings" role="region" aria-labelledby="render-settings-title" hidden>
+          <div class="render-settings-header"><strong id="render-settings-title" data-i18n="render.title"></strong><button class="theme" type="button" data-render-close data-i18n="render.collapse"></button></div>
+          <label class="toggle render-texture-only"><input id="texture-only" type="checkbox"><span></span><b data-i18n="render.textureOnly"></b></label>
+          <div data-render-fields></div>
+          <button class="theme" type="button" data-render-reset data-i18n="render.reset"></button>
+          <p class="render-settings-hint" data-render-hint data-i18n="render.hint"></p>
+        </div>
+      </div>
       <details id="model-info" hidden>
         <summary class="model-info-header">
           <div id="detail-info-header"><span id="info-chevron" aria-hidden="true"></span><span id="model-icon" class="model-icon" data-i18n-attrs="title:shared.modelIcon" aria-hidden="true">❓</span><strong data-i18n="shared.modelInfo"></strong><span id="detail-summary"></span></div>
@@ -146,6 +159,8 @@ const localeButtons = [...languagePopup.querySelectorAll<HTMLButtonElement>('[da
 function markLocale(id: string) {
   for (const button of localeButtons) button.setAttribute('aria-pressed', String(button.dataset.locale === id))
 }
+const texturePreview = createTexturePreview()
+const renderSettings = bindRenderSettings(texturePreview.apply)
 markLocale(initLocale())
 applyLocale()
 const refreshAbout = initAbout()
@@ -1170,6 +1185,7 @@ function clearRenderedScene() {
   renderedEntry = undefined
   coloredEntry = undefined
   directionArrows.visible = false
+  renderSettings.setApplicable(false)
 }
 
 function show(data: MeshData, entry: MeshEntry) {
@@ -1178,10 +1194,14 @@ function show(data: MeshData, entry: MeshEntry) {
   current = new THREE.Mesh(geometry, materialForMode()); scene.add(current)
   const sphere = geometry.boundingSphere!; const coordinateScale = Math.max(sphere.radius * 0.4, 0.01); directionArrows.scale.setScalar(coordinateScale); directionArrows.visible = showArrows.checked; controls.target.copy(sphere.center); camera.position.copy(sphere.center).addScalar(sphere.radius * 1.7); camera.near = Math.max(0.001, sphere.radius / 1000); camera.far = Math.max(100, sphere.radius * 20); camera.updateProjectionMatrix(); controls.update(); updateComparisonScenes()
 }
-function materialForMode(style: 'white' | 'color' | 'wire' = mode === 'triple-x' || mode === 'triple-y' ? 'white' : mode) { return new THREE.MeshStandardMaterial({ color: style === 'white' ? 0xe6e9ef : 0xffffff, map: style === 'color' ? currentTexture ?? null : null, roughness: 0.72, metalness: 0.03, wireframe: style === 'wire', side: THREE.DoubleSide }) }
+function materialForMode(style: 'white' | 'color' | 'wire' = mode === 'triple-x' || mode === 'triple-y' ? 'white' : mode) {
+  if (style === 'color' && currentTexture) return texturePreview.material(currentTexture)
+  return new THREE.MeshStandardMaterial({ color: style === 'white' ? 0xe6e9ef : 0xffffff, roughness: 0.72, metalness: 0.03, wireframe: style === 'wire', side: THREE.DoubleSide })
+}
 function disposeComparisonScenes() { comparisonScenes.forEach((item) => item.children.forEach((child) => { if (child instanceof THREE.Mesh) (child.material as THREE.Material).dispose() })); comparisonScenes = [] }
 function updateComparisonScenes() { disposeComparisonScenes(); if (!current || !currentData) return; for (const style of ['white', 'color', 'wire'] as const) { const item = new THREE.Scene(); item.background = scene.background; item.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4)); const lamp = new THREE.DirectionalLight(0xffffff, 2.2); lamp.position.set(3, 5, 4); item.add(lamp, new THREE.Mesh(current.geometry, materialForMode(style)), directionArrows.clone()); comparisonScenes.push(item) } }
 function updateMaterial() {
+  renderSettings.setApplicable(Boolean(currentTexture && mode !== 'white' && mode !== 'wire'))
   if (!current) return
   const started = performance.now()
   log.debug('material', 'apply_begin', 'Applying material to render scenes', { mode, hasTexture: currentTexture !== undefined })

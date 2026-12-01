@@ -6,7 +6,18 @@ export type KtxImage = {
   internalFormat: number
   data: Uint8Array
   orientation?: string
+  address?: string
+  filter?: string
 }
+
+const formats = new Map<number, readonly ['rgba' | 'bc1' | 'bc3' | 'bc4' | 'bc7', boolean]>([
+  [0x8058, ['rgba', false]], [0x8c43, ['rgba', true]],
+  [0x83f0, ['bc1', false]], [0x83f1, ['bc1', false]], [0x8c4c, ['bc1', true]], [0x8c4d, ['bc1', true]],
+  [0x83f3, ['bc3', false]], [0x8c4f, ['bc3', true]], [0x8dbb, ['bc4', false]],
+  [0x8e8c, ['bc7', false]], [0x8e8d, ['bc7', true]],
+])
+
+export function ktxFormat(format: number) { return formats.get(format) }
 
 export function parseKtx(buffer: ArrayBuffer): KtxImage {
   const bytes = new Uint8Array(buffer), view = new DataView(buffer)
@@ -17,7 +28,8 @@ export function parseKtx(buffer: ArrayBuffer): KtxImage {
   const depth = view.getUint32(44, true), arrays = view.getUint32(48, true), faces = view.getUint32(52, true)
   const keyValueBytes = view.getUint32(60, true)
   if (!width || !height || depth || arrays || faces !== 1) throw new Error('仅支持单层 2D KTX 纹理')
-  let cursor = 64, orientation: string | undefined
+  const metadata = new Map<string, string>()
+  let cursor = 64
   const keyValueEnd = cursor + keyValueBytes
   if (keyValueEnd > bytes.length) throw new Error('KTX metadata 越界')
   while (cursor + 4 <= keyValueEnd) {
@@ -26,7 +38,9 @@ export function parseKtx(buffer: ArrayBuffer): KtxImage {
     const payload = bytes.subarray(cursor, cursor + size), zero = payload.indexOf(0)
     if (zero >= 0) {
       const key = new TextDecoder().decode(payload.subarray(0, zero))
-      if (key === 'KTXorientation') orientation = new TextDecoder().decode(payload.subarray(zero + 1)).replace(/\0+$/, '')
+      if (key === 'KTXorientation' || key === 'KramAddress' || key === 'KramFilter') {
+        metadata.set(key, new TextDecoder().decode(payload.subarray(zero + 1)).replace(/\0+$/, ''))
+      }
     }
     cursor += size + ((4 - size % 4) % 4)
   }
@@ -34,6 +48,8 @@ export function parseKtx(buffer: ArrayBuffer): KtxImage {
   if (imageSizeOffset + 4 > bytes.length) throw new Error('KTX 缺少 mip 数据')
   const imageSize = view.getUint32(imageSizeOffset, true), imageOffset = imageSizeOffset + 4
   if (imageOffset + imageSize > bytes.length) throw new Error('KTX mip 数据越界')
-  if (internalFormat === 0x8058 && (glType !== 0x1401 || glFormat !== 0x1908)) throw new Error('RGBA8 KTX 参数不受支持')
-  return { width, height, internalFormat, data: bytes.slice(imageOffset, imageOffset + imageSize), orientation }
+  if (ktxFormat(internalFormat)?.[0] === 'rgba' && (glType !== 0x1401 || glFormat !== 0x1908 || imageSize !== width * height * 4)) {
+    throw new Error('RGBA8 KTX 参数不受支持')
+  }
+  return { width, height, internalFormat, data: bytes.slice(imageOffset, imageOffset + imageSize), orientation: metadata.get('KTXorientation'), address: metadata.get('KramAddress'), filter: metadata.get('KramFilter') }
 }
