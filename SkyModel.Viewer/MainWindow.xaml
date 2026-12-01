@@ -657,7 +657,9 @@
                                                Visibility="Collapsed" FontSize="12" Opacity="0.7" TextWrapping="Wrap"
                                                AutomationProperties.LiveSetting="Polite" />
                                     <StackPanel x:Name="RenderSettingsFields" Spacing="10" />
-                                    <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0">
+                                    <TextBlock x:Name="RenderClothHint" local:ViewerLocale.Key="render.clothHint" Visibility="Collapsed"
+                                               FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                                    <Expander x:Name="RenderAdvancedGroup" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0">
                                         <Expander.Header><TextBlock local:ViewerLocale.Key="render.advanced" /></Expander.Header>
                                         <StackPanel x:Name="RenderAdvancedFields" Spacing="10" Padding="8,0,8,8" />
                                     </Expander>

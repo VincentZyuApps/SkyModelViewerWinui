@@ -10,6 +10,7 @@ struct PixelInput
     float4 Position : SV_POSITION;
     float3 Normal : NORMAL;
     float2 Uv : TEXCOORD0;
+    float3 FieldPosition : TEXCOORD1;
 };
 
 cbuffer SceneConstants : register(b0)
@@ -20,6 +21,8 @@ cbuffer SceneConstants : register(b0)
     float4 TextureOptions;
     float4 PreviewLighting;
     float4 PreviewLightTints;
+    float4 ClothField;
+    float4 ClothViewAndAmount;
 };
 
 Texture2D<float4> DiffuseTexture : register(t0);
@@ -31,6 +34,7 @@ PixelInput VSMain(VertexInput input)
     output.Position = mul(WorldViewProjection, float4(input.Position, 1.0f));
     output.Normal = input.Normal;
     output.Uv = input.Uv;
+    output.FieldPosition = (input.Position - ClothField.xyz) * ClothField.w;
     return output;
 }
 
@@ -43,6 +47,13 @@ float3 LinearToSrgb(float3 value)
 }
 
 float3 Tint(float warmth) { return float3(1.0f + warmth, 1.0f, 1.0f - warmth); }
+
+// ReadShaderSource resolves this include from the assembly, not the filesystem.
+#define vec3 float3
+#define mix lerp
+#include "cloth-preview.glsl"
+#undef mix
+#undef vec3
 
 float4 PSMain(PixelInput input) : SV_TARGET
 {
@@ -61,11 +72,15 @@ float4 PSMain(PixelInput input) : SV_TARGET
     float3 lit = baseColor * (0.58f + diffuse * 0.42f);
     if (LightDirectionAndTexture.w > 0.5f)
     {
-        // Same linear-light preview math as WebUI's render-preview.ts.
-        float3 illumination = PreviewLighting.x * Tint(PreviewLightTints.x)
-            + (diffuse * PreviewLighting.y) * Tint(PreviewLightTints.y);
-        lit = TextureOptions.w > 0.5f ? baseColor : baseColor
-            * illumination * exp2(PreviewLighting.z) * Tint(PreviewLighting.w);
+        if (TextureOptions.w > 0.5f) lit = baseColor;
+        else if (ClothViewAndAmount.w >= 0.0f)
+            lit = shadeCloth(baseColor, input.Normal, ClothViewAndAmount.xyz, input.FieldPosition, ClothViewAndAmount.w, PreviewLighting.z);
+        else
+        {
+            float3 illumination = PreviewLighting.x * Tint(PreviewLightTints.x)
+                + (diffuse * PreviewLighting.y) * Tint(PreviewLightTints.y);
+            lit = baseColor * illumination * exp2(PreviewLighting.z) * Tint(PreviewLighting.w);
+        }
     }
     if (TextureOptions.z > 0.5f)
     {

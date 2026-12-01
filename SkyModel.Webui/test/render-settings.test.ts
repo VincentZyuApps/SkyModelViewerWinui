@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { DataTexture } from 'three'
+import { Box3, DataTexture, Vector3 } from 'three'
 import { createTexturePreview } from '../src/render-preview'
-import { editRenderParameter, findBuiltInPreset, normalizeRenderSettings, restoreRenderPreferences, selectRenderPreset } from '../src/render-settings'
+import { editRenderParameter, findBuiltInPreset, normalizeRenderSettings, restoreRenderPreferences, selectRenderPreset, visibleRenderParameter } from '../src/render-settings'
 
 describe('render settings', () => {
   it('uses calibrated defaults for missing or invalid settings and clamps finite values', () => {
-    const defaults = { textureOnly: false, ambient: 0.72, keyLight: 0.28, exposure: 0.10, warmth: 40,
+    const defaults = { textureOnly: false, clothPreview: false, clothStrength: 100, ambient: 0.72, keyLight: 0.28, exposure: 0.10, warmth: 40,
       ambientWarmth: 0, keyWarmth: 0, keyAzimuth: 40.3, keyElevation: 46 }
     expect(normalizeRenderSettings(null)).toEqual(defaults)
     expect(normalizeRenderSettings({ textureOnly: true, ambient: NaN, keyLight: 4, exposure: -5, warmth: 110, keyAzimuth: -32.15, keyElevation: 120 }))
@@ -14,7 +14,7 @@ describe('render settings', () => {
 
   it('migrates old manual settings without losing the raw texture flag or original values', () => {
     const legacy = restoreRenderPreferences({ textureOnly: true, warmth: -25 })
-    expect(legacy.settings).toMatchObject({ textureOnly: true, warmth: -25, keyElevation: 46 })
+    expect(legacy.settings).toMatchObject({ textureOnly: true, warmth: -25, keyElevation: 46, clothPreview: false, clothStrength: 100 })
     expect(legacy.custom).toEqual({ ...legacy.settings, textureOnly: false })
     const preset = selectRenderPreset(legacy, 'soft')
     expect(preset.settings.textureOnly).toBe(false)
@@ -56,5 +56,54 @@ describe('render settings', () => {
       material.dispose()
     }
     texture.dispose()
+  })
+
+  it('only exposes controls used by the active lighting and recalls custom cloth settings after a raw/preset change', () => {
+    const cloth = selectRenderPreset(restoreRenderPreferences(null), 'cloth')
+    expect(cloth.settings).toMatchObject({ clothPreview: true, clothStrength: 100, exposure: 0 })
+    expect(findBuiltInPreset({ ...cloth.settings, warmth: -25 })).toBe('cloth') // hidden in cloth mode
+    const classic = selectRenderPreset(cloth, 'soft')
+    expect(findBuiltInPreset({ ...classic.settings, clothStrength: 42 })).toBe('soft')
+    for (const key of ['ambient', 'keyLight', 'warmth', 'ambientWarmth', 'keyWarmth', 'keyAzimuth', 'keyElevation', 'exposure', 'clothStrength'] as const) {
+      expect(visibleRenderParameter(cloth.settings, key)).toBe(key === 'clothStrength' || key === 'exposure')
+      expect(visibleRenderParameter(classic.settings, key)).toBe(key !== 'clothStrength')
+    }
+    const manual = editRenderParameter(editRenderParameter(cloth, 'clothStrength', 49.5), 'exposure', -0.3)
+    expect(manual.settings.clothStrength).toBe(50)
+    expect(findBuiltInPreset(manual.settings)).toBeUndefined()
+    const raw = restoreRenderPreferences(JSON.parse(JSON.stringify({ ...manual.settings, textureOnly: true, custom: manual.custom })))
+    expect(raw.settings).toEqual({ ...manual.settings, textureOnly: true })
+    expect(selectRenderPreset(selectRenderPreset(raw, 'warm'), 'custom').settings).toEqual(manual.settings)
+    expect(normalizeRenderSettings({ clothStrength: -1 }).clothStrength).toBe(0)
+    expect(normalizeRenderSettings({ clothStrength: 120 }).clothStrength).toBe(100)
+    expect(normalizeRenderSettings({ clothStrength: NaN }).clothStrength).toBe(100)
+  })
+
+  it('shares the normalized mesh light field and A/B blend across single and comparison views', () => {
+    const preview = createTexturePreview(), texture = new DataTexture()
+    const materials = [preview.material(texture), preview.material(texture)]
+    const cloth = selectRenderPreset(restoreRenderPreferences(null), 'cloth').settings
+    for (const material of materials) expect(material.uniforms.clothAmount!.value).toBe(-1)
+    preview.setBounds(new Box3(new Vector3(-4, 0, 2), new Vector3(0, 8, 2)), 8)
+    for (const strength of [0, 50, 100]) {
+      preview.apply({ ...cloth, clothStrength: strength })
+      for (const material of materials) {
+        expect(material.uniforms.clothAmount!.value).toBe(strength / 100)
+        expect(material.uniforms.clothField!.value.toArray()).toEqual([-2, 3.8, 2, 0.5])
+      }
+    }
+    for (const raw of [true, false]) {
+      preview.apply({ ...cloth, textureOnly: raw })
+      for (const material of materials) {
+        expect(material.uniforms.textureOnly!.value).toBe(raw)
+        expect(material.uniforms.clothAmount!.value).toBe(1)
+      }
+    }
+    const point = new Box3(new Vector3(1, 2, 3), new Vector3(1, 2, 3))
+    for (const [radius, inverse] of [[4, 0.25], [0, 10000]]) {
+      preview.setBounds(point, radius)
+      for (const material of materials) expect(material.uniforms.clothField!.value.toArray()).toEqual([1, 2, 3, inverse])
+    }
+    materials.forEach(material => material.dispose()); texture.dispose()
   })
 })

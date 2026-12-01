@@ -3,7 +3,7 @@ import catalog from './render-lighting.json'
 type Parameter = keyof typeof catalog.controls
 type BuiltInPreset = keyof typeof catalog.presets
 type Preset = BuiltInPreset | 'custom'
-export type RenderSettings = Record<Parameter, number> & { textureOnly: boolean }
+export type RenderSettings = Record<Parameter, number> & { textureOnly: boolean; clothPreview: boolean }
 type RenderPreferences = { settings: RenderSettings; custom: RenderSettings | null }
 const storageKey = 'sky-model-viewer-render-settings-v1'
 const controls = Object.entries(catalog.controls) as [Parameter, { min: number; max: number; step: number }][]
@@ -12,7 +12,7 @@ const advanced = new Set<Parameter>(['ambientWarmth', 'keyWarmth', 'keyAzimuth',
 
 export function normalizeRenderSettings(value: unknown): RenderSettings {
   const input = asObject(value)
-  const result = { ...catalog.presets.default, textureOnly: input.textureOnly === true }
+  const result = { ...catalog.presets.default, textureOnly: input.textureOnly === true, clothPreview: input.clothPreview === true }
   for (const [key, { min, max, step }] of controls) {
     const candidate = input[key]
     if (typeof candidate !== 'number' || !Number.isFinite(candidate)) continue
@@ -27,8 +27,16 @@ function asObject(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
+const presetSettings = new Map(builtInPresets.map(id => [id, normalizeRenderSettings({ ...catalog.presets[id], clothPreview: id === 'cloth' })]))
+
+export function visibleRenderParameter(settings: RenderSettings, key: Parameter) {
+  return settings.clothPreview ? key === 'clothStrength' || key === 'exposure' : key !== 'clothStrength'
+}
+
 export function findBuiltInPreset(settings: RenderSettings): BuiltInPreset | undefined {
-  return builtInPresets.find(preset => controls.every(([key]) => settings[key] === catalog.presets[preset][key]))
+  for (const [id, preset] of presetSettings) {
+    if (settings.clothPreview === preset.clothPreview && controls.every(([key]) => !visibleRenderParameter(settings, key) || settings[key] === preset[key])) return id
+  }
 }
 
 export function restoreRenderPreferences(value: unknown): RenderPreferences {
@@ -39,7 +47,7 @@ export function restoreRenderPreferences(value: unknown): RenderPreferences {
 }
 
 export function selectRenderPreset(state: RenderPreferences, name: Preset): RenderPreferences {
-  const preset = name === 'custom' ? state.custom : catalog.presets[name]
+  const preset = name === 'custom' ? state.custom : presetSettings.get(name)
   return preset ? { ...state, settings: { ...preset, textureOnly: false } } : state
 }
 
@@ -56,6 +64,8 @@ export function bindRenderSettings(onChange: (settings: RenderSettings) => void)
   const close = panel.querySelector<HTMLButtonElement>('[data-render-close]')!
   const textureOnly = panel.querySelector<HTMLInputElement>('#texture-only')!
   const rawHint = panel.querySelector<HTMLElement>('[data-render-raw-hint]')!
+  const clothHint = panel.querySelector<HTMLElement>('[data-render-cloth-hint]')!
+  const advancedGroup = panel.querySelector<HTMLElement>('.render-advanced')!
   const hint = panel.querySelector<HTMLElement>('[data-render-hint]')!
   const presets = [...builtInPresets, 'custom' as const].map(id => {
     const button = document.createElement('button')
@@ -73,7 +83,7 @@ export function bindRenderSettings(onChange: (settings: RenderSettings) => void)
       <input id="render-range-${key}" type="range" min="${min}" max="${max}" step="${step}">
       <input type="number" min="${min}" max="${max}" step="${step}" aria-labelledby="render-label-${key}">`
     panel.querySelector(advanced.has(key) ? '[data-render-advanced-fields]' : '[data-render-fields]')!.append(row)
-    return { key, range: row.querySelector<HTMLInputElement>('[type=range]')!, number: row.querySelector<HTMLInputElement>('[type=number]')! }
+    return { key, row, range: row.querySelector<HTMLInputElement>('[type=range]')!, number: row.querySelector<HTMLInputElement>('[type=number]')! }
   })
   let state = restoreRenderPreferences(null)
   try { state = restoreRenderPreferences(JSON.parse(localStorage.getItem(storageKey) ?? 'null')) } catch { /* optional storage */ }
@@ -90,9 +100,12 @@ export function bindRenderSettings(onChange: (settings: RenderSettings) => void)
     const { settings } = state
     textureOnly.checked = settings.textureOnly
     rawHint.hidden = !settings.textureOnly
+    clothHint.hidden = !settings.clothPreview || settings.textureOnly
+    advancedGroup.hidden = settings.clothPreview
     if (settings.textureOnly) textureOnly.setAttribute('aria-describedby', rawHint.id)
     else textureOnly.removeAttribute('aria-describedby')
-    for (const { key, range, number } of fields) {
+    for (const { key, row, range, number } of fields) {
+      row.hidden = !visibleRenderParameter(settings, key)
       range.value = number.value = String(settings[key])
       range.disabled = number.disabled = settings.textureOnly
     }

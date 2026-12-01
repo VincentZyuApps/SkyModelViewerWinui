@@ -127,6 +127,7 @@ app.innerHTML = `
           <label class="toggle render-texture-only"><b data-i18n="render.textureOnly"></b><input id="texture-only" type="checkbox" role="switch"><span aria-hidden="true"></span></label>
           <p class="render-settings-hint" id="render-raw-hint" data-render-raw-hint data-i18n="render.rawHint" hidden></p>
           <div data-render-fields></div>
+          <p class="render-settings-hint" data-render-cloth-hint data-i18n="render.clothHint" hidden></p>
           <details class="render-advanced">
             <summary data-i18n="render.advanced"></summary>
             <div data-render-advanced-fields></div>
@@ -1200,6 +1201,7 @@ function clearRenderedScene() {
 function show(data: MeshData, entry: MeshEntry) {
   colorAbort?.abort(); colorAbort = undefined; colorRequest++; clearRenderedScene(); currentData = data; renderedEntry = entry
   const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3)); geometry.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2)); geometry.setIndex(new THREE.BufferAttribute(data.indices, 1)); geometry.computeVertexNormals(); geometry.computeBoundingSphere()
+  geometry.computeBoundingBox(); texturePreview.setBounds(geometry.boundingBox!, geometry.boundingSphere!.radius)
   current = new THREE.Mesh(geometry, materialForMode()); scene.add(current)
   const sphere = geometry.boundingSphere!; const coordinateScale = Math.max(sphere.radius * 0.4, 0.01); directionArrows.scale.setScalar(coordinateScale); directionArrows.visible = showArrows.checked; controls.target.copy(sphere.center); camera.position.copy(sphere.center).addScalar(sphere.radius * 1.7); camera.near = Math.max(0.001, sphere.radius / 1000); camera.far = Math.max(100, sphere.radius * 20); camera.updateProjectionMatrix(); controls.update(); updateComparisonScenes()
 }

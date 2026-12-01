@@ -75,6 +75,8 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         public Vector4 TextureOptions;
         public Vector4 PreviewLighting;
         public Vector4 PreviewLightTints;
+        public Vector4 ClothField;
+        public Vector4 ClothViewAndAmount;
     }
 
     private static readonly FeatureLevel[] FeatureLevels =
@@ -515,6 +517,8 @@ internal sealed unsafe class PreviewRenderer : IDisposable
                 _renderSettings.TextureOnly ? 1f : 0f),
             PreviewLighting = _renderSettings.ToShaderLighting(),
             PreviewLightTints = _renderSettings.ToShaderLightTints(),
+            ClothField = _scene.ClothField,
+            ClothViewAndAmount = new Vector4(CameraDirection(), _renderSettings.ToShaderClothAmount()),
         };
         SetConstantBuffer(constants);
         _context.PSSetSampler(0, SelectSampler(_scene.Texture));
@@ -848,12 +852,16 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         }
     }
 
-    private static string ReadShaderSource()
+    internal static string ReadShaderSource()
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("SkyModel.Viewer.Rendering.Preview.hlsl")
-            ?? throw new InvalidOperationException("Embedded Preview.hlsl was not found.");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        static string Read(string file)
+        {
+            using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("SkyModel.Viewer.Rendering." + file)
+                ?? throw new InvalidOperationException($"Embedded {file} was not found.");
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        return Read("Preview.hlsl").Replace("#include \"cloth-preview.glsl\"", Read("cloth-preview.glsl"), StringComparison.Ordinal);
     }
 
     private void ReleaseSceneResources()

@@ -1,6 +1,7 @@
-import { ShaderMaterial, DoubleSide, Vector2, Vector3, Vector4, type Texture } from 'three'
+import { ShaderMaterial, DoubleSide, Vector2, Vector3, Vector4, type Box3, type Texture } from 'three'
 import { normalizeRenderSettings, type RenderSettings } from './render-settings'
 import catalog from './render-lighting.json'
+import clothShader from './cloth-preview.glsl?raw'
 
 export function createTexturePreview() {
   // All textured viewports use the same mutable uniforms, even when their materials are re-created.
@@ -8,6 +9,8 @@ export function createTexturePreview() {
   const lightTints = { value: new Vector2() }
   const keyDirection = { value: new Vector3() }
   const textureOnly = { value: false }
+  const clothAmount = { value: -1 } // 0 is experimental light A, not classic lighting.
+  const clothField = { value: new Vector4(0, 0, 0, 1) }
   function apply(settings: RenderSettings) {
     lighting.value.set(settings.ambient, settings.keyLight, settings.exposure, settings.warmth * catalog.overallWarmthScale)
     lightTints.value.set(settings.ambientWarmth * catalog.lightWarmthScale, settings.keyWarmth * catalog.lightWarmthScale)
@@ -20,19 +23,28 @@ export function createTexturePreview() {
       keyDirection.value.set(horizontal * Math.sin(azimuth), Math.sin(elevation), horizontal * Math.cos(azimuth))
     }
     textureOnly.value = settings.textureOnly
+    clothAmount.value = settings.clothPreview ? settings.clothStrength / 100 : -1
   }
   apply(normalizeRenderSettings(null))
   return {
     apply,
+    setBounds({ min, max }: Box3, radius: number) {
+      const halfWidth = (max.x - min.x) * 0.5
+      const scale = halfWidth > 1e-6 ? halfWidth : Math.max(radius, 1e-4)
+      clothField.value.set((min.x + max.x) * 0.5, (min.y + max.y) * 0.5 - (max.y - min.y) * 0.025, (min.z + max.z) * 0.5, 1 / scale)
+    },
     material: (texture: Texture) => new ShaderMaterial({
       side: DoubleSide,
-      uniforms: { diffuseTexture: { value: texture }, lighting, lightTints, keyDirection, textureOnly },
+      uniforms: { diffuseTexture: { value: texture }, lighting, lightTints, keyDirection, textureOnly, clothAmount, clothField },
       vertexShader: `
+        uniform vec4 clothField;
+        varying vec3 fieldPos;
         varying vec2 previewUv;
         varying vec3 previewNormal;
         void main() {
           previewUv = uv;
           previewNormal = normal;
+          fieldPos = (position - clothField.xyz) * clothField.w;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -43,12 +55,19 @@ export function createTexturePreview() {
         uniform vec2 lightTints;
         uniform vec3 keyDirection;
         uniform bool textureOnly;
+        uniform float clothAmount;
+        varying vec3 fieldPos;
         varying vec2 previewUv;
         varying vec3 previewNormal;
         vec3 tint(float warmth) { return vec3(1.0 + warmth, 1.0, 1.0 - warmth); }
+        ${clothShader}
         void main() {
           vec3 color = texture2D(diffuseTexture, previewUv).rgb;
-          if (!textureOnly) {
+          if (!textureOnly && clothAmount >= 0.0) {
+            // Row 2 is the camera's backward axis in world (= mesh) space, also used by WinUI.
+            vec3 viewDir = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
+            color = shadeCloth(color, previewNormal, viewDir, fieldPos, clothAmount, lighting.z);
+          } else if (!textureOnly) {
             float diffuse = clamp(dot(normalize(previewNormal), keyDirection), 0.0, 1.0);
             vec3 illumination = lighting.x * tint(lightTints.x) + (diffuse * lighting.y) * tint(lightTints.y);
             color *= illumination * exp2(lighting.z) * tint(lighting.w);

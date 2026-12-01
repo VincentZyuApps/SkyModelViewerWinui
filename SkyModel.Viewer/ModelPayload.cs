@@ -17,6 +17,7 @@ internal sealed record ModelPayload(
     uint[] Indices,
     Vector3 Center,
     float Radius,
+    Vector4 ClothField,
     MaterialInfo? Material,
     string? TexturePath,
     TextureData? Texture,
@@ -91,6 +92,10 @@ internal static class ModelPayloadFactory
 
         var center = (minimum + maximum) * 0.5f;
         var radius = Math.Max(positions.Max(position => Vector3.Distance(position, center)), 0.0001f);
+        // Same object-space light field as WebUI; independent of camera zoom and mesh unit scale.
+        var halfWidth = (maximum.X - minimum.X) * 0.5f;
+        var fieldCenter = center - Vector3.UnitY * ((maximum.Y - minimum.Y) * 0.025f);
+        var clothField = new Vector4(fieldCenter, 1f / (halfWidth > 1e-6f ? halfWidth : radius));
 
         return new ModelPayload(
             mesh.Name,
@@ -103,6 +108,7 @@ internal static class ModelPayloadFactory
             indices.ToArray(),
             center,
             radius,
+            clothField,
             material,
             texturePath,
             texture,

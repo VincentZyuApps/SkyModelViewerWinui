@@ -133,12 +133,15 @@ render:
   preset_default: 默认
   preset_soft: 柔光
   preset_warm: 暖光
+  preset_cloth: 服装质感（实验）
   preset_custom: 自定义
   textureOnly: 原始贴图（无光照）
   rawHint: 当前只显示贴图原色。关闭后恢复原参数，也可点预设直接切回光照预览。
   ambient: 环境光
   keyLight: 主光
   exposure: 曝光（EV）
+  clothStrength: 布料柔化强度（%）
+  clothHint: 0% 只使用双色光照；100% 加入完整的暗部散射和柔和高光。这是预览近似，不是游戏原版材质。
   warmth: 整体冷暖
   advanced: 高级光照
   ambientWarmth: 环境光冷暖

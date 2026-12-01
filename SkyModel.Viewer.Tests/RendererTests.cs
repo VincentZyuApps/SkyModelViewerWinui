@@ -21,6 +21,8 @@ public sealed class RendererTests
         Assert.Equal(40, legacy.RenderPreview.Warmth);
 
         legacy = reader.Deserialize<ViewerSettings>("renderPreview: {textureOnly: true, ambient: 0.4, keyLight: 0.6, exposure: 0.5, warmth: -25}");
+        Assert.False(legacy.RenderPreview.ClothPreview);
+        Assert.Equal(100, legacy.RenderPreview.ClothStrength);
         Assert.Equal(0, legacy.RenderPreview.AmbientWarmth);
         Assert.Equal(0, legacy.RenderPreview.KeyWarmth);
         Assert.Equal(40.3, legacy.RenderPreview.KeyAzimuth);
@@ -38,7 +40,7 @@ public sealed class RendererTests
     [Fact]
     public void PresetsUseSharedLightTintsAndNormalizedDirections()
     {
-        Assert.Equal(new[] { "default", "soft", "warm" }, PreviewRenderSettings.Presets.Keys);
+        Assert.Equal(new[] { "default", "soft", "warm", "cloth" }, PreviewRenderSettings.Presets.Keys);
         var defaults = PreviewRenderSettings.Default;
         Assert.Equal("default", defaults.FindPreset());
         Assert.Null(PreviewRenderSettings.RestoreCustom(defaults, null));
@@ -60,14 +62,52 @@ public sealed class RendererTests
     }
 
     [Theory]
+    [InlineData(-12, 0)]
+    [InlineData(0, 0)]
+    [InlineData(49.5, 0.5)]
+    [InlineData(100, 1)]
+    [InlineData(111, 1)]
+    [InlineData(double.NaN, 1)]
+    public void ClothAmountBlendsTwoToneAndFabricInsteadOfSwitchingBackToClassic(double strength, float amount)
+    {
+        var cloth = (PreviewRenderSettings.Presets["cloth"] with { ClothStrength = strength }).Normalize();
+        Assert.Equal(amount, cloth.ToShaderClothAmount());
+        Assert.Equal(amount == 1 ? "cloth" : null, cloth.FindPreset());
+        var classic = PreviewRenderSettings.Presets["soft"] with { ClothStrength = strength };
+        Assert.Equal(-1f, classic.ToShaderClothAmount());
+        Assert.Equal("soft", classic.FindPreset());
+    }
+
+    [Fact]
+    public void ClothExposesOnlyItsOwnControlsAndSurvivesARawTextureRoundTrip()
+    {
+        var cloth = PreviewRenderSettings.Presets["cloth"];
+        Assert.True(cloth.ClothPreview);
+        Assert.Equal(100, cloth.ClothStrength);
+        Assert.Equal(0, cloth.Exposure);
+        Assert.Equal("cloth", (cloth with { Warmth = -25 }).FindPreset());
+        foreach (var field in new[] { "ambient", "keyLight", "warmth", "ambientWarmth", "keyWarmth", "keyAzimuth", "keyElevation", "exposure", "clothStrength" })
+        {
+            Assert.Equal(field is "clothStrength" or "exposure", cloth.IsFieldVisible(field));
+            Assert.Equal(field != "clothStrength", PreviewRenderSettings.Default.IsFieldVisible(field));
+        }
+        var manual = cloth with { ClothStrength = 50, Exposure = -0.3 };
+        var raw = manual with { TextureOnly = true };
+        var saved = new ViewerSettings { RenderPreview = raw, CustomRenderPreview = PreviewRenderSettings.RestoreCustom(raw, null) };
+        var convention = CamelCaseNamingConvention.Instance;
+        var yaml = new SerializerBuilder().WithNamingConvention(convention).Build().Serialize(saved);
+        var restored = new DeserializerBuilder().WithNamingConvention(convention).Build().Deserialize<ViewerSettings>(yaml);
+        Assert.Equal(raw, restored.RenderPreview);
+        Assert.Equal(manual, restored.RenderPreview.AsLighting());
+        Assert.Equal(manual, PreviewRenderSettings.RestoreCustom(PreviewRenderSettings.Presets["warm"], restored.CustomRenderPreview));
+    }
+
+    [Theory]
     [InlineData("VSMain", "vs_5_0")]
     [InlineData("PSMain", "ps_5_0")]
     public void CompilesTheEmbeddedPreviewShader(string entryPoint, string target)
     {
-        using var source = typeof(PreviewRenderer).Assembly.GetManifestResourceStream("SkyModel.Viewer.Rendering.Preview.hlsl");
-        Assert.NotNull(source);
-        using var reader = new StreamReader(source);
-        var bytecode = Compiler.Compile(reader.ReadToEnd(), entryPoint, "Preview.hlsl", target, ShaderFlags.EnableStrictness);
+        var bytecode = Compiler.Compile(PreviewRenderer.ReadShaderSource(), entryPoint, "Preview.hlsl", target, ShaderFlags.EnableStrictness);
         Assert.False(bytecode.IsEmpty);
     }
 

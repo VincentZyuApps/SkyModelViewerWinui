@@ -16,6 +16,8 @@ internal sealed record PreviewRenderSettings
     private static readonly Catalog Lighting = LoadCatalog();
 
     public bool TextureOnly { get; init; }
+    public bool ClothPreview { get; init; }
+    public double ClothStrength { get; init; } = DefaultValue("clothStrength");
     public double Ambient { get; init; } = DefaultValue("ambient");
     public double KeyLight { get; init; } = DefaultValue("keyLight");
     public double Exposure { get; init; } = DefaultValue("exposure");
@@ -27,12 +29,13 @@ internal sealed record PreviewRenderSettings
 
     internal static PreviewRenderSettings Default { get; } = new();
     internal static IReadOnlyDictionary<string, PreviewRenderSettings> Presets { get; } =
-        Lighting.Presets.ToDictionary(item => item.Key, item => ReadPreset(item.Value));
+        Lighting.Presets.ToDictionary(item => item.Key, item => ReadPreset(item.Key, item.Value));
 
     internal static RenderControl GetControl(string key) => Lighting.Controls[key];
 
     internal PreviewRenderSettings Normalize() => this with
     {
+        ClothStrength = NormalizeValue("clothStrength", ClothStrength),
         Ambient = NormalizeValue("ambient", Ambient),
         KeyLight = NormalizeValue("keyLight", KeyLight),
         Exposure = NormalizeValue("exposure", Exposure),
@@ -45,9 +48,16 @@ internal sealed record PreviewRenderSettings
 
     internal PreviewRenderSettings AsLighting() => this with { TextureOnly = false };
 
+    internal bool IsFieldVisible(string key) => ClothPreview ? key is "clothStrength" or "exposure" : key != "clothStrength";
+
     internal string? FindPreset()
     {
-        var settings = AsLighting();
+        if (ClothPreview)
+        {
+            var cloth = Presets["cloth"];
+            return Exposure == cloth.Exposure && ClothStrength == cloth.ClothStrength ? "cloth" : null;
+        }
+        var settings = AsLighting() with { ClothStrength = Default.ClothStrength };
         foreach (var (id, preset) in Presets)
         {
             if (preset == settings) return id;
@@ -59,6 +69,9 @@ internal sealed record PreviewRenderSettings
         saved?.Normalize().AsLighting() ?? (active.FindPreset() is null ? active.AsLighting() : null);
 
     internal Vector4 ToShaderLighting() => new((float)Ambient, (float)KeyLight, (float)Exposure, (float)(Warmth * Lighting.OverallWarmthScale));
+
+    // Negative selects classic lighting; zero still uses the experimental two-tone light field.
+    internal float ToShaderClothAmount() => ClothPreview ? (float)(ClothStrength / 100) : -1f;
 
     internal Vector4 ToShaderLightTints() => new(
         (float)(AmbientWarmth * Lighting.LightWarmthScale), (float)(KeyWarmth * Lighting.LightWarmthScale), 0, 0);
@@ -85,12 +98,17 @@ internal sealed record PreviewRenderSettings
         return Math.Round(Math.Clamp(value, control.Min, control.Max), digits, MidpointRounding.AwayFromZero);
     }
 
-    private static PreviewRenderSettings ReadPreset(Dictionary<string, double> values) => new()
+    private static PreviewRenderSettings ReadPreset(string id, Dictionary<string, double> values)
     {
-        Ambient = values["ambient"], KeyLight = values["keyLight"], Exposure = values["exposure"], Warmth = values["warmth"],
-        AmbientWarmth = values["ambientWarmth"], KeyWarmth = values["keyWarmth"],
-        KeyAzimuth = values["keyAzimuth"], KeyElevation = values["keyElevation"],
-    };
+        double Get(string key) => values.GetValueOrDefault(key, DefaultValue(key));
+        return new PreviewRenderSettings
+        {
+            ClothPreview = id == "cloth", ClothStrength = Get("clothStrength"),
+            Ambient = Get("ambient"), KeyLight = Get("keyLight"), Exposure = Get("exposure"), Warmth = Get("warmth"),
+            AmbientWarmth = Get("ambientWarmth"), KeyWarmth = Get("keyWarmth"),
+            KeyAzimuth = Get("keyAzimuth"), KeyElevation = Get("keyElevation"),
+        };
+    }
 
     private static Catalog LoadCatalog()
     {

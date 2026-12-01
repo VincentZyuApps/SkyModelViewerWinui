@@ -48,6 +48,12 @@ In WinUI, click **Choose Sky folder**. In the **Find Sky.exe** dialog, press `Al
 
 ![WinUI Find Sky.exe dialog with Sky.exe selected in the NetEase installation folder](docs/images/tutorial/exporer.find.sky-netease-cn.exe.png)
 
+## 🎛️ Preview cloth in either viewer
+
+Load a textured model, switch to **Texture**, then open **Render settings → Cloth (experimental)**. Set **Cloth softness** to **0%** to see just the warm key light and cool fill. At **100%**, shadows lift and soft highlights appear. Toggle **Raw texture (no lighting)** to compare without losing your softness or exposure settings.
+
+This changes only the preview, not your local assets, and does not reproduce the game's scene lighting. Choose Default, Soft light, or Warm light to return to the classic lighting.
+
 ## 🌐 WebUI: run locally or deploy statically
 
 The WebUI can run through the local Vite development server, or be built as a static site and deployed (for example, to GitHub Pages). The project does not ship a web bundle containing game models or textures; all models and textures are read from your local client.

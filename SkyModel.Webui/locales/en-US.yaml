@@ -133,12 +133,15 @@ render:
   preset_default: Default
   preset_soft: Soft light
   preset_warm: Warm light
+  preset_cloth: Cloth (experimental)
   preset_custom: Custom
   textureOnly: Raw texture (no lighting)
   rawHint: Showing the original texture colors. Turn this off to restore your settings, or choose a preset to switch back to lighting.
   ambient: Ambient light
   keyLight: Key light
   exposure: Exposure (EV)
+  clothStrength: Cloth softness (%)
+  clothHint: 0% uses two-tone lighting only. 100% adds full shadow scattering and soft highlights. This approximates cloth, not the in-game material.
   warmth: Overall warmth
   advanced: Advanced lighting
   ambientWarmth: Ambient warmth

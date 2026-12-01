@@ -49,6 +49,7 @@ public sealed partial class MainWindow
         AutomationProperties.SetLabeledBy(RenderTextureOnly, RenderTextureOnlyLabel);
         AddRenderField(RenderSettingsFields, "ambient", s => s.Ambient, (s, v) => s with { Ambient = v });
         AddRenderField(RenderSettingsFields, "keyLight", s => s.KeyLight, (s, v) => s with { KeyLight = v });
+        AddRenderField(RenderSettingsFields, "clothStrength", s => s.ClothStrength, (s, v) => s with { ClothStrength = v });
         AddRenderField(RenderSettingsFields, "exposure", s => s.Exposure, (s, v) => s with { Exposure = v });
         AddRenderField(RenderSettingsFields, "warmth", s => s.Warmth, (s, v) => s with { Warmth = v });
         AddRenderField(RenderAdvancedFields, "ambientWarmth", s => s.AmbientWarmth, (s, v) => s with { AmbientWarmth = v });
@@ -91,6 +92,7 @@ public sealed partial class MainWindow
         ViewerLocale.SetKey(button, "render.preset_" + id);
         Grid.SetRow(button, row);
         Grid.SetColumn(button, column);
+        if (id == "custom" && column == 0) Grid.SetColumnSpan(button, 2);
         RenderPresetsGrid.Children.Add(button);
         _renderPresetButtons.Add(id, button);
         button.Click += (_, _) => ApplyRenderPreset(id);
@@ -127,6 +129,7 @@ public sealed partial class MainWindow
         string FormatValue() => get(_settings.RenderPreview).ToString("0.##", CultureInfo.CurrentCulture);
         _syncRenderFields.Add(() =>
         {
+            row.Visibility = _settings.RenderPreview.IsFieldVisible(key) ? Visibility.Visible : Visibility.Collapsed;
             slider.Value = get(_settings.RenderPreview);
             input.Text = FormatValue();
             slider.IsEnabled = input.IsEnabled = !_settings.RenderPreview.TextureOnly;
@@ -161,6 +164,8 @@ public sealed partial class MainWindow
         _syncingRenderSettings = true;
         RenderTextureOnly.IsOn = _settings.RenderPreview.TextureOnly;
         RenderRawHint.Visibility = RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        RenderClothHint.Visibility = _settings.RenderPreview.ClothPreview && !RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        RenderAdvancedGroup.Visibility = _settings.RenderPreview.ClothPreview ? Visibility.Collapsed : Visibility.Visible;
         foreach (var field in _syncRenderFields) field();
         _syncingRenderSettings = false;
         SyncRenderPresets();
