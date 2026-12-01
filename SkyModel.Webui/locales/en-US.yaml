@@ -168,9 +168,9 @@ native:
   sampler: Sampling
   device: Rendering device
   ready: Ready
-  copyPath: Copy absolute path
+  copyPath: 📋 Copy absolute path
   pathCopied: Copied the absolute install path
-  openFolder: Open in File Explorer
+  openFolder: 📂 Open in File Explorer
   fontTip: Switch between the design font and the system font
   themeTip: Switch interface theme
   pending: Working

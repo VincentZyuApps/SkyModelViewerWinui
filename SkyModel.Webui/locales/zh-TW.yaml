@@ -168,9 +168,9 @@ native:
   sampler: 取樣
   device: 算繪裝置
   ready: 就緒
-  copyPath: 複製絕對路徑
+  copyPath: 📋 複製絕對路徑
   pathCopied: 已複製安裝目錄絕對路徑
-  openFolder: 在檔案總管中開啟
+  openFolder: 📂 在檔案總管中開啟
   fontTip: 在設計字型與系統字型之間切換
   themeTip: 切換介面佈景主題
   pending: 處理中

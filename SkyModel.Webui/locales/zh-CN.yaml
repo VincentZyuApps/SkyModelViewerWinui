@@ -168,9 +168,9 @@ native:
   sampler: 采样
   device: 渲染设备
   ready: 就绪
-  copyPath: 复制绝对路径
+  copyPath: 📋 复制绝对路径
   pathCopied: 已复制安装目录绝对路径
-  openFolder: 在资源管理器中打开
+  openFolder: 📂 在资源管理器中打开
   fontTip: 在设计字体与系统字体之间切换
   themeTip: 切换界面主题
   pending: 正在处理
