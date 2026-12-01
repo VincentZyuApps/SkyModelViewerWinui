@@ -20,7 +20,9 @@ Thank you to the original author for open-sourcing this Sky model viewer.
 
 > **About the fork relationship**: this repository is maintained independently. Leaving the upstream fork network keeps repository search, collaborator display, and contribution history clear; the upstream source and credit remain in this section.
 
-## Find the Sky installation folder
+<a id="find-the-sky-installation-folder"></a>
+
+## 📂 Find the Sky installation folder
 
 Both the WebUI and WinUI app read your local copy of *Sky: Children of the Light*. Open the folder for your client:
 
@@ -33,6 +35,18 @@ Both the WebUI and WinUI app read your local copy of *Sky: Children of the Light
 ![NetEase launcher: select Sky, open the lower-right menu, and choose View files](docs/images/tutorial/locate.sky-netease-cn.file.path.png)
 
 When File Explorer opens, press `Alt+D` to select the full path in the address bar, then `Ctrl+C` to copy it. Copy **the folder containing `Sky.exe`**, not the executable itself or the `data` or `pak` subfolder.
+
+### 🪟 Select `Sky.exe` in WinUI
+
+In WinUI, click **Choose Sky folder**. In the **Find Sky.exe** dialog, press `Alt+D` to select the address bar, press `Ctrl+V` to paste the path you just copied, then press `Enter` to go there.
+
+**Steam (global):** Select `Sky.exe` in the `Sky Children of the Light` installation folder and click **Open**.
+
+![WinUI Find Sky.exe dialog with Sky.exe selected in the Steam installation folder](docs/images/tutorial/exporer.find.sky-tgc-global.exe.png)
+
+**NetEase (China):** Select `Sky.exe` in the NetEase client's `sky` installation folder and click **Open**.
+
+![WinUI Find Sky.exe dialog with Sky.exe selected in the NetEase installation folder](docs/images/tutorial/exporer.find.sky-netease-cn.exe.png)
 
 ## 🌐 WebUI: run locally or deploy statically
 
@@ -62,7 +76,9 @@ The WebUI provides white, color, wireframe, three-column horizontal, and three-r
 
 Local icons: Steam clients extract warm item icons from `UIPackedAtlas.lua` and `UIPackedAtlas*.ktx`; NetEase clients parse the same mapping from `UIPackedAtlas.lua.luac` inside the pak. Both read only local files and do not depend on a remote icon service.
 
-### GitHub Pages
+<a id="github-pages"></a>
+
+### 🚀 GitHub Pages
 
 Online entry: <https://vincentzyuapps.github.io/SkyModelViewerWinuiAndWebui/>
 
@@ -106,19 +122,6 @@ File logs rotate at 10 MiB and retain only the newest five files. Configure thei
 2. **Installer:** Run `SkyModelViewer-<version>-win-x64-setup.exe`. You can choose an empty, writable folder on first install without administrator rights. Launch from the Start menu, or opt into a desktop shortcut on the final setup page. Later installers reuse the original directory and preserve `settings.yaml` and logs.
 3. **Portable:** Alternatively, download `SkyModelViewer-<version>-win-x64.zip`, extract the complete archive, and run `SkyModel.Viewer.exe`. Setup does not scan for or take over extracted copies. GitHub shows the digest for both files on the Release page.
 4. Click **Choose Sky folder**. In the **Find Sky.exe** dialog, press `Alt+D` and use `Ctrl+V` to paste the [copied installation path](#find-the-sky-installation-folder) into the address bar. Press `Enter` to go there, then select `Sky.exe` and click **Open**. The app starts indexing automatically.
-
-<details>
-<summary>See the Find Sky.exe dialog for Steam and NetEase</summary>
-
-**Steam (global):** Select `Sky.exe` in the `Sky Children of the Light` installation folder and click **Open**.
-
-![WinUI Find Sky.exe dialog with Sky.exe selected in the Steam installation folder](docs/images/tutorial/exporer.find.sky-tgc-global.exe.png)
-
-**NetEase (China):** Select `Sky.exe` in the NetEase client's `sky` installation folder and click **Open**.
-
-![WinUI Find Sky.exe dialog with Sky.exe selected in the NetEase installation folder](docs/images/tutorial/exporer.find.sky-netease-cn.exe.png)
-
-</details>
 
 The WinUI app stores the Sky path and the System, Light, or Dark theme preference in `settings.yaml` beside the executable. It defaults to System on first run and creates the file automatically when it is missing.
 

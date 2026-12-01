@@ -20,7 +20,9 @@ Sky Model Viewer 用于在本机索引并预览《Sky: Children of the Light》�
 
 > **关于 Fork 关系**：本仓库独立维护。解除与上游的 fork 关系，是为了让仓库搜索、协作者展示和贡献记录更清晰；上游来源与感谢仍保留在上方。
 
-## 查找 Sky 安装目录
+<a id="查找-sky-安装目录"></a>
+
+## 📂 查找 Sky 安装目录
 
 WebUI 和 WinUI 都需要读取本机的《光·遇》安装目录。按你使用的客户端打开对应的文件夹：
 
@@ -33,6 +35,18 @@ WebUI 和 WinUI 都需要读取本机的《光·遇》安装目录。按你使�
 ![网易发烧游戏中选中光·遇，点击右下角菜单 → 查看文件](docs/images/tutorial/locate.sky-netease-cn.file.path.png)
 
 文件资源管理器打开后，按 `Alt+D` 选中地址栏里的完整路径，再按 `Ctrl+C` 复制。复制的是 **`Sky.exe` 所在的文件夹**，不是 `Sky.exe` 本身，也不是 `data` 或 `pak` 子目录。
+
+### 🪟 在 WinUI 中选择 `Sky.exe`
+
+在 WinUI 中点击 **选择 Sky 安装目录**。在「寻找 Sky.exe」窗口中按 `Alt+D` 选中地址栏，按 `Ctrl+V` 粘贴刚复制的路径，再按 `Enter` 跳转。
+
+**Steam 国际服**：在 `Sky Children of the Light` 安装目录中选中 `Sky.exe`，点击 **打开**。
+
+![WinUI 寻找 Sky.exe 弹窗：在 Steam 国际服安装目录中选中文件并点击打开](docs/images/tutorial/exporer.find.sky-tgc-global.exe.png)
+
+**网易国服**：在网易客户端的 `sky` 安装目录中选中 `Sky.exe`，点击 **打开**。
+
+![WinUI 寻找 Sky.exe 弹窗：在网易国服安装目录中选中文件并点击打开](docs/images/tutorial/exporer.find.sky-netease-cn.exe.png)
 
 ## 🌐 WebUI：本机运行或静态部署
 
@@ -62,7 +76,9 @@ WebUI 提供白模、颜色、线框、三栏左右和三栏上下五种视图�
 
 本地图标：Steam 客户端从 `UIPackedAtlas.lua` 与 `UIPackedAtlas*.ktx` 提取暖色物品图标；网易国服从 pak 内 `UIPackedAtlas.lua.luac` 解析同款图标映射。二者都只读取本机资源，不依赖远程图标服务。
 
-### GitHub Pages
+<a id="github-pages"></a>
+
+### 🚀 GitHub Pages
 
 在线入口：<https://vincentzyuapps.github.io/SkyModelViewerWinuiAndWebui/>
 
@@ -106,19 +122,6 @@ npm run dev -- --debug-console-log --debug-file-log --console-log-level=debug --
 2. **安装版**：运行 `SkyModelViewer-<版本>-win-x64-setup.exe`。首次可选择当前用户可写的空目录，无需管理员权限；安装完成页可勾选创建桌面快捷方式，也可从开始菜单启动。后续安装包自动找到原目录并覆盖升级，保留 `settings.yaml` 和日志。
 3. **便携版**：也可以下载 `SkyModelViewer-<版本>-win-x64.zip`，完整解压后运行 `SkyModel.Viewer.exe`。安装器不会扫描或接管手动解压的目录。两种文件的摘要可在 Release 页面查看。
 4. 在应用中点击 **选择 Sky 安装目录**。在「寻找 Sky.exe」窗口中按 `Alt+D`，用 `Ctrl+V` 把[复制好的安装路径](#查找-sky-安装目录)粘贴到地址栏，按 `Enter` 跳转。选中 `Sky.exe` 并点击 **打开**，应用会自动开始索引。
-
-<details>
-<summary>查看「寻找 Sky.exe」窗口示例（Steam 国际服 / 网易国服）</summary>
-
-**Steam 国际服**：在 `Sky Children of the Light` 安装目录中选中 `Sky.exe`，点击 **打开**。
-
-![WinUI 寻找 Sky.exe 弹窗：在 Steam 国际服安装目录中选中文件并点击打开](docs/images/tutorial/exporer.find.sky-tgc-global.exe.png)
-
-**网易国服**：在网易客户端的 `sky` 安装目录中选中 `Sky.exe`，点击 **打开**。
-
-![WinUI 寻找 Sky.exe 弹窗：在网易国服安装目录中选中文件并点击打开](docs/images/tutorial/exporer.find.sky-netease-cn.exe.png)
-
-</details>
 
 WinUI 应用会把 Sky 路径和 `跟随系统`、`浅色模式`、`深色模式`主题设置保存到可执行文件同级的 `settings.yaml`；首次运行且文件不存在时默认使用 `跟随系统` 并自动创建。
 
