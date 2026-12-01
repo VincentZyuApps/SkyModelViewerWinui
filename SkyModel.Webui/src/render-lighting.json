@@ -19,7 +19,7 @@
       "ambientWarmth": 0, "keyWarmth": 0, "keyAzimuth": 40.3, "keyElevation": 46
     },
     "warm": {
-      "ambient": 0.62, "keyLight": 0.38, "exposure": 0.05, "warmth": 10,
+      "ambient": 0.80, "keyLight": 0.20, "exposure": 0.05, "warmth": 10,
       "ambientWarmth": -20, "keyWarmth": 75, "keyAzimuth": 40.3, "keyElevation": 32
     }
   },
