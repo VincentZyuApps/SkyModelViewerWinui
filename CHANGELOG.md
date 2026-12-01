@@ -6,6 +6,7 @@ This log records user-facing changes. Changes not yet in a release are listed un
 
 ## 🧵 未发布 / Unreleased
 
+- WinUI「设计字体」现在也覆盖搜索框、分页、滚动后出现的列表项、渲染设置和弹出菜单；切回系统字体立即生效，图标仍用原来的字形。 / The WinUI design-font toggle now covers inputs, pagination, virtualized items, render settings and flyouts. Switching back to the system font is immediate and preserves icon glyphs.
 - 双端光照预设精简为第一行「默认」「服装质感（实验）」、第二行「自定义」。旧柔光、暖光和自定义参数升级后仍保留原来的外观。 / Both viewers now show Default and Cloth on the first row, with Custom on its own row. Saved soft, warm and custom lighting keep their appearance.
 - 「服装质感」新增 **逆光透射**：选择预设时从 35% 开始；设为 0% 即可对照无逆光的布料。仅影响已核对的薄布区域，不改变衣服的不透明度。 / Cloth now includes **Backlight transmission**. The preset starts at 35%; set it to 0% to compare without backlighting. Only verified fabric regions are affected, and opacity is unchanged.
 

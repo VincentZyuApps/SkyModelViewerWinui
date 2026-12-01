@@ -861,6 +861,7 @@
         </Grid>
 
         <InfoBar x:Name="OperationNotificationBar"
+                 FontFamily="{ThemeResource ContentControlThemeFontFamily}"
                  Grid.RowSpan="3"
                  Margin="0,60,16,0"
                  HorizontalAlignment="Right"
@@ -878,6 +879,7 @@
         </InfoBar>
 
         <InfoBar x:Name="StatusBar"
+                 FontFamily="{ThemeResource ContentControlThemeFontFamily}"
                  Grid.Row="2"
                  Margin="16,0,16,12"
                  IsOpen="True"

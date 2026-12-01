@@ -4,6 +4,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
@@ -80,6 +81,7 @@ public sealed partial class MainWindow
         foreach (var (id, label) in Languages)
         {
             var item = new RadioMenuFlyoutItem { Text = label, GroupName = "ViewerLanguage", IsChecked = id == ViewerLocale.Current };
+            item.SetBinding(Control.FontFamilyProperty, new Binding { Source = LanguageButton, Path = new PropertyPath(nameof(Control.FontFamily)) });
             item.Click += (_, _) =>
             {
                 Select(id);
@@ -98,7 +100,7 @@ public sealed partial class MainWindow
         UpdateClientBadge();
         UpdateInstallStatus();
         UpdateThemeLabel();
-        FontButtonText.Text = T(_designFont ? "shared.designFont" : "shared.systemFont");
+        UpdateFontLabel();
         RefreshInteractionState();
         RefreshLocalizedState();
     }
