@@ -22,7 +22,7 @@ internal sealed record PreviewRenderSettings
     // Read beta.1's bool independently of YAML key order. Normalize drops it before saving.
     [YamlMember(Alias = "clothPreview", DefaultValuesHandling = DefaultValuesHandling.OmitDefaults)]
     public bool LegacyClothPreview { get; init; }
-    internal string Mode => StoredMode is "classic" or "cloth" or "backlight" ? StoredMode : LegacyClothPreview ? "cloth" : "classic";
+    internal bool UsesCloth => StoredMode == "fabric";
     public double ClothStrength { get; init; } = DefaultValue("clothStrength");
     public double Transmission { get; init; } = DefaultValue("transmission");
     public double Ambient { get; init; } = DefaultValue("ambient");
@@ -40,41 +40,47 @@ internal sealed record PreviewRenderSettings
 
     internal static RenderControl GetControl(string key) => Lighting.Controls[key];
 
-    internal PreviewRenderSettings Normalize() => this with
+    internal PreviewRenderSettings Normalize()
     {
-        StoredMode = Mode == "classic" ? null : Mode,
-        LegacyClothPreview = false,
-        ClothStrength = NormalizeValue("clothStrength", ClothStrength),
-        Transmission = NormalizeValue("transmission", Transmission),
-        Ambient = NormalizeValue("ambient", Ambient),
-        KeyLight = NormalizeValue("keyLight", KeyLight),
-        Exposure = NormalizeValue("exposure", Exposure),
-        Warmth = NormalizeValue("warmth", Warmth),
-        AmbientWarmth = NormalizeValue("ambientWarmth", AmbientWarmth),
-        KeyWarmth = NormalizeValue("keyWarmth", KeyWarmth),
-        KeyAzimuth = NormalizeValue("keyAzimuth", KeyAzimuth),
-        KeyElevation = NormalizeValue("keyElevation", KeyElevation),
-    };
+        var source = StoredMode is "fabric" or "cloth" or "backlight" or "classic"
+            ? StoredMode : LegacyClothPreview ? "cloth" : "classic";
+        return this with
+        {
+            StoredMode = source == "classic" ? null : "fabric",
+            LegacyClothPreview = false,
+            ClothStrength = NormalizeValue("clothStrength", ClothStrength),
+            // The old cloth shader ignored any saved transmission. Keep that appearance on upgrade.
+            Transmission = source == "cloth" ? 0 : NormalizeValue("transmission", Transmission),
+            Ambient = NormalizeValue("ambient", Ambient),
+            KeyLight = NormalizeValue("keyLight", KeyLight),
+            Exposure = NormalizeValue("exposure", Exposure),
+            Warmth = NormalizeValue("warmth", Warmth),
+            AmbientWarmth = NormalizeValue("ambientWarmth", AmbientWarmth),
+            KeyWarmth = NormalizeValue("keyWarmth", KeyWarmth),
+            KeyAzimuth = NormalizeValue("keyAzimuth", KeyAzimuth),
+            KeyElevation = NormalizeValue("keyElevation", KeyElevation),
+        };
+    }
 
     internal PreviewRenderSettings AsLighting() => this with { TextureOnly = false };
 
-    internal bool IsFieldVisible(string key) => key == "transmission" ? Mode == "backlight"
-        : Mode == "classic" ? key != "clothStrength" : key is "clothStrength" or "exposure";
+    internal bool IsFieldVisible(string key) => key switch
+    {
+        "exposure" => true,
+        "clothStrength" or "transmission" => UsesCloth,
+        _ => !UsesCloth,
+    };
 
     internal string? FindPreset()
     {
-        if (Mode is "cloth" or "backlight")
+        if (UsesCloth)
         {
-            var preset = Presets[Mode];
+            var preset = Presets["cloth"];
             return Exposure == preset.Exposure && ClothStrength == preset.ClothStrength
-                && (Mode != "backlight" || Transmission == preset.Transmission) ? Mode : null;
+                && Transmission == preset.Transmission ? "cloth" : null;
         }
-        var settings = AsLighting() with { StoredMode = null, LegacyClothPreview = false, ClothStrength = Default.ClothStrength, Transmission = Default.Transmission };
-        foreach (var (id, preset) in Presets)
-        {
-            if (preset == settings) return id;
-        }
-        return null;
+        var classic = AsLighting() with { ClothStrength = Default.ClothStrength, Transmission = Default.Transmission };
+        return classic == Default ? "default" : null;
     }
 
     internal static PreviewRenderSettings? RestoreCustom(PreviewRenderSettings active, PreviewRenderSettings? saved) =>
@@ -83,8 +89,8 @@ internal sealed record PreviewRenderSettings
     internal Vector4 ToShaderLighting() => new((float)Ambient, (float)KeyLight, (float)Exposure, (float)(Warmth * Lighting.OverallWarmthScale));
 
     // Negative selects classic lighting; zero still uses the experimental two-tone light field.
-    internal float ToShaderClothAmount() => Mode == "classic" ? -1f : (float)(ClothStrength / 100);
-    internal float ToShaderTransmission() => Mode == "backlight" && !TextureOnly ? (float)(Transmission / 100) : 0f;
+    internal float ToShaderClothAmount() => UsesCloth ? (float)(ClothStrength / 100) : -1f;
+    internal float ToShaderTransmission() => UsesCloth && !TextureOnly ? (float)(Transmission / 100) : 0f;
 
     internal Vector4 ToShaderLightTints() => new(
         (float)(AmbientWarmth * Lighting.LightWarmthScale), (float)(KeyWarmth * Lighting.LightWarmthScale), 0, 0);
@@ -116,7 +122,7 @@ internal sealed record PreviewRenderSettings
         double Get(string key) => values.GetValueOrDefault(key, DefaultValue(key));
         return new PreviewRenderSettings
         {
-            StoredMode = id is "cloth" or "backlight" ? id : null, ClothStrength = Get("clothStrength"), Transmission = Get("transmission"),
+            StoredMode = id == "cloth" ? "fabric" : null, ClothStrength = Get("clothStrength"), Transmission = Get("transmission"),
             Ambient = Get("ambient"), KeyLight = Get("keyLight"), Exposure = Get("exposure"), Warmth = Get("warmth"),
             AmbientWarmth = Get("ambientWarmth"), KeyWarmth = Get("keyWarmth"),
             KeyAzimuth = Get("keyAzimuth"), KeyElevation = Get("keyElevation"),

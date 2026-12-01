@@ -6,7 +6,8 @@ This log records user-facing changes. Changes not yet in a release are listed un
 
 ## 🧵 未发布 / Unreleased
 
-- 双端新增「薄布逆光（实验）」：已核对的服装区域可调 0–100% 逆光透射，初始 35%；0% 或没有可用分区时保留原服装着色，不改变衣服的不透明度。 / Both viewers add adjustable backlit cloth for verified fabric regions. Zero transmission and unsupported materials preserve the original cloth shading; opacity is unchanged.
+- 双端光照预设精简为第一行「默认」「服装质感（实验）」、第二行「自定义」。旧柔光、暖光和自定义参数升级后仍保留原来的外观。 / Both viewers now show Default and Cloth on the first row, with Custom on its own row. Saved soft, warm and custom lighting keep their appearance.
+- 「服装质感」新增 **逆光透射**：选择预设时从 35% 开始；设为 0% 即可对照无逆光的布料。仅影响已核对的薄布区域，不改变衣服的不透明度。 / Cloth now includes **Backlight transmission**. The preset starts at 35%; set it to 0% to compare without backlighting. Only verified fabric regions are affected, and opacity is unchanged.
 
 ## [0.5.0-beta.1] - 2026-12-02
 

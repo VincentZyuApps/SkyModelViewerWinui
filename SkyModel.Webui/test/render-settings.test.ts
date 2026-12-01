@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Box3, DataTexture, Vector3 } from 'three'
 import { createTexturePreview } from '../src/render-preview'
+import catalog from '../src/render-lighting.json'
 import { editRenderParameter, findBuiltInPreset, normalizeRenderSettings, restoreRenderPreferences, selectRenderPreset, visibleRenderParameter } from '../src/render-settings'
 
 describe('render settings', () => {
@@ -16,23 +17,32 @@ describe('render settings', () => {
     const legacy = restoreRenderPreferences({ textureOnly: true, warmth: -25 })
     expect(legacy.settings).toMatchObject({ textureOnly: true, warmth: -25, keyElevation: 46, mode: 'classic', clothStrength: 100 })
     expect(legacy.custom).toEqual({ ...legacy.settings, textureOnly: false })
-    const preset = selectRenderPreset(legacy, 'soft')
+    const preset = selectRenderPreset(legacy, 'default')
     expect(preset.settings.textureOnly).toBe(false)
-    expect(findBuiltInPreset(preset.settings)).toBe('soft')
+    expect(findBuiltInPreset(preset.settings)).toBe('default')
     expect(selectRenderPreset(preset, 'custom').settings).toEqual(legacy.custom)
   })
 
   it('preserves the last manual settings through preset changes, reset and storage reload', () => {
     const initial = restoreRenderPreferences(null)
     expect(selectRenderPreset(initial, 'custom')).toBe(initial)
-    const warm = selectRenderPreset(initial, 'warm')
-    const edited = editRenderParameter(warm, 'keyElevation', 54.87)
+    const edited = editRenderParameter(initial, 'keyElevation', 54.87)
     expect(edited.settings.keyElevation).toBe(54.9)
     expect(findBuiltInPreset(edited.settings)).toBeUndefined()
     const reset = selectRenderPreset(edited, 'default')
     expect(reset.settings).toEqual(initial.settings)
     const reopened = restoreRenderPreferences(JSON.parse(JSON.stringify({ ...reset.settings, custom: reset.custom })))
     expect(selectRenderPreset(reopened, 'custom').settings).toEqual(edited.settings)
+  })
+
+  it.each([
+    ['soft', { ambient: 0.88, keyLight: 0.12, exposure: 0, warmth: 10 }],
+    ['warm', { ambient: 0.80, keyLight: 0.20, exposure: 0.05, warmth: 10, ambientWarmth: -20, keyWarmth: 75, keyElevation: 32 }],
+  ] as const)('restores former %s lighting by value rather than substituting Default', (_, values) => {
+    const old = restoreRenderPreferences({ mode: 'classic', ...values, textureOnly: true })
+    expect(old.settings).toMatchObject({ ...values, textureOnly: true, mode: 'classic' })
+    expect(findBuiltInPreset(old.settings)).toBeUndefined()
+    expect(selectRenderPreset(selectRenderPreset(old, 'cloth'), 'custom').settings).toEqual({ ...old.settings, textureOnly: false })
   })
 
   it('updates existing texture materials in place across viewports without replacing the texture', () => {
@@ -59,21 +69,22 @@ describe('render settings', () => {
   })
 
   it('only exposes controls used by the active lighting and recalls custom cloth settings after a raw/preset change', () => {
+    expect(Object.keys(catalog.presets)).toEqual(['default', 'cloth'])
     const cloth = selectRenderPreset(restoreRenderPreferences(null), 'cloth')
-    expect(cloth.settings).toMatchObject({ mode: 'cloth', clothStrength: 100, exposure: 0 })
+    expect(cloth.settings).toMatchObject({ mode: 'fabric', clothStrength: 100, transmission: 35, exposure: 0 })
     expect(findBuiltInPreset({ ...cloth.settings, warmth: -25 })).toBe('cloth') // hidden in cloth mode
-    const classic = selectRenderPreset(cloth, 'soft')
-    expect(findBuiltInPreset({ ...classic.settings, clothStrength: 42 })).toBe('soft')
-    for (const key of ['ambient', 'keyLight', 'warmth', 'ambientWarmth', 'keyWarmth', 'keyAzimuth', 'keyElevation', 'exposure', 'clothStrength'] as const) {
-      expect(visibleRenderParameter(cloth.settings, key)).toBe(key === 'clothStrength' || key === 'exposure')
-      expect(visibleRenderParameter(classic.settings, key)).toBe(key !== 'clothStrength')
+    const classic = selectRenderPreset(cloth, 'default')
+    expect(findBuiltInPreset({ ...classic.settings, clothStrength: 42, transmission: 87 })).toBe('default')
+    for (const key of Object.keys(catalog.controls) as (keyof typeof catalog.controls)[]) {
+      expect(visibleRenderParameter(cloth.settings, key)).toBe(['clothStrength', 'transmission', 'exposure'].includes(key))
+      expect(visibleRenderParameter(classic.settings, key)).toBe(!['clothStrength', 'transmission'].includes(key))
     }
     const manual = editRenderParameter(editRenderParameter(cloth, 'clothStrength', 49.5), 'exposure', -0.3)
     expect(manual.settings.clothStrength).toBe(50)
     expect(findBuiltInPreset(manual.settings)).toBeUndefined()
     const raw = restoreRenderPreferences(JSON.parse(JSON.stringify({ ...manual.settings, textureOnly: true, custom: manual.custom })))
     expect(raw.settings).toEqual({ ...manual.settings, textureOnly: true })
-    expect(selectRenderPreset(selectRenderPreset(raw, 'warm'), 'custom').settings).toEqual(manual.settings)
+    expect(selectRenderPreset(selectRenderPreset(raw, 'default'), 'custom').settings).toEqual(manual.settings)
     expect(normalizeRenderSettings({ clothStrength: -1 }).clothStrength).toBe(0)
     expect(normalizeRenderSettings({ clothStrength: 120 }).clothStrength).toBe(100)
     expect(normalizeRenderSettings({ clothStrength: NaN }).clothStrength).toBe(100)
@@ -107,15 +118,25 @@ describe('render settings', () => {
     materials.forEach(material => material.dispose()); texture.dispose()
   })
 
-  it('keeps a zero-strength backlight distinct from old cloth through raw, reset and reload', () => {
-    const old = restoreRenderPreferences({ clothPreview: true, clothStrength: 68, exposure: 0 })
+  it.each([
+    [{ clothPreview: true }, 0],
+    [{ mode: 'cloth', transmission: 80 }, 0], // hidden and unused by the old cloth shader
+    [{ mode: 'backlight', transmission: 0 }, 0],
+    [{ mode: 'backlight', transmission: 35 }, 35],
+    [{ mode: 'backlight', transmission: 72 }, 72],
+  ] as const)('migrates active and saved cloth independently without changing transmission: %o', (legacy, expected) => {
     expect(normalizeRenderSettings({ mode: 'classic', clothPreview: true }).mode).toBe('classic')
-    expect(old.settings).toMatchObject({ mode: 'cloth', transmission: 0, clothStrength: 68 })
-    expect(visibleRenderParameter(old.settings, 'transmission')).toBe(false)
-    const preset = selectRenderPreset(old, 'backlight')
-    expect(preset.settings).toMatchObject({ mode: 'backlight', transmission: 35, clothStrength: 100, exposure: 0 })
-    expect(findBuiltInPreset(preset.settings)).toBe('backlight')
-    expect(visibleRenderParameter(selectRenderPreset(old, 'soft').settings, 'transmission')).toBe(false)
+    const old = restoreRenderPreferences({ ...legacy, clothStrength: 68, exposure: -0.2, textureOnly: true,
+      custom: { ...legacy, clothStrength: 40, exposure: 0.1, textureOnly: true } })
+    expect(old.settings).toMatchObject({ mode: 'fabric', transmission: expected, clothStrength: 68, exposure: -0.2, textureOnly: true })
+    expect(old.custom).toMatchObject({ mode: 'fabric', transmission: expected, clothStrength: 40, exposure: 0.1, textureOnly: false })
+    expect(visibleRenderParameter(old.settings, 'transmission')).toBe(true)
+    expect(restoreRenderPreferences({ ...old.settings, custom: old.custom })).toEqual(old)
+  })
+
+  it('keeps the same transmission slider at zero, through raw, reset and reload and back to 35%', () => {
+    const preset = selectRenderPreset(restoreRenderPreferences(null), 'cloth')
+    expect(findBuiltInPreset(preset.settings)).toBe('cloth')
     const manual = editRenderParameter(preset, 'transmission', -1)
     expect(manual.settings.transmission).toBe(0)
     expect(visibleRenderParameter(manual.settings, 'transmission')).toBe(true)
@@ -123,7 +144,8 @@ describe('render settings', () => {
     const raw = restoreRenderPreferences(JSON.parse(JSON.stringify({ ...manual.settings, textureOnly: true, custom: manual.custom })))
     const restored = selectRenderPreset(selectRenderPreset(raw, 'default'), 'custom')
     expect(restored.settings).toEqual(manual.settings)
-    expect(selectRenderPreset(restored, 'backlight').settings.transmission).toBe(35)
+    expect(findBuiltInPreset(editRenderParameter(restored, 'transmission', 35).settings)).toBe('cloth')
+    expect(selectRenderPreset(restored, 'cloth').settings.transmission).toBe(35)
     expect(editRenderParameter(preset, 'transmission', 120).settings.transmission).toBe(100)
   })
 
@@ -132,8 +154,10 @@ describe('render settings', () => {
     const region = { texture: mask, profile: { outfit: '', maskTex: '', diffuseTex: '', channel: 2, maxUvV: 1 } }
     const supported = preview.material(texture, region), unsupported = preview.material(texture)
     const state = restoreRenderPreferences(null)
-    for (const [id, raw, expected] of [['backlight', false, 0.35], ['backlight', true, 0], ['cloth', false, 0], ['warm', false, 0]] as const) {
-      preview.apply({ ...selectRenderPreset(state, id).settings, textureOnly: raw })
+    const cloth = selectRenderPreset(state, 'cloth').settings
+    for (const [settings, expected] of [[cloth, 0.35], [{ ...cloth, textureOnly: true }, 0], [normalizeRenderSettings({ mode: 'cloth' }), 0],
+      [{ ...state.settings, transmission: 35 }, 0]] as const) {
+      preview.apply(settings)
       expect(supported.uniforms.transmission!.value).toBe(expected)
       expect(supported.uniforms.regionTexture!.value).toBe(mask)
       expect(supported.uniforms.regionSlot!.value.toArray()).toEqual([2, 1])

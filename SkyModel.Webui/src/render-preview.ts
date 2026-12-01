@@ -25,8 +25,8 @@ export function createTexturePreview() {
       keyDirection.value.set(horizontal * Math.sin(azimuth), Math.sin(elevation), horizontal * Math.cos(azimuth))
     }
     textureOnly.value = settings.textureOnly
-    clothAmount.value = settings.mode === 'cloth' || settings.mode === 'backlight' ? settings.clothStrength / 100 : -1
-    transmission.value = settings.mode === 'backlight' && !settings.textureOnly ? settings.transmission / 100 : 0
+    clothAmount.value = settings.mode === 'fabric' ? settings.clothStrength / 100 : -1
+    transmission.value = settings.mode === 'fabric' && !settings.textureOnly ? settings.transmission / 100 : 0
   }
   apply(normalizeRenderSettings(null))
   return {

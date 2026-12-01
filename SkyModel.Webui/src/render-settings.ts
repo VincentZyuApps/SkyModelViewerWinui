@@ -3,7 +3,7 @@ import catalog from './render-lighting.json'
 type Parameter = keyof typeof catalog.controls
 type BuiltInPreset = keyof typeof catalog.presets
 type Preset = BuiltInPreset | 'custom'
-type LightingMode = 'classic' | 'cloth' | 'backlight'
+type LightingMode = 'classic' | 'fabric'
 export type RenderSettings = Record<Parameter, number> & { textureOnly: boolean; mode: LightingMode }
 type RenderPreferences = { settings: RenderSettings; custom: RenderSettings | null }
 const storageKey = 'sky-model-viewer-render-settings-v1'
@@ -13,8 +13,9 @@ const advanced = new Set<Parameter>(['ambientWarmth', 'keyWarmth', 'keyAzimuth',
 
 export function normalizeRenderSettings(value: unknown): RenderSettings {
   const input = asObject(value)
-  const mode = input.mode === 'cloth' || input.mode === 'backlight' || input.mode === 'classic'
+  const source = input.mode === 'fabric' || input.mode === 'cloth' || input.mode === 'backlight' || input.mode === 'classic'
     ? input.mode : input.clothPreview === true ? 'cloth' : 'classic'
+  const mode = source === 'classic' ? 'classic' : 'fabric'
   const result: RenderSettings = { ...catalog.presets.default, textureOnly: input.textureOnly === true, mode }
   for (const [key, { min, max, step }] of controls) {
     const candidate = input[key]
@@ -23,6 +24,8 @@ export function normalizeRenderSettings(value: unknown): RenderSettings {
     const scale = Math.round(1 / step)
     result[key] = (Math.sign(clamped) * Math.round(Math.abs(clamped) * scale) / scale) || 0
   }
+  // The old cloth mode never applied transmission, even if a hidden value was saved.
+  if (source === 'cloth') result.transmission = 0
   return result
 }
 
@@ -30,11 +33,12 @@ function asObject(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
-const presetSettings = new Map(builtInPresets.map(id => [id, normalizeRenderSettings({ ...catalog.presets[id], mode: id })]))
+const presetSettings = new Map(builtInPresets.map(id => [id, normalizeRenderSettings({ ...catalog.presets[id], mode: id === 'cloth' ? 'fabric' : 'classic' })]))
 
 export function visibleRenderParameter(settings: RenderSettings, key: Parameter) {
-  if (key === 'transmission') return settings.mode === 'backlight'
-  return settings.mode === 'classic' ? key !== 'clothStrength' : key === 'clothStrength' || key === 'exposure'
+  if (key === 'exposure') return true
+  const fabricOnly = key === 'clothStrength' || key === 'transmission'
+  return settings.mode === 'fabric' ? fabricOnly : !fabricOnly
 }
 
 export function findBuiltInPreset(settings: RenderSettings): BuiltInPreset | undefined {
@@ -69,7 +73,6 @@ export function bindRenderSettings(onChange: (settings: RenderSettings) => void)
   const textureOnly = panel.querySelector<HTMLInputElement>('#texture-only')!
   const rawHint = panel.querySelector<HTMLElement>('[data-render-raw-hint]')!
   const clothHint = panel.querySelector<HTMLElement>('[data-render-cloth-hint]')!
-  const backlightHint = panel.querySelector<HTMLElement>('[data-render-backlight-hint]')!
   const noRegionHint = panel.querySelector<HTMLElement>('[data-render-no-region]')!
   let applicable = false, hasRegion = false
   const advancedGroup = panel.querySelector<HTMLElement>('.render-advanced')!
@@ -90,7 +93,7 @@ export function bindRenderSettings(onChange: (settings: RenderSettings) => void)
       <input id="render-range-${key}" type="range" min="${min}" max="${max}" step="${step}">
       <input type="number" min="${min}" max="${max}" step="${step}" aria-labelledby="render-label-${key}">`
     panel.querySelector(advanced.has(key) ? '[data-render-advanced-fields]' : '[data-render-fields]')!.append(row)
-    if (key === 'transmission') row.querySelectorAll('input').forEach(input => input.setAttribute('aria-describedby', 'backlight-hint'))
+    if (key === 'clothStrength' || key === 'transmission') row.querySelectorAll('input').forEach(input => input.setAttribute('aria-describedby', clothHint.id))
     return { key, row, range: row.querySelector<HTMLInputElement>('[type=range]')!, number: row.querySelector<HTMLInputElement>('[type=number]')! }
   })
   let state = restoreRenderPreferences(null)
@@ -108,9 +111,8 @@ export function bindRenderSettings(onChange: (settings: RenderSettings) => void)
     const { settings } = state
     textureOnly.checked = settings.textureOnly
     rawHint.hidden = !settings.textureOnly
-    clothHint.hidden = settings.mode !== 'cloth' || settings.textureOnly
-    backlightHint.hidden = settings.mode !== 'backlight' || settings.textureOnly
-    noRegionHint.hidden = backlightHint.hidden || !applicable || hasRegion
+    clothHint.hidden = settings.mode !== 'fabric' || settings.textureOnly
+    noRegionHint.hidden = clothHint.hidden || !applicable || hasRegion
     advancedGroup.hidden = settings.mode !== 'classic'
     if (settings.textureOnly) textureOnly.setAttribute('aria-describedby', rawHint.id)
     else textureOnly.removeAttribute('aria-describedby')
@@ -180,6 +182,6 @@ export function bindRenderSettings(onChange: (settings: RenderSettings) => void)
   onChange(state.settings)
   return { setApplicable(next: boolean, region = false) {
     applicable = next; hasRegion = region; hint.hidden = applicable
-    noRegionHint.hidden = backlightHint.hidden || !applicable || hasRegion
+    noRegionHint.hidden = clothHint.hidden || !applicable || hasRegion
   } }
 }

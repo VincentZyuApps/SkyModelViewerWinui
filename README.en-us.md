@@ -50,11 +50,11 @@ In WinUI, click **Choose Sky folder**. In the **Find Sky.exe** dialog, press `Al
 
 ## 🎛️ Preview cloth in either viewer
 
-Load a textured model, switch to **Texture**, then open **Render settings → Cloth (experimental)**. Set **Cloth softness** to **0%** to see just the warm key light and cool fill. At **100%**, shadows lift and soft highlights appear. Toggle **Raw texture (no lighting)** to compare without losing your softness or exposure settings.
+Load a textured model, switch to **Texture**, then open **Render settings**. The first row offers **Default** for light levels, warmth and direction, and **Cloth (experimental)** for softness, backlight transmission and exposure. **Custom** on the second row recalls your last manual adjustment. Toggle **Raw texture (no lighting)** to compare without losing these settings.
 
-To see light come through a sleeve without brightening the entire outfit, choose **Backlit cloth (experimental)**. It keeps the Cloth preset's softness and exposure, and adds **Backlight transmission** from the model's back left, starting at **35%**. Set it to **0%** to compare with Cloth. Even at **100%**, you cannot see the background through the fabric. Choose **Custom** to recall your last adjustment.
+To see light come through a sleeve without brightening the entire outfit, choose **Cloth (experimental)**. Leave **Cloth softness at 100%** and **Exposure at 0 EV**, then drag **Backlight transmission** from its starting value of **35%** to **0%** and back to compare. Even at 100%, the background won't show through. Set both softness and transmission to 0% to see just the warm key light and cool fill.
 
-Verified regions include the sleeves and hems of **Ivory Overalls**, the trim and sash of **Rainbow Dark**, and the shirt of **Rainbow Light**. For other models or missing masks, the panel explains that it keeps the original cloth shading. This changes only the preview, not your local assets, and does not reproduce the game's scene lighting.
+Verified regions include the sleeves and hems of **Ivory Overalls**, the trim and sash of **Rainbow Dark**, and the shirt of **Rainbow Light**. On other models or when the mask is missing, only transmission has no effect; softness and exposure still work. This changes only the preview, not your local assets, and does not reproduce the game's scene lighting.
 
 ## 🌐 WebUI: run locally or deploy statically
 

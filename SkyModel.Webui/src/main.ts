@@ -128,8 +128,7 @@ app.innerHTML = `
           <label class="toggle render-texture-only"><b data-i18n="render.textureOnly"></b><input id="texture-only" type="checkbox" role="switch"><span aria-hidden="true"></span></label>
           <p class="render-settings-hint" id="render-raw-hint" data-render-raw-hint data-i18n="render.rawHint" hidden></p>
           <div data-render-fields></div>
-          <p class="render-settings-hint" data-render-cloth-hint data-i18n="render.clothHint" hidden></p>
-          <p class="render-settings-hint" id="backlight-hint" data-render-backlight-hint data-i18n="render.backlightHint" hidden></p>
+          <p class="render-settings-hint" id="render-cloth-hint" data-render-cloth-hint data-i18n="render.clothHint" hidden></p>
           <p class="render-settings-hint" data-render-no-region data-i18n="render.noClothRegion" aria-live="polite" hidden></p>
           <details class="render-advanced">
             <summary data-i18n="render.advanced"></summary>

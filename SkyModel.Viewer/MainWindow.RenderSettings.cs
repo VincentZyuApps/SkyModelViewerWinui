@@ -86,6 +86,7 @@ public sealed partial class MainWindow
     private void AddRenderPreset(string id)
     {
         var index = _renderPresetButtons.Count;
+        if (id == "custom" && index % 2 != 0) index++; // Always start Custom on its own row.
         var column = index % 2;
         var row = index / 2;
         if (column == 0) RenderPresetsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -94,7 +95,7 @@ public sealed partial class MainWindow
         button.ContentTemplate = (DataTemplate)RootGrid.Resources["RenderPresetContent"];
         Grid.SetRow(button, row);
         Grid.SetColumn(button, column);
-        if (id == "custom" && column == 0) Grid.SetColumnSpan(button, 2);
+        if (id == "custom") Grid.SetColumnSpan(button, 2);
         RenderPresetsGrid.Children.Add(button);
         _renderPresetButtons.Add(id, button);
         button.Click += (_, _) => ApplyRenderPreset(id);
@@ -117,10 +118,10 @@ public sealed partial class MainWindow
         var input = new TextBox { MinWidth = 0, Width = 74, VerticalAlignment = VerticalAlignment.Center, InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Number) } } };
         AutomationProperties.SetLabeledBy(slider, label);
         AutomationProperties.SetLabeledBy(input, label);
-        if (key == "transmission")
+        if (key is "clothStrength" or "transmission")
         {
-            AutomationProperties.GetDescribedBy(slider).Add(RenderBacklightHint);
-            AutomationProperties.GetDescribedBy(input).Add(RenderBacklightHint);
+            AutomationProperties.GetDescribedBy(slider).Add(RenderClothHint);
+            AutomationProperties.GetDescribedBy(input).Add(RenderClothHint);
         }
         var controls = new Grid { ColumnSpacing = 8 };
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -171,10 +172,9 @@ public sealed partial class MainWindow
         _syncingRenderSettings = true;
         RenderTextureOnly.IsOn = _settings.RenderPreview.TextureOnly;
         RenderRawHint.Visibility = RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
-        var mode = _settings.RenderPreview.Mode;
-        RenderClothHint.Visibility = mode == "cloth" && !RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
-        RenderBacklightHint.Visibility = mode == "backlight" && !RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
-        RenderAdvancedGroup.Visibility = mode == "classic" ? Visibility.Visible : Visibility.Collapsed;
+        var cloth = _settings.RenderPreview.UsesCloth;
+        RenderClothHint.Visibility = cloth && !RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        RenderAdvancedGroup.Visibility = cloth ? Visibility.Collapsed : Visibility.Visible;
         UpdateRenderSettingsAvailability();
         foreach (var field in _syncRenderFields) field();
         _syncingRenderSettings = false;
@@ -265,7 +265,7 @@ public sealed partial class MainWindow
         bool applicable = _payload?.Texture is not null && _previewMode is not (PreviewMode.White or PreviewMode.Wire);
         RenderSettingsHint.Visibility = applicable ? Visibility.Collapsed : Visibility.Visible;
         bool hasRegion = _payload?.BacklightMask is not null && (_renderer?.HasBacklightMask ?? true);
-        RenderNoClothRegion.Visibility = applicable && !hasRegion && _settings.RenderPreview.Mode == "backlight"
+        RenderNoClothRegion.Visibility = applicable && !hasRegion && _settings.RenderPreview.UsesCloth
             && !_settings.RenderPreview.TextureOnly ? Visibility.Visible : Visibility.Collapsed;
     }
 

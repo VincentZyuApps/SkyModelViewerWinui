@@ -131,10 +131,7 @@ render:
   collapse: 收起
   presets: 光照预设
   preset_default: 默认
-  preset_soft: 柔光
-  preset_warm: 暖光
   preset_cloth: 服装质感（实验）
-  preset_backlight: 薄布逆光（实验）
   preset_custom: 自定义
   textureOnly: 原始贴图（无光照）
   rawHint: 当前只显示贴图原色。关闭后恢复原参数，也可点预设直接切回光照预览。
@@ -143,9 +140,8 @@ render:
   exposure: 曝光（EV）
   clothStrength: 布料柔化强度（%）
   transmission: 逆光透射（%）
-  backlightHint: 左后方的光会让薄布局部变亮，不会透出背景。设为 0% 可对照原服装效果。
-  noClothRegion: 此模型没有已验证的薄布区域，当前保留原服装效果。
-  clothHint: 0% 只使用双色光照；100% 加入完整的暗部散射和柔和高光。这是预览近似，不是游戏原版材质。
+  clothHint: 布料柔化会提亮暗部，增加柔和的高光。逆光只照亮薄布，不会透出背景；将逆光透射设为 0% 即可关闭逆光。
+  noClothRegion: 此模型没有已验证的薄布区域。逆光透射不生效，柔化和曝光仍可调节。
   warmth: 整体冷暖
   advanced: 高级光照
   ambientWarmth: 环境光冷暖
