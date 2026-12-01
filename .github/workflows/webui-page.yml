@@ -6,6 +6,8 @@ on:
     paths:
       - "SkyModel.Webui/**"
       - ".github/workflows/webui-page.yml"
+      - "Directory.Build.props"
+      - "scripts/version/bump.py"
   workflow_dispatch:
     inputs:
       commit_message:
@@ -56,6 +58,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Verify synchronized version
+        run: python scripts/version/bump.py --check
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -78,7 +82,7 @@ jobs:
           path: SkyModel.Webui/dist
 
   deploy:
-    needs: build
+    needs: [prepare, build]
     if: needs.prepare.outputs.should_build == 'true'
     runs-on: ubuntu-latest
     environment:
