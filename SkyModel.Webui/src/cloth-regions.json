@@ -1,0 +1,5 @@
+[
+  { "outfit": "CharSkyKid_Body_IvoryOveralls", "diffuseTex": "CharRampEvents", "maskTex": "Mask_General", "channel": 1, "maxUvV": 0.25 },
+  { "outfit": "CharSkyKid_Body_DarkRainbow", "diffuseTex": "CharRampRainbow", "maskTex": "Mask_General", "channel": 0, "maxUvV": 1 },
+  { "outfit": "CharSkyKid_Body_Rainbow_01", "diffuseTex": "CharRampRainbow", "maskTex": "Mask_General", "channel": 2, "maxUvV": 1 }
+]

@@ -2,6 +2,7 @@ import { ShaderMaterial, DoubleSide, Vector2, Vector3, Vector4, type Box3, type 
 import { normalizeRenderSettings, type RenderSettings } from './render-settings'
 import catalog from './render-lighting.json'
 import clothShader from './cloth-preview.glsl?raw'
+import type { BacklightMask } from './cloth-regions'
 
 export function createTexturePreview() {
   // All textured viewports use the same mutable uniforms, even when their materials are re-created.
@@ -10,6 +11,7 @@ export function createTexturePreview() {
   const keyDirection = { value: new Vector3() }
   const textureOnly = { value: false }
   const clothAmount = { value: -1 } // 0 is experimental light A, not classic lighting.
+  const transmission = { value: 0 }
   const clothField = { value: new Vector4(0, 0, 0, 1) }
   function apply(settings: RenderSettings) {
     lighting.value.set(settings.ambient, settings.keyLight, settings.exposure, settings.warmth * catalog.overallWarmthScale)
@@ -23,7 +25,8 @@ export function createTexturePreview() {
       keyDirection.value.set(horizontal * Math.sin(azimuth), Math.sin(elevation), horizontal * Math.cos(azimuth))
     }
     textureOnly.value = settings.textureOnly
-    clothAmount.value = settings.clothPreview ? settings.clothStrength / 100 : -1
+    clothAmount.value = settings.mode === 'cloth' || settings.mode === 'backlight' ? settings.clothStrength / 100 : -1
+    transmission.value = settings.mode === 'backlight' && !settings.textureOnly ? settings.transmission / 100 : 0
   }
   apply(normalizeRenderSettings(null))
   return {
@@ -33,9 +36,10 @@ export function createTexturePreview() {
       const scale = halfWidth > 1e-6 ? halfWidth : Math.max(radius, 1e-4)
       clothField.value.set((min.x + max.x) * 0.5, (min.y + max.y) * 0.5 - (max.y - min.y) * 0.025, (min.z + max.z) * 0.5, 1 / scale)
     },
-    material: (texture: Texture) => new ShaderMaterial({
+    material: (texture: Texture, mask?: BacklightMask) => new ShaderMaterial({
       side: DoubleSide,
-      uniforms: { diffuseTexture: { value: texture }, lighting, lightTints, keyDirection, textureOnly, clothAmount, clothField },
+      uniforms: { diffuseTexture: { value: texture }, lighting, lightTints, keyDirection, textureOnly, clothAmount, clothField, transmission,
+        regionTexture: { value: mask?.texture ?? null }, regionSlot: { value: new Vector2(mask?.profile.channel ?? -1, mask?.profile.maxUvV ?? 0) } },
       vertexShader: `
         uniform vec4 clothField;
         varying vec3 fieldPos;
@@ -51,6 +55,9 @@ export function createTexturePreview() {
       // Mirror the textured branch of WinUI's Preview.hlsl. Only the final output is encoded.
       fragmentShader: `
         uniform sampler2D diffuseTexture;
+        uniform sampler2D regionTexture;
+        uniform vec2 regionSlot;
+        uniform float transmission;
         uniform vec4 lighting;
         uniform vec2 lightTints;
         uniform vec3 keyDirection;
@@ -66,7 +73,10 @@ export function createTexturePreview() {
           if (!textureOnly && clothAmount >= 0.0) {
             // Row 2 is the camera's backward axis in world (= mesh) space, also used by WinUI.
             vec3 viewDir = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
-            color = shadeCloth(color, previewNormal, viewDir, fieldPos, clothAmount, lighting.z);
+            float amount = 0.0;
+            if (transmission > 0.0 && regionSlot.x >= 0.0)
+              amount = transmission * clothRegionWeight(texture2D(regionTexture, previewUv).rgb, regionSlot.x, previewUv.y, regionSlot.y);
+            color = shadeCloth(color, previewNormal, viewDir, fieldPos, clothAmount, lighting.z, amount);
           } else if (!textureOnly) {
             float diffuse = clamp(dot(normalize(previewNormal), keyDirection), 0.0, 1.0);
             vec3 illumination = lighting.x * tint(lightTints.x) + (diffuse * lighting.y) * tint(lightTints.y);

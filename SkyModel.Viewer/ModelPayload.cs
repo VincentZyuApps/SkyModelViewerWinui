@@ -25,6 +25,7 @@ internal sealed record ModelPayload(
     int DroppedTriangles)
 {
     public int TriangleCount => Indices.Length / 3;
+    public BacklightMask? BacklightMask { get; init; }
 }
 
 internal static class ModelPayloadFactory

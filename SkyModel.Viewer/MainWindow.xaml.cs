@@ -867,21 +867,20 @@ public sealed partial class MainWindow : Window
             if (request != _renderRequest) return;
 
             report(new(LoadingStage.PreparePreview));
-            var payload = await Task.Run(() => ModelPayloadFactory.Create(
-                loaded.Mesh,
-                loaded.Scale,
-                loaded.Texture.Material,
-                textureDisplayPath,
-                textureData,
-                textureError));
+            var payload = await Task.Run(async () =>
+            {
+                var mask = textureData is null ? null : await BacklightMask.TryLoadAsync(source, resolver, item.Entry.RelativePath, loaded.Texture.Material);
+                return ModelPayloadFactory.Create(loaded.Mesh, loaded.Scale, loaded.Texture.Material, textureDisplayPath, textureData, textureError)
+                    with { BacklightMask = mask };
+            });
             if (request != _renderRequest) return;
 
             _payload = payload;
-            UpdateRenderSettingsAvailability();
             SelectionTitle.Text = loaded.Mesh.Name;
             SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath}";
             PreviewHint.Visibility = Visibility.Collapsed;
             _renderer?.SetScene(_payload);
+            UpdateRenderSettingsAvailability();
             ShowModelInfo(item, _payload);
             EndModelTransition();
 
@@ -1270,6 +1269,7 @@ public sealed partial class MainWindow : Window
             if (_payload is not null)
             {
                 _renderer.SetScene(_payload);
+                UpdateRenderSettingsAvailability();
                 if (_selectedItem is not null) ShowModelInfo(_selectedItem, _payload);
             }
         }

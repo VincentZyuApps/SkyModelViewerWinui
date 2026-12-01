@@ -39,7 +39,7 @@ public sealed class TextureTests
         Assert.Throws<InvalidDataException>(() => KtxTextureReader.Read(bytes));
     }
 
-    private static byte[] CreateKtx(uint internalFormat, string? metadata, int imageSize)
+    internal static byte[] CreateKtx(uint internalFormat, string? metadata, int imageSize, uint side = 4)
     {
         var metadataPayload = metadata is null ? [] : System.Text.Encoding.UTF8.GetBytes(metadata);
         var metadataLength = metadata is null ? 0 : 4 + Align4(metadataPayload.Length);
@@ -52,8 +52,8 @@ public sealed class TextureTests
         Write(bytes, 12, 0x04030201);
         Write(bytes, 28, internalFormat);
         Write(bytes, 32, 0x1908);
-        Write(bytes, 36, 4);
-        Write(bytes, 40, 4);
+        Write(bytes, 36, side);
+        Write(bytes, 40, side);
         Write(bytes, 52, 1);
         Write(bytes, 56, 1);
         Write(bytes, 60, (uint)metadataLength);

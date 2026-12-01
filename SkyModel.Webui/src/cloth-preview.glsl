@@ -9,9 +9,29 @@ float clothBounce(vec3 n, vec3 pos, vec3 spot) {
     return (0.45 + 0.55 * clothWrapped(n, clothUnit(toLight))) / (0.8 + dot(toLight, toLight));
 }
 
-// Calibrated on Ivory Overalls; no texture masks, garment IDs or pose changes.
+// A mask slot selects a *verified region*, not thickness. Ivory's printed eyes share
+// its green slot, but occupy a different UV0 ramp band from its sleeves and hems.
+float clothRegionWeight(vec3 mask, float slot, float uvV, float maxUvV) {
+    if (uvV < 0.0 || uvV > maxUvV) return 0.0;
+    float selected = slot < 0.5 ? mask.r : (slot < 1.5 ? mask.g : mask.b);
+    return smoothstep(0.55, 0.90, 2.0 * selected - (mask.r + mask.g + mask.b));
+}
+
+// The lamp is fixed in the mesh's normalized space, not to the camera or screen edge.
+vec3 clothBacklight(vec3 lit, vec3 albedo, vec3 n, vec3 viewDir, vec3 fieldPos, float transmission) {
+    vec3 delta = vec3(-1.03, 0.45, -0.62) - fieldPos;
+    vec3 dir = clothUnit(delta);
+    float back = smoothstep(0.0, 0.72, -dot(n, dir));
+    float forward = smoothstep(0.0, 0.70, -dot(viewDir, dir));
+    float grazing = 1.0 - clamp(dot(n, viewDir), 0.0, 1.0);
+    float weight = transmission * back * forward * (0.50 + 0.50 * grazing) / (0.50 + dot(delta, delta));
+    vec3 through = vec3(0.95, 0.80, 0.62) * (0.40 + sqrt(albedo));
+    // Trade a little reflected light for diffuse transmission before exposure/shoulder.
+    return lit + weight * max(through - 0.35 * lit, vec3(0.0, 0.0, 0.0));
+}
+
 // amount = 0: two-tone light only (A); amount = 1: full fabric approximation (B).
-vec3 shadeCloth(vec3 albedo, vec3 objectNormal, vec3 viewDir, vec3 fieldPos, float amount, float exposure) {
+vec3 shadeCloth(vec3 albedo, vec3 objectNormal, vec3 viewDir, vec3 fieldPos, float amount, float exposure, float transmission) {
     vec3 n = clothUnit(objectNormal);
     if (dot(n, viewDir) < 0.0) n = -n;
     vec3 keyDir = normalize(vec3(-0.48, 0.48, 1.0));
@@ -31,6 +51,7 @@ vec3 shadeCloth(vec3 albedo, vec3 objectNormal, vec3 viewDir, vec3 fieldPos, flo
         scattered += vec3(1.0, 0.87, 0.65) * (sheen * 0.032);
         lit = mix(lit, scattered, amount);
     }
+    if (transmission > 0.0) lit = clothBacklight(lit, albedo, n, viewDir, fieldPos, transmission);
     lit *= exp2(exposure);
     return lit / (1.0 + 0.25 * clothLuma(lit));
 }

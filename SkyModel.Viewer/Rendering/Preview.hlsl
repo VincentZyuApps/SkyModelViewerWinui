@@ -23,10 +23,13 @@ cbuffer SceneConstants : register(b0)
     float4 PreviewLightTints;
     float4 ClothField;
     float4 ClothViewAndAmount;
+    float4 ClothRegion; // slot (-1 if unavailable), max UV0.v, flip mask V, transmission
 };
 
 Texture2D<float4> DiffuseTexture : register(t0);
 SamplerState DiffuseSampler : register(s0);
+Texture2D<float4> RegionTexture : register(t1);
+SamplerState RegionSampler : register(s1);
 
 PixelInput VSMain(VertexInput input)
 {
@@ -74,7 +77,17 @@ float4 PSMain(PixelInput input) : SV_TARGET
     {
         if (TextureOptions.w > 0.5f) lit = baseColor;
         else if (ClothViewAndAmount.w >= 0.0f)
-            lit = shadeCloth(baseColor, input.Normal, ClothViewAndAmount.xyz, input.FieldPosition, ClothViewAndAmount.w, PreviewLighting.z);
+        {
+            float amount = 0.0f;
+            if (ClothRegion.w > 0.0f && ClothRegion.x >= 0.0f)
+            {
+                float2 maskUv = input.Uv;
+                if (ClothRegion.z > 0.5f) maskUv.y = 1.0f - maskUv.y;
+                amount = ClothRegion.w * clothRegionWeight(RegionTexture.SampleLevel(RegionSampler, maskUv, 0).rgb,
+                    ClothRegion.x, input.Uv.y, ClothRegion.y);
+            }
+            lit = shadeCloth(baseColor, input.Normal, ClothViewAndAmount.xyz, input.FieldPosition, ClothViewAndAmount.w, PreviewLighting.z, amount);
+        }
         else
         {
             float3 illumination = PreviewLighting.x * Tint(PreviewLightTints.x)

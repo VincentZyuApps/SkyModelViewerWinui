@@ -34,17 +34,14 @@ internal sealed record TextureData(
         return await LoadAsync(bytes, Path.GetExtension(path));
     }
 
-    public static async Task<TextureData> LoadAsync(byte[] bytes, string extension)
+    public static async Task<TextureData> LoadAsync(byte[] bytes, string extension, bool asData = false)
     {
-        if (extension.Equals(".ktx", StringComparison.OrdinalIgnoreCase))
-        {
-            return await Task.Run(() => KtxTextureReader.Read(bytes));
-        }
-
-        return await DecodeBitmapAsync(bytes);
+        var texture = extension.Equals(".ktx", StringComparison.OrdinalIgnoreCase)
+            ? await Task.Run(() => KtxTextureReader.Read(bytes)) : await DecodeBitmapAsync(bytes, asData);
+        return asData ? texture with { IsSrgb = false } : texture;
     }
 
-    private static async Task<TextureData> DecodeBitmapAsync(byte[] bytes)
+    private static async Task<TextureData> DecodeBitmapAsync(byte[] bytes, bool asData)
     {
         using var stream = new InMemoryRandomAccessStream();
         using (var writer = new DataWriter(stream))
@@ -62,7 +59,7 @@ internal sealed record TextureData(
             BitmapAlphaMode.Straight,
             new BitmapTransform(),
             ExifOrientationMode.RespectExifOrientation,
-            ColorManagementMode.ColorManageToSRgb);
+            asData ? ColorManagementMode.DoNotColorManage : ColorManagementMode.ColorManageToSRgb);
         var width = checked((int)decoder.PixelWidth);
         var height = checked((int)decoder.PixelHeight);
         return new TextureData(

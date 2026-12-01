@@ -16,6 +16,7 @@
     <EmbeddedResource Include="Rendering\Preview.hlsl" />
     <EmbeddedResource Include="..\SkyModel.Webui\src\cloth-preview.glsl" LogicalName="SkyModel.Viewer.Rendering.cloth-preview.glsl" />
     <EmbeddedResource Include="..\SkyModel.Webui\src\render-lighting.json" LogicalName="SkyModel.Viewer.RenderLighting.json" />
+    <EmbeddedResource Include="..\SkyModel.Webui\src\cloth-regions.json" LogicalName="SkyModel.Viewer.ClothRegions.json" />
     <EmbeddedResource Include="..\SkyModel.Webui\locales\*.yaml" LogicalName="Locales.%(Filename).yaml" />
     <InternalsVisibleTo Include="SkyModel.Viewer.Tests" />
   </ItemGroup>

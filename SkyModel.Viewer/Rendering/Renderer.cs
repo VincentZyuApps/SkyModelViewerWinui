@@ -77,6 +77,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         public Vector4 PreviewLightTints;
         public Vector4 ClothField;
         public Vector4 ClothViewAndAmount;
+        public Vector4 ClothRegion;
     }
 
     private static readonly FeatureLevel[] FeatureLevels =
@@ -121,8 +122,8 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     private ID3D11Buffer? _arrowVertexBufferX;
     private ID3D11Buffer? _arrowVertexBufferY;
     private ID3D11Buffer? _arrowVertexBufferZ;
-    private ID3D11Texture2D? _texture;
     private ID3D11ShaderResourceView? _textureView;
+    private ID3D11ShaderResourceView? _regionView;
     private ModelPayload? _scene;
     private PreviewMode _mode = PreviewMode.CompareHorizontal;
     private PreviewRenderSettings _renderSettings = PreviewRenderSettings.Default;
@@ -152,6 +153,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     public string AdapterName { get; private set; } = "Unknown";
     public FeatureLevel FeatureLevel { get; private set; }
     public bool UsesWarp { get; private set; }
+    internal bool HasBacklightMask => _regionView is not null;
 
     public void SetScene(ModelPayload? scene)
     {
@@ -167,7 +169,15 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         _indexBuffer = _device.CreateBuffer(scene.Indices.AsSpan(), BindFlags.IndexBuffer);
         if (scene.Texture is not null)
         {
-            CreateTexture(scene.Texture);
+            _textureView = CreateTextureView(scene.Texture);
+            if (scene.BacklightMask is { } mask)
+            {
+                try { _regionView = CreateTextureView(mask.Texture); }
+                catch (SharpGenException ex) when (!IsDeviceLost(ex.ResultCode))
+                {
+                    AppLog.Write($"Optional cloth region could not be uploaded; using original cloth shading: {ex.Message}");
+                }
+            }
         }
 
         BuildArrows();
@@ -478,6 +488,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         if (_textureView is not null)
         {
             _context.PSSetShaderResource(0, _textureView);
+            if (_regionView is not null) _context.PSSetShaderResource(1, _regionView);
         }
         _context.OMSetDepthStencilState(_depthState);
     }
@@ -519,9 +530,13 @@ internal sealed unsafe class PreviewRenderer : IDisposable
             PreviewLightTints = _renderSettings.ToShaderLightTints(),
             ClothField = _scene.ClothField,
             ClothViewAndAmount = new Vector4(CameraDirection(), _renderSettings.ToShaderClothAmount()),
+            ClothRegion = HasBacklightMask && _scene.BacklightMask is { } mask
+                ? new(mask.Profile.Channel, mask.Profile.MaxUvV, mask.Texture.FlipV ? 1f : 0f, _renderSettings.ToShaderTransmission())
+                : new(-1f, 0f, 0f, 0f),
         };
         SetConstantBuffer(constants);
         _context.PSSetSampler(0, SelectSampler(_scene.Texture));
+        if (HasBacklightMask && _scene.BacklightMask is { } region) _context.PSSetSampler(1, SelectSampler(region.Texture));
         _context.DrawIndexed((uint)_scene.Indices.Length, 0, 0);
     }
 
@@ -755,7 +770,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         _context.Unmap(_constantBuffer!, 0);
     }
 
-    private void CreateTexture(TextureData data)
+    private ID3D11ShaderResourceView CreateTextureView(TextureData data)
     {
         var format = data.Encoding switch
         {
@@ -780,7 +795,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
                     (uint)mip.Data.Length);
             }
 
-            _texture = _device!.CreateTexture2D(new Texture2DDescription
+            using var texture = _device!.CreateTexture2D(new Texture2DDescription
             {
                 Width = (uint)data.Width,
                 Height = (uint)data.Height,
@@ -791,7 +806,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
                 Usage = ResourceUsage.Immutable,
                 BindFlags = BindFlags.ShaderResource,
             }, subresources);
-            _textureView = _device.CreateShaderResourceView(_texture);
+            return _device.CreateShaderResourceView(texture);
         }
         finally
         {
@@ -867,13 +882,14 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     private void ReleaseSceneResources()
     {
         _context?.PSSetShaderResource(0, null!);
+        _context?.PSSetShaderResource(1, null!);
         _textureView?.Dispose();
-        _texture?.Dispose();
+        _regionView?.Dispose();
         _indexBuffer?.Dispose();
         _vertexBuffer?.Dispose();
         ReleaseArrows();
         _textureView = null;
-        _texture = null;
+        _regionView = null;
         _indexBuffer = null;
         _vertexBuffer = null;
     }

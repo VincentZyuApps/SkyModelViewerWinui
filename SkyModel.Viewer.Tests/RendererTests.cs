@@ -21,7 +21,7 @@ public sealed class RendererTests
         Assert.Equal(40, legacy.RenderPreview.Warmth);
 
         legacy = reader.Deserialize<ViewerSettings>("renderPreview: {textureOnly: true, ambient: 0.4, keyLight: 0.6, exposure: 0.5, warmth: -25}");
-        Assert.False(legacy.RenderPreview.ClothPreview);
+        Assert.Equal("classic", legacy.RenderPreview.Mode);
         Assert.Equal(100, legacy.RenderPreview.ClothStrength);
         Assert.Equal(0, legacy.RenderPreview.AmbientWarmth);
         Assert.Equal(0, legacy.RenderPreview.KeyWarmth);
@@ -40,7 +40,7 @@ public sealed class RendererTests
     [Fact]
     public void PresetsUseSharedLightTintsAndNormalizedDirections()
     {
-        Assert.Equal(new[] { "default", "soft", "warm", "cloth" }, PreviewRenderSettings.Presets.Keys);
+        Assert.Equal(new[] { "default", "soft", "warm", "cloth", "backlight" }, PreviewRenderSettings.Presets.Keys);
         var defaults = PreviewRenderSettings.Default;
         Assert.Equal("default", defaults.FindPreset());
         Assert.Null(PreviewRenderSettings.RestoreCustom(defaults, null));
@@ -82,7 +82,7 @@ public sealed class RendererTests
     public void ClothExposesOnlyItsOwnControlsAndSurvivesARawTextureRoundTrip()
     {
         var cloth = PreviewRenderSettings.Presets["cloth"];
-        Assert.True(cloth.ClothPreview);
+        Assert.Equal("cloth", cloth.Mode);
         Assert.Equal(100, cloth.ClothStrength);
         Assert.Equal(0, cloth.Exposure);
         Assert.Equal("cloth", (cloth with { Warmth = -25 }).FindPreset());
@@ -109,6 +109,36 @@ public sealed class RendererTests
     {
         var bytecode = Compiler.Compile(PreviewRenderer.ReadShaderSource(), entryPoint, "Preview.hlsl", target, ShaderFlags.EnableStrictness);
         Assert.False(bytecode.IsEmpty);
+    }
+
+    [Fact]
+    public void BacklightSurvivesZeroRawResetAndLegacyYamlWithoutChangingTheOldLook()
+    {
+        var reader = new DeserializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance).Build();
+        var writer = new SerializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance).Build();
+        var old = reader.Deserialize<ViewerSettings>("renderPreview: {clothPreview: true, clothStrength: 68, exposure: 0}").RenderPreview.Normalize();
+        foreach (var keys in new[] { "mode: classic, clothPreview: true", "clothPreview: true, mode: classic" })
+            Assert.Equal("classic", reader.Deserialize<ViewerSettings>("renderPreview: {" + keys + "}").RenderPreview.Normalize().Mode);
+        Assert.Equal("cloth", old.Mode);
+        Assert.False(old.IsFieldVisible("transmission"));
+        Assert.Equal(0f, old.ToShaderTransmission());
+        var preset = PreviewRenderSettings.Presets["backlight"];
+        Assert.Equal("backlight", preset.FindPreset());
+        Assert.Equal(35, preset.Transmission);
+        Assert.Equal(100, preset.ClothStrength);
+        Assert.Equal(0, preset.Exposure);
+        Assert.Equal(0.35f, preset.ToShaderTransmission());
+        Assert.False(PreviewRenderSettings.Default.IsFieldVisible("transmission"));
+        var manual = (preset with { Transmission = -1 }).Normalize();
+        Assert.Equal(0, manual.Transmission);
+        Assert.True(manual.IsFieldVisible("transmission"));
+        Assert.Null(manual.FindPreset());
+        Assert.Equal(0f, (preset with { TextureOnly = true }).ToShaderTransmission());
+        var yaml = writer.Serialize(new ViewerSettings { RenderPreview = PreviewRenderSettings.Default, CustomRenderPreview = manual });
+        Assert.DoesNotContain("clothPreview:", yaml);
+        var saved = reader.Deserialize<ViewerSettings>(yaml);
+        Assert.Equal(manual, PreviewRenderSettings.RestoreCustom(saved.RenderPreview, saved.CustomRenderPreview));
+        Assert.Equal(100, (preset with { Transmission = 120 }).Normalize().Transmission);
     }
 
     [Fact]

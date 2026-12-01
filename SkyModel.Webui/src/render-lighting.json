@@ -3,6 +3,7 @@
     "ambient": { "min": 0, "max": 1, "step": 0.01 },
     "keyLight": { "min": 0, "max": 1, "step": 0.01 },
     "clothStrength": { "min": 0, "max": 100, "step": 1 },
+    "transmission": { "min": 0, "max": 100, "step": 1 },
     "exposure": { "min": -2, "max": 2, "step": 0.01 },
     "warmth": { "min": -100, "max": 100, "step": 1 },
     "ambientWarmth": { "min": -100, "max": 100, "step": 1 },
@@ -12,7 +13,7 @@
   },
   "presets": {
     "default": {
-      "ambient": 0.72, "keyLight": 0.28, "exposure": 0.10, "warmth": 40, "clothStrength": 100,
+      "ambient": 0.72, "keyLight": 0.28, "exposure": 0.10, "warmth": 40, "clothStrength": 100, "transmission": 0,
       "ambientWarmth": 0, "keyWarmth": 0, "keyAzimuth": 40.3, "keyElevation": 46
     },
     "soft": {
@@ -25,6 +26,9 @@
     },
     "cloth": {
       "exposure": 0, "clothStrength": 100
+    },
+    "backlight": {
+      "exposure": 0, "clothStrength": 100, "transmission": 35
     }
   },
   "overallWarmthScale": 0.0012,

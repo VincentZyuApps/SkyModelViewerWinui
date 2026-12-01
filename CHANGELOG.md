@@ -1,8 +1,12 @@
 # 更新日志 / Changelog
 
-这里记录已发布版本对用户可见的变化。每个版本的完整提交记录和下载文件见 [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui/releases)。日期使用北京时间（UTC+08:00）。
+这里记录对用户可见的变化，尚未发布的改动单列在「未发布」。每个版本的完整提交记录和下载文件见 [GitHub Releases](https://github.com/VincentZyuApps/SkyModelViewerWinuiAndWebui/releases)。日期使用北京时间（UTC+08:00）。
 
-This log records user-facing changes in published versions. See GitHub Releases for downloads and full commit messages. Dates use UTC+08:00.
+This log records user-facing changes. Changes not yet in a release are listed under Unreleased. See GitHub Releases for downloads and full commit messages. Dates use UTC+08:00.
+
+## 🧵 未发布 / Unreleased
+
+- 双端新增「薄布逆光（实验）」：已核对的服装区域可调 0–100% 逆光透射，初始 35%；0% 或没有可用分区时保留原服装着色，不改变衣服的不透明度。 / Both viewers add adjustable backlit cloth for verified fabric regions. Zero transmission and unsupported materials preserve the original cloth shading; opacity is unchanged.
 
 ## [0.5.0-beta.1] - 2026-12-02
 

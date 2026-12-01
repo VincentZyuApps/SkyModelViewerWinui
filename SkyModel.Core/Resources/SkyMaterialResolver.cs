@@ -117,18 +117,22 @@ public sealed class SkyMaterialResolver : IDisposable
             return new ResolvedTexture(material, string.Empty, null, "颜色模式：未找到关联材质");
         }
 
-        var resources = _resources.Value;
-        var imageSource = resources.Images.TryGetValue(material.DiffuseTex, out var mapped)
-            ? mapped
-            : material.DiffuseTex;
+        var (imageSource, relative) = FindImage(meshRelativePath, material.DiffuseTex, material.PackageName);
+        return new ResolvedTexture(material, imageSource, relative, relative is null
+            ? $"颜色模式：找不到贴图文件 ({material.DiffuseTex} -> {imageSource})" : null);
+    }
+
+    public (string ImageSource, string? RelativePath) FindImage(string meshRelativePath, string name, string? packageName)
+    {
+        var imageSource = _resources.Value.Images.GetValueOrDefault(name, name);
         var meshPackage = GetPackageName(meshRelativePath);
-        var packages = new[] { material.PackageName, meshPackage, "images", "initial" }
+        var packages = new[] { packageName, meshPackage, "images", "initial" }
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .Select(value => value!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
         var candidates = TextureVariants(imageSource)
-            .Concat(TextureVariants(material.DiffuseTex))
+            .Concat(TextureVariants(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
         var basePaths = new[]
@@ -151,18 +155,14 @@ public sealed class SkyMaterialResolver : IDisposable
                                 StringSplitOptions.RemoveEmptyEntries)).ToArray()) + extension;
                         if (_source.TryGetFile(relative, out _))
                         {
-                            return new ResolvedTexture(material, imageSource, relative, null);
+                            return (imageSource, relative);
                         }
                     }
                 }
             }
         }
 
-        return new ResolvedTexture(
-            material,
-            imageSource,
-            null,
-            $"颜色模式：找不到贴图文件 ({material.DiffuseTex} -> {imageSource})");
+        return (imageSource, null);
     }
 
     public float? ResolveScale(string meshRelativePath)

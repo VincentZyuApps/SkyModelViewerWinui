@@ -50,6 +50,7 @@ public sealed partial class MainWindow
         AddRenderField(RenderSettingsFields, "ambient", s => s.Ambient, (s, v) => s with { Ambient = v });
         AddRenderField(RenderSettingsFields, "keyLight", s => s.KeyLight, (s, v) => s with { KeyLight = v });
         AddRenderField(RenderSettingsFields, "clothStrength", s => s.ClothStrength, (s, v) => s with { ClothStrength = v });
+        AddRenderField(RenderSettingsFields, "transmission", s => s.Transmission, (s, v) => s with { Transmission = v });
         AddRenderField(RenderSettingsFields, "exposure", s => s.Exposure, (s, v) => s with { Exposure = v });
         AddRenderField(RenderSettingsFields, "warmth", s => s.Warmth, (s, v) => s with { Warmth = v });
         AddRenderField(RenderAdvancedFields, "ambientWarmth", s => s.AmbientWarmth, (s, v) => s with { AmbientWarmth = v });
@@ -90,6 +91,7 @@ public sealed partial class MainWindow
         if (column == 0) RenderPresetsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var button = new ToggleButton { HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 30, Padding = new Thickness(6, 3, 6, 3) };
         ViewerLocale.SetKey(button, "render.preset_" + id);
+        button.ContentTemplate = (DataTemplate)RootGrid.Resources["RenderPresetContent"];
         Grid.SetRow(button, row);
         Grid.SetColumn(button, column);
         if (id == "custom" && column == 0) Grid.SetColumnSpan(button, 2);
@@ -115,6 +117,11 @@ public sealed partial class MainWindow
         var input = new TextBox { MinWidth = 0, Width = 74, VerticalAlignment = VerticalAlignment.Center, InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Number) } } };
         AutomationProperties.SetLabeledBy(slider, label);
         AutomationProperties.SetLabeledBy(input, label);
+        if (key == "transmission")
+        {
+            AutomationProperties.GetDescribedBy(slider).Add(RenderBacklightHint);
+            AutomationProperties.GetDescribedBy(input).Add(RenderBacklightHint);
+        }
         var controls = new Grid { ColumnSpacing = 8 };
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -164,8 +171,11 @@ public sealed partial class MainWindow
         _syncingRenderSettings = true;
         RenderTextureOnly.IsOn = _settings.RenderPreview.TextureOnly;
         RenderRawHint.Visibility = RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
-        RenderClothHint.Visibility = _settings.RenderPreview.ClothPreview && !RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
-        RenderAdvancedGroup.Visibility = _settings.RenderPreview.ClothPreview ? Visibility.Collapsed : Visibility.Visible;
+        var mode = _settings.RenderPreview.Mode;
+        RenderClothHint.Visibility = mode == "cloth" && !RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        RenderBacklightHint.Visibility = mode == "backlight" && !RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        RenderAdvancedGroup.Visibility = mode == "classic" ? Visibility.Visible : Visibility.Collapsed;
+        UpdateRenderSettingsAvailability();
         foreach (var field in _syncRenderFields) field();
         _syncingRenderSettings = false;
         SyncRenderPresets();
@@ -252,8 +262,11 @@ public sealed partial class MainWindow
 
     private void UpdateRenderSettingsAvailability()
     {
-        RenderSettingsHint.Visibility = _payload?.Texture is not null && _previewMode is not (PreviewMode.White or PreviewMode.Wire)
-            ? Visibility.Collapsed : Visibility.Visible;
+        bool applicable = _payload?.Texture is not null && _previewMode is not (PreviewMode.White or PreviewMode.Wire);
+        RenderSettingsHint.Visibility = applicable ? Visibility.Collapsed : Visibility.Visible;
+        bool hasRegion = _payload?.BacklightMask is not null && (_renderer?.HasBacklightMask ?? true);
+        RenderNoClothRegion.Visibility = applicable && !hasRegion && _settings.RenderPreview.Mode == "backlight"
+            && !_settings.RenderPreview.TextureOnly ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RenderPreviewEnter_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

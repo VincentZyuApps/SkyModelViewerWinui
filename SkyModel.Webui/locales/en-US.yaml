@@ -134,6 +134,7 @@ render:
   preset_soft: Soft light
   preset_warm: Warm light
   preset_cloth: Cloth (experimental)
+  preset_backlight: Backlit cloth (experimental)
   preset_custom: Custom
   textureOnly: Raw texture (no lighting)
   rawHint: Showing the original texture colors. Turn this off to restore your settings, or choose a preset to switch back to lighting.
@@ -141,6 +142,9 @@ render:
   keyLight: Key light
   exposure: Exposure (EV)
   clothStrength: Cloth softness (%)
+  transmission: Backlight transmission (%)
+  backlightHint: Light from the back left brightens thin fabric without revealing the background. Set to 0% to compare with the original cloth shading.
+  noClothRegion: No verified thin-fabric region on this model. The original cloth shading is used.
   clothHint: 0% uses two-tone lighting only. 100% adds full shadow scattering and soft highlights. This approximates cloth, not the in-game material.
   warmth: Overall warmth
   advanced: Advanced lighting

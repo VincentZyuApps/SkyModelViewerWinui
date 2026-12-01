@@ -5,7 +5,7 @@ import { editRenderParameter, findBuiltInPreset, normalizeRenderSettings, restor
 
 describe('render settings', () => {
   it('uses calibrated defaults for missing or invalid settings and clamps finite values', () => {
-    const defaults = { textureOnly: false, clothPreview: false, clothStrength: 100, ambient: 0.72, keyLight: 0.28, exposure: 0.10, warmth: 40,
+    const defaults = { textureOnly: false, mode: 'classic', clothStrength: 100, transmission: 0, ambient: 0.72, keyLight: 0.28, exposure: 0.10, warmth: 40,
       ambientWarmth: 0, keyWarmth: 0, keyAzimuth: 40.3, keyElevation: 46 }
     expect(normalizeRenderSettings(null)).toEqual(defaults)
     expect(normalizeRenderSettings({ textureOnly: true, ambient: NaN, keyLight: 4, exposure: -5, warmth: 110, keyAzimuth: -32.15, keyElevation: 120 }))
@@ -14,7 +14,7 @@ describe('render settings', () => {
 
   it('migrates old manual settings without losing the raw texture flag or original values', () => {
     const legacy = restoreRenderPreferences({ textureOnly: true, warmth: -25 })
-    expect(legacy.settings).toMatchObject({ textureOnly: true, warmth: -25, keyElevation: 46, clothPreview: false, clothStrength: 100 })
+    expect(legacy.settings).toMatchObject({ textureOnly: true, warmth: -25, keyElevation: 46, mode: 'classic', clothStrength: 100 })
     expect(legacy.custom).toEqual({ ...legacy.settings, textureOnly: false })
     const preset = selectRenderPreset(legacy, 'soft')
     expect(preset.settings.textureOnly).toBe(false)
@@ -60,7 +60,7 @@ describe('render settings', () => {
 
   it('only exposes controls used by the active lighting and recalls custom cloth settings after a raw/preset change', () => {
     const cloth = selectRenderPreset(restoreRenderPreferences(null), 'cloth')
-    expect(cloth.settings).toMatchObject({ clothPreview: true, clothStrength: 100, exposure: 0 })
+    expect(cloth.settings).toMatchObject({ mode: 'cloth', clothStrength: 100, exposure: 0 })
     expect(findBuiltInPreset({ ...cloth.settings, warmth: -25 })).toBe('cloth') // hidden in cloth mode
     const classic = selectRenderPreset(cloth, 'soft')
     expect(findBuiltInPreset({ ...classic.settings, clothStrength: 42 })).toBe('soft')
@@ -105,5 +105,40 @@ describe('render settings', () => {
       for (const material of materials) expect(material.uniforms.clothField!.value.toArray()).toEqual([1, 2, 3, inverse])
     }
     materials.forEach(material => material.dispose()); texture.dispose()
+  })
+
+  it('keeps a zero-strength backlight distinct from old cloth through raw, reset and reload', () => {
+    const old = restoreRenderPreferences({ clothPreview: true, clothStrength: 68, exposure: 0 })
+    expect(normalizeRenderSettings({ mode: 'classic', clothPreview: true }).mode).toBe('classic')
+    expect(old.settings).toMatchObject({ mode: 'cloth', transmission: 0, clothStrength: 68 })
+    expect(visibleRenderParameter(old.settings, 'transmission')).toBe(false)
+    const preset = selectRenderPreset(old, 'backlight')
+    expect(preset.settings).toMatchObject({ mode: 'backlight', transmission: 35, clothStrength: 100, exposure: 0 })
+    expect(findBuiltInPreset(preset.settings)).toBe('backlight')
+    expect(visibleRenderParameter(selectRenderPreset(old, 'soft').settings, 'transmission')).toBe(false)
+    const manual = editRenderParameter(preset, 'transmission', -1)
+    expect(manual.settings.transmission).toBe(0)
+    expect(visibleRenderParameter(manual.settings, 'transmission')).toBe(true)
+    expect(findBuiltInPreset(manual.settings)).toBeUndefined()
+    const raw = restoreRenderPreferences(JSON.parse(JSON.stringify({ ...manual.settings, textureOnly: true, custom: manual.custom })))
+    const restored = selectRenderPreset(selectRenderPreset(raw, 'default'), 'custom')
+    expect(restored.settings).toEqual(manual.settings)
+    expect(selectRenderPreset(restored, 'backlight').settings.transmission).toBe(35)
+    expect(editRenderParameter(preset, 'transmission', 120).settings.transmission).toBe(100)
+  })
+
+  it('bypasses transmission for raw/classic/old cloth without replacing a material', () => {
+    const preview = createTexturePreview(), texture = new DataTexture(), mask = new DataTexture()
+    const region = { texture: mask, profile: { outfit: '', maskTex: '', diffuseTex: '', channel: 2, maxUvV: 1 } }
+    const supported = preview.material(texture, region), unsupported = preview.material(texture)
+    const state = restoreRenderPreferences(null)
+    for (const [id, raw, expected] of [['backlight', false, 0.35], ['backlight', true, 0], ['cloth', false, 0], ['warm', false, 0]] as const) {
+      preview.apply({ ...selectRenderPreset(state, id).settings, textureOnly: raw })
+      expect(supported.uniforms.transmission!.value).toBe(expected)
+      expect(supported.uniforms.regionTexture!.value).toBe(mask)
+      expect(supported.uniforms.regionSlot!.value.toArray()).toEqual([2, 1])
+      expect(unsupported.uniforms.regionSlot!.value.x).toBe(-1)
+    }
+    supported.dispose(); unsupported.dispose(); mask.dispose(); texture.dispose()
   })
 })

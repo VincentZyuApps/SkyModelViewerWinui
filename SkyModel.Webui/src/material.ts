@@ -9,6 +9,7 @@ type MaterialInfo = {
   materialName: string
   shader: string
   diffuseTex: string
+  maskTex?: string
   packageName?: string
 }
 export type ResolvedTexture = MaterialInfo & { imageSource: string; file: File; relativePath: string }
@@ -104,10 +105,11 @@ export class MaterialResolver {
   async resolveTexture(entry: MeshEntry, options: { signal?: AbortSignal; onProgress?: (progress: ResolveProgress) => void; onReadTexture?: () => void } = {}): Promise<ResolvedTexture> {
     const resources = await this.loadResources(); abortIfNeeded(options.signal)
     const full = stem(entry), base = baseMeshName(entry)
-    const find = (rows: Array<Record<string, unknown>>, source: MaterialInfo['source'], diffuseField: string) => {
+    const find = (rows: Array<Record<string, unknown>>, source: MaterialInfo['source'], diffuseField: string): MaterialInfo | undefined => {
       const row = rows.find((item) => matchesMesh(item.mesh, full, base))
       const diffuseTex = typeof row?.[diffuseField] === 'string' ? row[diffuseField] : ''
-      return diffuseTex ? { source, materialName: String(row?.name ?? ''), shader: String(row?.shader ?? ''), diffuseTex } as MaterialInfo : undefined
+      return diffuseTex ? { source, materialName: String(row?.name ?? ''), shader: String(row?.shader ?? ''), diffuseTex,
+        maskTex: typeof row?.maskTex === 'string' ? row.maskTex : undefined } : undefined
     }
     let material = find(resources.outfits, 'OutfitDefs', 'diffuseTex') ?? find(resources.placeables, 'PlaceableDefs', 'diffuse1Tex')
     if (!material) {
@@ -116,10 +118,17 @@ export class MaterialResolver {
     }
     material ??= await this.objectMaterial(entry, resources.shaders, options.signal, options.onProgress)
     if (!material?.diffuseTex) throw new Error('贴图模式：未找到关联材质')
-    const imageSource = resources.images.get(material.diffuseTex.toLowerCase()) ?? material.diffuseTex
+    const image = await this.findImage(entry, material.diffuseTex, material.packageName, options)
+    if (image) return { ...material, ...image }
+    throw new Error(`贴图模式：找不到贴图文件 (${material.diffuseTex} -> ${resources.images.get(material.diffuseTex.toLowerCase()) ?? material.diffuseTex})`)
+  }
+
+  async findImage(entry: MeshEntry, name: string, packageName?: string, options: { signal?: AbortSignal; onReadTexture?: () => void } = {}) {
+    const resources = await this.loadResources()
+    const imageSource = resources.images.get(name.toLowerCase()) ?? name
     const meshPackage = entry.path.split('/')[0]
-    for (const packagePart of [...new Set([material.packageName, meshPackage, 'images', 'initial'].filter((value): value is string => Boolean(value)))]) {
-      for (const candidate of [...textureVariants(imageSource), ...textureVariants(material.diffuseTex)]) {
+    for (const packagePart of [...new Set([packageName, meshPackage, 'images', 'initial'].filter((value): value is string => Boolean(value)))]) {
+      for (const candidate of new Set([...textureVariants(imageSource), ...textureVariants(name)])) {
         for (const extension of ['.ktx', '.png', '.jpg', '.jpeg']) {
           const textureParts = `${candidate}${extension}`.split('/').filter(Boolean)
           for (const basePath of [[packagePart, 'Data', 'Images', 'Bin', 'BC'], [packagePart, 'Data', 'Images']]) {
@@ -129,12 +138,11 @@ export class MaterialResolver {
             options.onReadTexture?.()
             try {
               const file = await handle.getFile()
-              return { ...material, imageSource, file, relativePath: [...basePath, ...textureParts].join('/') }
+              return { imageSource, file, relativePath: [...basePath, ...textureParts].join('/') }
             } catch { /* Try the remaining candidate paths. */ }
           }
         }
       }
     }
-    throw new Error(`贴图模式：找不到贴图文件 (${material.diffuseTex} -> ${imageSource})`)
   }
 }

@@ -24,6 +24,7 @@ import { applyLocale, initLocale, languages, saveLocale, t, msg, formatMessage, 
 import { initAbout } from './about'
 import { bindRenderSettings } from './render-settings'
 import { createTexturePreview } from './render-preview'
+import { loadBacklightMask, type BacklightMask } from './cloth-regions'
 
 void initializeLogger()
 
@@ -128,6 +129,8 @@ app.innerHTML = `
           <p class="render-settings-hint" id="render-raw-hint" data-render-raw-hint data-i18n="render.rawHint" hidden></p>
           <div data-render-fields></div>
           <p class="render-settings-hint" data-render-cloth-hint data-i18n="render.clothHint" hidden></p>
+          <p class="render-settings-hint" id="backlight-hint" data-render-backlight-hint data-i18n="render.backlightHint" hidden></p>
+          <p class="render-settings-hint" data-render-no-region data-i18n="render.noClothRegion" aria-live="polite" hidden></p>
           <details class="render-advanced">
             <summary data-i18n="render.advanced"></summary>
             <div data-render-advanced-fields></div>
@@ -263,6 +266,7 @@ let iconIndexError: unknown
 let modelIconRequest = 0
 let entries: MeshEntry[] = []; let shownEntries: MeshEntry[] = []; let materialResolver: MaterialResolver | undefined; let selectedEntry: MeshEntry | undefined; let renderedEntry: MeshEntry | undefined; let coloredEntry: MeshEntry | undefined; let current: THREE.Mesh | undefined; let currentData: MeshData | undefined; let currentTexture: THREE.Texture | undefined; let colorAbort: AbortController | undefined; let colorRequest = 0; let renderRequest = 0; let mode: ViewMode = window.innerWidth < 1100 ? 'triple-y' : 'triple-x'
 let comparisonScenes: THREE.Scene[] = []
+let currentBacklightMask: BacklightMask | undefined
 let pendingTextureFrame: { request: number; path: string; started: number; renderStarted: boolean } | undefined
 const operationGate = new OperationGate()
 let indexSource: 'choose' | 'restore' | 'startup' | undefined
@@ -1189,6 +1193,7 @@ function clearRenderedScene() {
     ;(current.material as THREE.Material).dispose()
   }
   currentTexture?.dispose()
+  currentBacklightMask?.texture.dispose(); currentBacklightMask = undefined
   current = undefined
   currentData = undefined
   currentTexture = undefined
@@ -1206,13 +1211,13 @@ function show(data: MeshData, entry: MeshEntry) {
   const sphere = geometry.boundingSphere!; const coordinateScale = Math.max(sphere.radius * 0.4, 0.01); directionArrows.scale.setScalar(coordinateScale); directionArrows.visible = showArrows.checked; controls.target.copy(sphere.center); camera.position.copy(sphere.center).addScalar(sphere.radius * 1.7); camera.near = Math.max(0.001, sphere.radius / 1000); camera.far = Math.max(100, sphere.radius * 20); camera.updateProjectionMatrix(); controls.update(); updateComparisonScenes()
 }
 function materialForMode(style: 'white' | 'color' | 'wire' = mode === 'triple-x' || mode === 'triple-y' ? 'white' : mode) {
-  if (style === 'color' && currentTexture) return texturePreview.material(currentTexture)
+  if (style === 'color' && currentTexture) return texturePreview.material(currentTexture, currentBacklightMask)
   return new THREE.MeshStandardMaterial({ color: style === 'white' ? 0xe6e9ef : 0xffffff, roughness: 0.72, metalness: 0.03, wireframe: style === 'wire', side: THREE.DoubleSide })
 }
 function disposeComparisonScenes() { comparisonScenes.forEach((item) => item.children.forEach((child) => { if (child instanceof THREE.Mesh) (child.material as THREE.Material).dispose() })); comparisonScenes = [] }
 function updateComparisonScenes() { disposeComparisonScenes(); if (!current || !currentData) return; for (const style of ['white', 'color', 'wire'] as const) { const item = new THREE.Scene(); item.background = scene.background; item.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4)); const lamp = new THREE.DirectionalLight(0xffffff, 2.2); lamp.position.set(3, 5, 4); item.add(lamp, new THREE.Mesh(current.geometry, materialForMode(style)), directionArrows.clone()); comparisonScenes.push(item) } }
 function updateMaterial() {
-  renderSettings.setApplicable(Boolean(currentTexture && mode !== 'white' && mode !== 'wire'))
+  renderSettings.setApplicable(Boolean(currentTexture && mode !== 'white' && mode !== 'wire'), Boolean(currentBacklightMask))
   if (!current) return
   const started = performance.now()
   log.debug('material', 'apply_begin', 'Applying material to render scenes', { mode, hasTexture: currentTexture !== undefined })
@@ -1229,7 +1234,8 @@ function setMode(nextMode: ViewMode) {
 modeButtons.forEach((button) => button.addEventListener('click', () => setMode(button.dataset.mode as ViewMode)))
 
 async function applyColor(entry: MeshEntry, parentOperation?: OperationToken) {
-  if (!current || !currentData || !materialResolver || renderedEntry !== entry) return false
+  const resolver = materialResolver
+  if (!current || !currentData || !resolver || renderedEntry !== entry) return false
   if (coloredEntry === entry) return true
   const operation = parentOperation ?? beginOperation('color', { stage: 'FindMaterial' })
   const ownsOperation = parentOperation === undefined
@@ -1238,7 +1244,7 @@ async function applyColor(entry: MeshEntry, parentOperation?: OperationToken) {
   log.info('material', 'color_begin', 'Starting color material load', { request, path: entry.path })
   try {
     reportOperation(operation, { stage: 'FindMaterial' })
-    const resolved = await materialResolver.resolveTexture(entry, {
+    const resolved = await resolver.resolveTexture(entry, {
       signal: abort.signal,
       onProgress: ({ current, total }) => {
         if (request === colorRequest) reportOperation(operation, { stage: 'ScanMaterial', done: current, total })
@@ -1249,10 +1255,12 @@ async function applyColor(entry: MeshEntry, parentOperation?: OperationToken) {
     const texture = await textureFromFile(resolved.file, progress => {
       if (request === colorRequest && renderedEntry === entry) reportOperation(operation, progress)
     }, abort.signal)
-    if (request !== colorRequest || renderedEntry !== entry) { texture.dispose(); return false }
+    const mask = await loadBacklightMask(resolver, entry, resolved, abort.signal)
+    if (abort.signal.aborted || request !== colorRequest || renderedEntry !== entry) { mask?.texture.dispose(); texture.dispose(); return false }
     log.debug('material', 'texture_ready', 'Color texture is ready for material binding', { request, path: entry.path, texturePath: resolved.relativePath, textureType: texture.constructor.name })
     reportOperation(operation, { stage: 'PreparePreview' })
     currentTexture?.dispose(); currentTexture = texture; coloredEntry = entry
+    currentBacklightMask?.texture.dispose(); currentBacklightMask = mask
     setMeta(msg('shared.readingTexture'))
     pendingTextureFrame = { request, path: entry.path, started: performance.now(), renderStarted: false }
     updateMaterial()
