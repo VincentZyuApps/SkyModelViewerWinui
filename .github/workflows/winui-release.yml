@@ -56,6 +56,10 @@ jobs:
           echo "artifact_name=SkyModelViewer-v${version}-win-x64-${GITHUB_RUN_ID}-${short_sha}" >> "$GITHUB_OUTPUT"
           echo "asset_base=SkyModelViewer-${version}-win-x64" >> "$GITHUB_OUTPUT"
 
+      - name: Test release tooling
+        if: steps.trigger.outputs.should_build == 'true'
+        run: python -m unittest discover -s scripts/ci
+
       - name: Validate release target
         if: steps.trigger.outputs.action == 'release'
         shell: bash
@@ -198,31 +202,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          ASSET_BASE: ${{ needs.prepare.outputs.asset_base }}
         run: |
           set -euo pipefail
-          previous_tag="$(gh release list \
-            --repo "$GITHUB_REPOSITORY" \
-            --exclude-drafts \
-            --limit 1 \
-            --json tagName \
-            --jq '.[0].tagName // ""')"
-          if [[ -n "$previous_tag" ]] && ! git rev-parse --verify --quiet "refs/tags/$previous_tag"; then
-            git fetch --force origin "refs/tags/$previous_tag:refs/tags/$previous_tag"
-          fi
-          if [[ -n "$previous_tag" ]]; then
-            range="$previous_tag..$GITHUB_SHA"
-          else
-            range="$GITHUB_SHA"
-          fi
-          commit_log="$(git log \
-            --pretty=format:'- [`%h`](https://github.com/'"$GITHUB_REPOSITORY"'/commit/%H) %s' \
-            "$range")"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft | not) | .tag_name' > published-tags.txt
           python scripts/ci/release.py \
             --repository "$GITHUB_REPOSITORY" \
             --version "$VERSION" \
             --sha "$GITHUB_SHA" \
-            --previous-tag "$previous_tag" \
-            --commits "$commit_log" \
+            --published-tags published-tags.txt \
+            --asset "$ASSET_BASE-setup.exe" \
+            --asset "$ASSET_BASE.zip" \
             --output release_body.md
 
       - name: Create tag and GitHub Release

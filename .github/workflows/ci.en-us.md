@@ -69,3 +69,7 @@ The script produces `SkyModelViewer-<version>-win-x64.zip`, `SkyModelViewer-<ver
 - WinUI and WebUI share one product version; `Directory.Build.props` is the single source of truth.
 - Update it with `uv run python scripts/version/bump.py <SemVer>`.
 - Verify before releasing with `uv run python scripts/version/bump.py --check`.
+
+## 📝 Release notes
+
+Before releasing, optionally add a `## [version] - YYYY-MM-DD` section to the root `CHANGELOG.md` with user-facing highlights. CI uses the matching section or falls back to a grouped summary from commit subjects. Every release also links to the comparison against the previous published product version in its Git history and includes the full commit subjects and bodies in a collapsible section. Resource releases such as `fonts-v1` are excluded from product version comparisons.
