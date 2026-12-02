@@ -704,6 +704,19 @@ updateBusyUi()
 const clearLabel = document.createElement('span'); clearLabel.dataset.i18n = 'shared.clear'; clearLabel.textContent = t('shared.clear')
 clearButton.append(createIcon(Eraser, { width: 16, height: 16, 'aria-hidden': 'true' }), clearLabel)
 function frame() {
+  const width = stage.clientWidth
+  const height = stage.clientHeight
+  if (width === 0 || height === 0) {
+    requestAnimationFrame(frame)
+    return
+  }
+  if (width !== renderSize.x || height !== renderSize.y) {
+    // Resizing clears the drawing buffer. Do it here so the same frame repaints it.
+    renderer.setSize(width, height, false)
+    renderSize.set(width, height)
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
+  }
   controls.update()
   const textureFrame = pendingTextureFrame
   if (textureFrame && !textureFrame.renderStarted) {
@@ -718,9 +731,6 @@ function frame() {
       textureCount: renderer.info.memory.textures,
     })
   }
-  renderer.getSize(renderSize)
-  const width = renderSize.x
-  const height = renderSize.y
   if (mode === 'triple-x' || mode === 'triple-y') {
     const originalAspect = camera.aspect
     const originalZoom = camera.zoom
@@ -739,9 +749,6 @@ function frame() {
     camera.zoom = originalZoom
     camera.updateProjectionMatrix()
     renderer.setScissorTest(false)
-  } else {
-    camera.aspect = stage.clientWidth / Math.max(stage.clientHeight, 1)
-    camera.updateProjectionMatrix()
   }
 
   renderer.setViewport(0, 0, width, height)
@@ -759,8 +766,7 @@ function frame() {
   }
   requestAnimationFrame(frame)
 }
-function resize() { renderer.setSize(stage.clientWidth, stage.clientHeight, false); camera.aspect = stage.clientWidth / Math.max(stage.clientHeight, 1); camera.updateProjectionMatrix() }
-new ResizeObserver(resize).observe(stage); resize(); frame()
+requestAnimationFrame(frame)
 
 type ResourceEntry = { path: string; handle: FileHandleLike }
 async function* walk(directory: DirectoryHandleLike, prefix = ''): AsyncGenerator<ResourceEntry> {
