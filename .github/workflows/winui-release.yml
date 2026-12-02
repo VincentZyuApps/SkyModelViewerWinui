@@ -223,6 +223,7 @@ jobs:
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           VERSION: ${{ needs.prepare.outputs.version }}
           ASSET_BASE: ${{ needs.prepare.outputs.asset_base }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || inputs.commit_message }}
         run: |
           set -euo pipefail
           portable="$ASSET_BASE.zip"
@@ -237,8 +238,8 @@ jobs:
             --title "Sky Model Viewer $VERSION"
             --notes-file release_body.md
           )
-          # A hyphen in build metadata alone does not make a SemVer prerelease.
-          if [[ "${VERSION%%+*}" == *-* ]]; then
+          # Keep SemVer and the GitHub release channel independent when explicitly requested.
+          if [[ "${VERSION%%+*}" == *-* && "$COMMIT_MESSAGE" != *"[release-latest]"* ]]; then
             args+=(--prerelease --latest=false)
           else
             args+=(--latest)

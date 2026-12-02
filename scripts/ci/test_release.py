@@ -33,7 +33,7 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertEqual(changelog_summary(content, "0.3.5"), "")
 
     def test_automatic_summary_and_full_commit_fence(self) -> None:
-        original = "feat(ui): 中文 [build-release]\n\nDetails __VERSION__\n```\n</details>\n\nSigned-off-by: A"
+        original = "feat(ui): 中文 [build-release] [release-latest]\n\nDetails __VERSION__\n```\n</details>\n\nSigned-off-by: A"
         commits = [Commit(SHA, original.splitlines()[0], original + "\n"),
                    Commit("f" * 40, "fix: repair [ui]", "fix: repair [ui]\n")]
         notes = self.render(commits=commits)
@@ -43,6 +43,7 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIn("- 中文 (", summary)
         self.assertIn(r"- repair \[ui\]", summary)
         self.assertNotIn("[build-release]", summary)
+        self.assertNotIn("[release-latest]", summary)
         self.assertIn(f"````text\n{original}\n````", log)
         self.assertIn("Full commit messages (2)", log)
 

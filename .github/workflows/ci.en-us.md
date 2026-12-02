@@ -69,7 +69,7 @@ The script produces `SkyModelViewer-<version>-win-x64.zip`, `SkyModelViewer-<ver
 - WinUI and WebUI share one product version; `Directory.Build.props` is the single source of truth.
 - Update it with `uv run python scripts/version/bump.py <SemVer>`.
 - Verify before releasing with `uv run python scripts/version/bump.py --check`.
-- A prerelease suffix such as `-beta.1` or `-rc.1` creates a GitHub pre-release without replacing the latest stable release.
+- A prerelease suffix such as `-beta.1` or `-rc.1` creates a GitHub pre-release by default. To keep the version suffix but publish the release as Latest, add `[release-latest]` alongside `[build-release]`.
 
 ## 📝 Release notes
 

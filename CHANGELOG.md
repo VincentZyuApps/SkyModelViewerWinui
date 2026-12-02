@@ -4,6 +4,13 @@
 
 This log records user-facing changes. Changes not yet in a release are listed under Unreleased. See GitHub Releases for downloads and full commit messages. Dates use UTC+08:00.
 
+## [0.5.0-rc.1] - 2026-12-02
+
+- **WebUI 预览不再闪空：** 展开或收起渲染设置时，画布在调整尺寸的同一帧重绘模型，单视图和横、纵三视图都保留原有侧栏动画。 / The WebUI redraws the model in the same frame as each canvas resize, preventing blank frames during the drawer animation in single and comparison views.
+- **双端补全网易国服资源：** 合并国服装扮、放置物和图集的补充数据，恢复美西螈斗篷和背饰的配色与衣柜图标，以及云音乐联动物品的图标；从本地客户端读取，无需在线获取。 / Both viewers read supplemental NetEase assets from the local client, restoring axolotl colors and wardrobe icons and Cloud Music item icons.
+- **双端加入四种场景光：** 可切换白天、夜晚的冷暖预设；保留默认与自定义设置。薄布逆光仅照亮已验证的布料区域，不会让模型变透明。 / Four day/night, cool/warm presets complement Default and Custom. Experimental backlighting only brightens verified fabric regions and does not make the model transparent.
+- **WinUI 字体覆盖：** 设计字体扩展到搜索、分页、滚动列表和弹层，仍可一键切回系统字体。 / The WinUI design font now covers search, paging, scrolling lists and popovers, with the system font still available.
+
 ## [0.5.0-beta.4] - 2026-12-02
 
 - **国服装扮不再因漏读补充表而只有白模或问号。** 两端按装扮键合并通用定义与国服字段，并从通用、网易两套本地图集取图标；不依赖在线下载。 / Both viewers now resolve regional materials and icons from the local NetEase client, preserving inherited fields on shared items.

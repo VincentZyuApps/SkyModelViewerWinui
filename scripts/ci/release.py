@@ -15,7 +15,7 @@ SHA_PATTERN = re.compile(r"[0-9a-fA-F]{40}")
 VERSION_PATTERN = re.compile(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?")
 CHANGELOG_HEADING = re.compile(r"^## \[([^\]\n]+)\] - \d{4}-\d{2}-\d{2}[ \t]*$", re.MULTILINE)
 CONVENTIONAL = re.compile(r"^([a-z]+)(?:\([^)]+\))?!?:\s+")
-TRIGGER = re.compile(r"\[(?:build[- ](?:action|release)|pub-page)\]")
+TRIGGER = re.compile(r"\[(?:build[- ](?:action|release)|pub-page|release-latest)\]")
 GROUPS = (
     ("新功能与改进 / Features and improvements", {"feat", "perf", "style", "refactor"}),
     ("修复 / Fixes", {"fix", "revert"}),
