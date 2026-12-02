@@ -79,6 +79,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         public Vector4 ClothViewAndAmount;
         public Vector4 ClothRegion;
         public Vector4 SceneAmbient, SceneKey, SceneEdge, SceneDirection;
+        public Vector4 InverseModelScale;
     }
 
     private static readonly FeatureLevel[] FeatureLevels =
@@ -128,6 +129,8 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     private ModelPayload? _scene;
     private PreviewMode _mode = PreviewMode.CompareHorizontal;
     private PreviewRenderSettings _renderSettings = PreviewRenderSettings.Default;
+    private PreviewProportions _proportions = PreviewView.Default;
+    private float _fittedRadius;
     private Color4 _background = new(0.97f, 0.97f, 0.97f, 1.0f);
     private Vector4 _wireColor = new(0.12f, 0.12f, 0.12f, 1.0f);
     private bool _showArrows = true;
@@ -198,6 +201,13 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         if (_scene?.Texture is not null && _mode is not (PreviewMode.White or PreviewMode.Wire)) Draw();
     }
 
+    public void SetProportions(PreviewProportions proportions)
+    {
+        if (_proportions == proportions) return;
+        _proportions = proportions;
+        if (_scene is not null) Draw();
+    }
+
     public void SetTheme(Windows.UI.Color color, bool dark)
     {
         _background = new Color4(color.R / 255f, color.G / 255f, color.B / 255f, 1f);
@@ -209,6 +219,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
 
     public void SetArrows(bool show)
     {
+        if (_showArrows == show) return;
         _showArrows = show;
         Draw();
     }
@@ -243,7 +254,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
     public void Orbit(double deltaX, double deltaY)
     {
         _yaw -= (float)deltaX * 0.01f;
-        _pitch = Math.Clamp(_pitch + (float)deltaY * 0.01f, -1.45f, 1.45f);
+        _pitch = Math.Clamp(_pitch + (float)deltaY * 0.01f, -PreviewView.MaxPitch, PreviewView.MaxPitch);
         Draw();
     }
 
@@ -264,12 +275,25 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         Draw();
     }
 
-    public void Frame()
+    private void Frame()
     {
-        _yaw = -2.356f;
-        _pitch = -0.35f;
+        Frame(-2.356f, -0.35f);
+    }
+
+    public void SnapView(string direction)
+    {
+        if (_scene is null) return;
+        var (yaw, pitch) = PreviewView.Angles(direction);
+        Frame(yaw, pitch);
+    }
+
+    private void Frame(float yaw, float pitch)
+    {
+        _yaw = yaw;
+        _pitch = pitch;
         _zoom = 1f;
         _pan = Vector3.Zero;
+        _fittedRadius = _proportions.FitRadius(_scene!.Radius);
         Draw();
     }
 
@@ -523,7 +547,8 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         {
             SceneAmbient = Pack(light?.Ambient, 1), SceneKey = Pack(light?.Key),
             SceneEdge = Pack(light?.Edge, light?.Bounce ?? 0), SceneDirection = Pack(light?.Direction),
-            WorldViewProjection = CreateViewProjection(viewport.Width, viewport.Height),
+            WorldViewProjection = _proportions.ModelTransform(_scene.Center) * CreateViewProjection(viewport.Width, viewport.Height),
+            InverseModelScale = new Vector4(_proportions.InverseScale, 0f),
             BaseColor = baseColor,
             LightDirectionAndTexture = textureEnabled ? new Vector4(-_renderSettings.ToKeyDirection(), 1f) : new Vector4(-0.45f, -0.72f, -0.53f, 0f),
             TextureOptions = new Vector4(
@@ -692,7 +717,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
             (int)(viewport.Left + viewport.Width),
             (int)(viewport.Top + viewport.Height));
 
-        var projection = CreateArrowViewProjection(viewport.Width, viewport.Height);
+        var projection = CreateViewProjection(viewport.Width, viewport.Height);
         DrawArrowAxis(x, new Vector4(0.894f, 0.29f, 0.29f, 1f), projection);
         DrawArrowAxis(y, new Vector4(0.26f, 0.627f, 0.278f, 1f), projection);
         DrawArrowAxis(z, new Vector4(0.262f, 0.52f, 0.847f, 1f), projection);
@@ -704,6 +729,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         var constants = new SceneConstants
         {
             WorldViewProjection = viewProjection,
+            InverseModelScale = Vector4.One,
             BaseColor = SrgbToLinear(color),
             LightDirectionAndTexture = Vector4.Zero,
             TextureOptions = new Vector4(0f, 0f, 1f, 0f),
@@ -711,24 +737,6 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         SetConstantBuffer(constants);
         var vertexCount = checked((int)(buffer.Description.ByteWidth / (uint)sizeof(PreviewVertex)));
         _context.Draw((uint)vertexCount, 0);
-    }
-
-    private Matrix4x4 CreateArrowViewProjection(uint width, uint height)
-    {
-        var radius = _scene!.Radius;
-        var aspect = Math.Max(width / (float)Math.Max(height, 1), 0.01f);
-        const float fieldOfView = 35f * MathF.PI / 180f;
-        var halfVertical = fieldOfView * 0.5f;
-        var halfHorizontal = MathF.Atan(MathF.Tan(halfVertical) * aspect);
-        var fitAngle = MathF.Max(0.08f, MathF.Min(halfVertical, halfHorizontal));
-        var distance = radius / MathF.Sin(fitAngle) * _zoom;
-        var target = _scene.Center + _pan;
-        var eye = target + CameraDirection() * distance;
-        var nearPlane = Math.Max(radius * 0.005f, 0.0001f);
-        var farPlane = Math.Max(distance + radius * 4f, nearPlane + 1f);
-        var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
-        var projection = Matrix4x4.CreatePerspectiveFieldOfView(fieldOfView, aspect, nearPlane, farPlane);
-        return view * projection;
     }
 
     private void ReleaseArrows()
@@ -741,32 +749,10 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         _arrowVertexBufferZ = null;
     }
 
-    private Matrix4x4 CreateViewProjection(uint width, uint height)
-    {
-        var radius = _scene!.Radius;
-        var aspect = Math.Max(width / (float)Math.Max(height, 1), 0.01f);
-        const float fieldOfView = 35f * MathF.PI / 180f;
-        var halfVertical = fieldOfView * 0.5f;
-        var halfHorizontal = MathF.Atan(MathF.Tan(halfVertical) * aspect);
-        var fitAngle = MathF.Max(0.08f, MathF.Min(halfVertical, halfHorizontal));
-        var distance = radius / MathF.Sin(fitAngle) * _zoom;
-        var target = _scene.Center + _pan;
-        var eye = target + CameraDirection() * distance;
-        var nearPlane = Math.Max(radius * 0.005f, 0.0001f);
-        var farPlane = Math.Max(distance + radius * 4f, nearPlane + 1f);
-        var view = Matrix4x4.CreateLookAt(eye, target, Vector3.UnitY);
-        var projection = Matrix4x4.CreatePerspectiveFieldOfView(fieldOfView, aspect, nearPlane, farPlane);
-        return view * projection;
-    }
+    private Matrix4x4 CreateViewProjection(uint width, uint height) => PreviewView.ViewProjection(
+        _scene!.Center + _pan, CameraDirection(), _scene.Radius, _fittedRadius, _zoom, width, height);
 
-    private Vector3 CameraDirection()
-    {
-        var cosPitch = MathF.Cos(_pitch);
-        return Vector3.Normalize(new Vector3(
-            MathF.Sin(_yaw) * cosPitch,
-            MathF.Sin(_pitch),
-            MathF.Cos(_yaw) * cosPitch));
-    }
+    private Vector3 CameraDirection() => PreviewView.CameraDirection(_yaw, _pitch);
 
     private void SetConstantBuffer(SceneConstants constants)
     {

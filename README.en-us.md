@@ -50,11 +50,15 @@ In WinUI, click **Choose Sky folder**. In the **Find Sky.exe** dialog, press `Al
 
 ## 🎛️ Preview cloth in either viewer
 
-Load a textured model, switch to **Texture**, and open **Render settings**. **Default** has its own row for light levels, warmth and direction. The next two rows offer **Day · Cool / Day · Warm** and **Night · Cool / Night · Warm**. All four scene lights support softness, transmission and exposure. **Custom** on the last row recalls your last manual settings. Toggling **Raw texture (no lighting)** preserves them.
+Open **Render settings → Model proportions** to adjust width (X) and depth (Z) without changing height. **Default proportions** are 112% / 105%; **Original proportions** are 100% / 100%. In **View & guides**, you can frame the model from the front, back, left, right, top, or bottom, toggle axis arrows, and invert orbit controls.
+
+Load a textured model and switch to **Texture**. In the lighting presets, **Default** has its own row for light levels, warmth and direction. The next two rows offer **Day · Cool / Day · Warm** and **Night · Cool / Night · Warm**. All four scene lights support softness, transmission and exposure. **Custom** on the last row recalls your manual lighting adjustments from this session. Toggling **Raw texture (no lighting)** preserves them.
 
 To compare light passing through a sleeve, choose **Night · Cool** and move **Backlight transmission** from **35%** to **0%** and back. Only models with verified thin-fabric regions respond to transmission; the fabric stays opaque.
 
 Verified regions include the sleeves and hems of **Ivory Overalls**, the trim and sash of **Rainbow Dark**, and the shirt of **Rainbow Light**. On other models or when the mask is missing, only transmission has no effect; softness and exposure still work. This changes only the preview, not your local assets, and does not reproduce the game's scene lighting.
+
+Render settings reset when you refresh the WebUI or restart the WinUI app. Theme, font, language, client folders and other preferences are still remembered; see the [settings persistence guide](docs/guide/settings-persistence.en-us.md).
 
 ## 🌐 WebUI: run locally or deploy statically
 

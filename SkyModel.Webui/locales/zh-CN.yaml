@@ -129,6 +129,19 @@ shared:
 render:
   title: 🎛️ 渲染设置
   collapse: 收起
+  proportions: 模型比例
+  proportionHint: 以模型中心为基准缩放，高度 Y 不变。
+  proportionDefault: 默认比例
+  proportionOriginal: 原始比例
+  proportionWidth: 宽度 X（%）
+  proportionDepth: 厚度 Z（%）
+  viewAndGuides: 视角与辅助
+  viewFront: 前视图
+  viewBack: 后视图
+  viewLeft: 左视图
+  viewRight: 右视图
+  viewTop: 上视图
+  viewBottom: 下视图
   presets: 光照预设
   preset_default: 默认
   preset_dayCool: 白天冷色
@@ -151,7 +164,7 @@ render:
   keyWarmth: 主光冷暖
   keyAzimuth: 主光方位角（°）
   keyElevation: 主光高度角（°）
-  reset: 恢复默认
+  reset: 重置光照
   hint: 加载带贴图的模型并切到贴图视图后生效。
 native:
   preparingRender: 正在准备渲染数据…

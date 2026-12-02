@@ -30,3 +30,10 @@ export function comparisonViewports(width: number, height: number, layout: Compa
     height: edges[index + 1]! - edges[index]!,
   }))
 }
+
+export function previewFitAspect(width: number, height: number, layout?: ComparisonLayout) {
+  // Fit for the narrowest cell so all comparison panels can use the same camera.
+  if (layout === 'triple-x') width = Math.floor(width / 3)
+  if (layout === 'triple-y') height = Math.ceil(height / 3)
+  return Math.max(width, 1) / Math.max(height, 1)
+}

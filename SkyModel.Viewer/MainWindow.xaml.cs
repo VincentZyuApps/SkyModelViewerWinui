@@ -140,8 +140,6 @@ public sealed partial class MainWindow : Window
         ApplyTheme();
         AutoLoadSwitch.IsOn = _settings.AutoLoadSavedPath;
         AutoRenderSwitch.IsOn = _settings.AutoRenderOnSelection;
-        InvertHorizontalOrbitSwitch.IsOn = _settings.InvertHorizontalOrbit;
-        InvertVerticalOrbitSwitch.IsOn = _settings.InvertVerticalOrbit;
         _onlyIcons = _settings.OnlyShowIcons;
         OnlyIconsSwitch.IsOn = _onlyIcons;
 
@@ -171,7 +169,6 @@ public sealed partial class MainWindow : Window
             DisposeAssets();
             _windowSizeSaveTimer.Stop();
             _renderFrameTimer?.Stop();
-            _renderSaveTimer?.Stop();
             StopRenderSettingsAnimation();
             TryCaptureWindowSize();
             SettingsStore.Save(_settings);
@@ -225,18 +222,6 @@ public sealed partial class MainWindow : Window
     private void AutoRenderSwitch_Toggled(object sender, RoutedEventArgs e)
     {
         _settings.AutoRenderOnSelection = AutoRenderSwitch.IsOn;
-        SettingsStore.Save(_settings);
-    }
-
-    private void InvertHorizontalOrbitSwitch_Toggled(object sender, RoutedEventArgs e)
-    {
-        _settings.InvertHorizontalOrbit = InvertHorizontalOrbitSwitch.IsOn;
-        SettingsStore.Save(_settings);
-    }
-
-    private void InvertVerticalOrbitSwitch_Toggled(object sender, RoutedEventArgs e)
-    {
-        _settings.InvertVerticalOrbit = InvertVerticalOrbitSwitch.IsOn;
         SettingsStore.Save(_settings);
     }
 
@@ -1172,15 +1157,11 @@ public sealed partial class MainWindow : Window
 
     private void PreviewCommands_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var wrap = e.NewSize.Width < 810;
-        CameraGroup.Orientation = e.NewSize.Width < 420 ? Orientation.Vertical : Orientation.Horizontal;
-        Grid.SetColumnSpan(PreviewModeGroup, wrap ? 3 : 1);
-        Grid.SetRow(CameraGroup, wrap ? 1 : 0);
-        Grid.SetColumn(CameraGroup, wrap ? 0 : 1);
-        Grid.SetColumnSpan(CameraGroup, wrap ? 3 : 1);
-        Grid.SetRow(RenderGroup, wrap ? 2 : 0);
-        Grid.SetColumn(RenderGroup, wrap ? 0 : 2);
-        Grid.SetColumnSpan(RenderGroup, wrap ? 3 : 1);
+        var wrap = e.NewSize.Width < 640;
+        Grid.SetColumnSpan(PreviewModeGroup, wrap ? 2 : 1);
+        Grid.SetRow(RenderGroup, wrap ? 1 : 0);
+        Grid.SetColumn(RenderGroup, wrap ? 0 : 1);
+        Grid.SetColumnSpan(RenderGroup, wrap ? 2 : 1);
     }
 
     private void PreviewModeButton_Click(object sender, RoutedEventArgs e)
@@ -1246,7 +1227,9 @@ public sealed partial class MainWindow : Window
         try
         {
             _renderer = new PreviewRenderer(PreviewPanel);
-            _renderer.SetRenderSettings(_settings.RenderPreview);
+            _renderer.SetRenderSettings(_renderSession.Settings);
+            _renderer.SetProportions(_previewProportions);
+            _renderer.SetArrows(ShowArrowsSwitch.IsOn);
             _renderer.SetMode(_previewMode);
             UpdateRendererTheme();
             if (_payload is not null)
@@ -1307,8 +1290,8 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            var horizontal = _settings.InvertHorizontalOrbit ? -deltaX : deltaX;
-            var vertical = _settings.InvertVerticalOrbit ? -deltaY : deltaY;
+            var horizontal = InvertHorizontalOrbitSwitch.IsOn ? -deltaX : deltaX;
+            var vertical = InvertVerticalOrbitSwitch.IsOn ? -deltaY : deltaY;
             _renderer?.Orbit(horizontal, vertical);
         }
         e.Handled = true;

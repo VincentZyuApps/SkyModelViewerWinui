@@ -21,8 +21,8 @@ public sealed partial class MainWindow
     private readonly List<Action> _syncRenderFields = [];
     private readonly Dictionary<string, ToggleButton> _renderPresetButtons = [];
     private readonly UISettings _renderSettingsMotion = new();
+    private readonly PreviewRenderSession _renderSession = new();
     private DispatcherQueueTimer? _renderFrameTimer;
-    private DispatcherQueueTimer? _renderSaveTimer;
     private bool _syncingRenderSettings;
     private bool _renderSettingsOpen;
     private double _renderSettingsProgress;
@@ -33,17 +33,12 @@ public sealed partial class MainWindow
 
     private void InitializeRenderSettings()
     {
-        _settings.RenderPreview = (_settings.RenderPreview ?? PreviewRenderSettings.Default).Normalize();
-        _settings.CustomRenderPreview = PreviewRenderSettings.RestoreCustom(_settings.RenderPreview, _settings.CustomRenderPreview);
         _renderFrameTimer = DispatcherQueue.CreateTimer();
         _renderFrameTimer.Interval = TimeSpan.FromMilliseconds(16);
         _renderFrameTimer.IsRepeating = false;
-        _renderFrameTimer.Tick += (_, _) => _renderer?.SetRenderSettings(_settings.RenderPreview);
-        _renderSaveTimer = DispatcherQueue.CreateTimer();
-        _renderSaveTimer.Interval = TimeSpan.FromMilliseconds(300);
-        _renderSaveTimer.IsRepeating = false;
-        _renderSaveTimer.Tick += (_, _) => SettingsStore.Save(_settings);
+        _renderFrameTimer.Tick += (_, _) => _renderer?.SetRenderSettings(_renderSession.Settings);
 
+        InitializePreviewViewSettings();
         foreach (var id in PreviewRenderSettings.Presets.Keys.Append("custom")) AddRenderPreset(id);
         AutomationProperties.SetLabeledBy(RenderPresetsGrid, RenderPresetLabel);
         AutomationProperties.SetLabeledBy(RenderTextureOnly, RenderTextureOnlyLabel);
@@ -63,7 +58,7 @@ public sealed partial class MainWindow
         RenderTextureOnly.Toggled += (_, _) =>
         {
             if (_syncingRenderSettings) return;
-            SaveRenderSettingChange(_settings.RenderPreview with { TextureOnly = RenderTextureOnly.IsOn });
+            UpdateRenderLighting(_renderSession.Settings with { TextureOnly = RenderTextureOnly.IsOn });
             SyncRenderSettings();
         };
         PreviewWorkspace.SizeChanged += (_, args) =>
@@ -103,26 +98,18 @@ public sealed partial class MainWindow
 
     private void ApplyRenderPreset(string id)
     {
-        var preset = id == "custom" ? _settings.CustomRenderPreview : PreviewRenderSettings.Presets[id];
-        if (preset is not null) SaveRenderSettingChange(preset.AsLighting());
+        if (_renderSession.SelectPreset(id)) QueueRenderLighting();
         SyncRenderSettings();
     }
 
-    private void AddRenderField(Panel parent, string key,
-        Func<PreviewRenderSettings, double> get, Func<PreviewRenderSettings, double, PreviewRenderSettings> set)
+    private static (StackPanel Row, Slider Slider, TextBox Input) CreateRenderField(Panel parent, string key, double min, double max, double step)
     {
         var label = new TextBlock();
         ViewerLocale.SetKey(label, "render." + key);
-        var range = PreviewRenderSettings.GetControl(key);
-        var slider = new Slider { Minimum = range.Min, Maximum = range.Max, StepFrequency = range.Step, SmallChange = range.Step, IsThumbToolTipEnabled = false };
+        var slider = new Slider { Minimum = min, Maximum = max, StepFrequency = step, SmallChange = step, IsThumbToolTipEnabled = false };
         var input = new TextBox { MinWidth = 0, Width = 74, VerticalAlignment = VerticalAlignment.Center, InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Number) } } };
         AutomationProperties.SetLabeledBy(slider, label);
         AutomationProperties.SetLabeledBy(input, label);
-        if (key is "clothStrength" or "transmission")
-        {
-            AutomationProperties.GetDescribedBy(slider).Add(RenderClothHint);
-            AutomationProperties.GetDescribedBy(input).Add(RenderClothHint);
-        }
         var controls = new Grid { ColumnSpacing = 8 };
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -133,19 +120,32 @@ public sealed partial class MainWindow
         row.Children.Add(label);
         row.Children.Add(controls);
         parent.Children.Add(row);
+        return (row, slider, input);
+    }
 
-        string FormatValue() => get(_settings.RenderPreview).ToString("0.##", CultureInfo.CurrentCulture);
+    private void AddRenderField(Panel parent, string key,
+        Func<PreviewRenderSettings, double> get, Func<PreviewRenderSettings, double, PreviewRenderSettings> set)
+    {
+        var range = PreviewRenderSettings.GetControl(key);
+        var (row, slider, input) = CreateRenderField(parent, key, range.Min, range.Max, range.Step);
+        if (key is "clothStrength" or "transmission")
+        {
+            AutomationProperties.GetDescribedBy(slider).Add(RenderClothHint);
+            AutomationProperties.GetDescribedBy(input).Add(RenderClothHint);
+        }
+
+        string FormatValue() => get(_renderSession.Settings).ToString("0.##", CultureInfo.CurrentCulture);
         _syncRenderFields.Add(() =>
         {
-            row.Visibility = _settings.RenderPreview.IsFieldVisible(key) ? Visibility.Visible : Visibility.Collapsed;
-            slider.Value = get(_settings.RenderPreview);
+            row.Visibility = _renderSession.Settings.IsFieldVisible(key) ? Visibility.Visible : Visibility.Collapsed;
+            slider.Value = get(_renderSession.Settings);
             input.Text = FormatValue();
-            slider.IsEnabled = input.IsEnabled = !_settings.RenderPreview.TextureOnly;
+            slider.IsEnabled = input.IsEnabled = !_renderSession.Settings.TextureOnly;
         });
         slider.ValueChanged += (_, args) =>
         {
             if (_syncingRenderSettings) return;
-            SaveRenderSettingChange(set(_settings.RenderPreview, args.NewValue), manual: true);
+            UpdateRenderLighting(set(_renderSession.Settings, args.NewValue), manual: true);
             _syncingRenderSettings = true;
             input.Text = FormatValue();
             _syncingRenderSettings = false;
@@ -153,9 +153,9 @@ public sealed partial class MainWindow
         input.TextChanged += (_, _) =>
         {
             if (_syncingRenderSettings || !double.TryParse(input.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) || !double.IsFinite(value)) return;
-            SaveRenderSettingChange(set(_settings.RenderPreview, value), manual: true);
+            UpdateRenderLighting(set(_renderSession.Settings, value), manual: true);
             _syncingRenderSettings = true;
-            slider.Value = get(_settings.RenderPreview);
+            slider.Value = get(_renderSession.Settings);
             _syncingRenderSettings = false;
         };
         input.LostFocus += (_, _) => { if (!_syncingRenderSettings) SyncRenderSettings(); };
@@ -170,9 +170,9 @@ public sealed partial class MainWindow
     private void SyncRenderSettings()
     {
         _syncingRenderSettings = true;
-        RenderTextureOnly.IsOn = _settings.RenderPreview.TextureOnly;
+        RenderTextureOnly.IsOn = _renderSession.Settings.TextureOnly;
         RenderRawHint.Visibility = RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
-        var cloth = _settings.RenderPreview.UsesCloth;
+        var cloth = _renderSession.Settings.UsesCloth;
         RenderClothHint.Visibility = cloth && !RenderTextureOnly.IsOn ? Visibility.Visible : Visibility.Collapsed;
         RenderAdvancedGroup.Visibility = cloth ? Visibility.Collapsed : Visibility.Visible;
         UpdateRenderSettingsAvailability();
@@ -183,25 +183,24 @@ public sealed partial class MainWindow
 
     private void SyncRenderPresets()
     {
-        var settings = _settings.RenderPreview;
+        var settings = _renderSession.Settings;
         var active = settings.TextureOnly ? null : settings.FindPreset() ?? "custom";
         foreach (var (id, button) in _renderPresetButtons)
         {
             button.IsChecked = id == active;
-            button.IsEnabled = id != "custom" || _settings.CustomRenderPreview is not null;
+            button.IsEnabled = id != "custom" || _renderSession.Custom is not null;
         }
     }
 
-    private void SaveRenderSettingChange(PreviewRenderSettings settings, bool manual = false)
+    private void UpdateRenderLighting(PreviewRenderSettings settings, bool manual = false)
     {
-        var normalized = settings.Normalize();
-        if (_settings.RenderPreview == normalized) return;
-        _settings.RenderPreview = normalized;
-        if (manual) _settings.CustomRenderPreview = normalized.AsLighting();
+        if (_renderSession.Apply(settings, manual)) QueueRenderLighting();
+    }
+
+    private void QueueRenderLighting()
+    {
         SyncRenderPresets();
         if (_renderFrameTimer is { IsRunning: false }) _renderFrameTimer.Start();
-        _renderSaveTimer?.Stop();
-        _renderSaveTimer?.Start();
     }
 
     private void SetRenderSettingsOpen(bool open)
@@ -262,11 +261,12 @@ public sealed partial class MainWindow
 
     private void UpdateRenderSettingsAvailability()
     {
+        foreach (var button in _previewDirectionButtons) button.IsEnabled = _payload is not null;
         bool applicable = _payload?.Texture is not null && _previewMode is not (PreviewMode.White or PreviewMode.Wire);
         RenderSettingsHint.Visibility = applicable ? Visibility.Collapsed : Visibility.Visible;
         bool hasRegion = _payload?.BacklightMask is not null && (_renderer?.HasBacklightMask ?? true);
-        RenderNoClothRegion.Visibility = applicable && !hasRegion && _settings.RenderPreview.UsesCloth
-            && !_settings.RenderPreview.TextureOnly ? Visibility.Visible : Visibility.Collapsed;
+        RenderNoClothRegion.Visibility = applicable && !hasRegion && _renderSession.Settings.UsesCloth
+            && !_renderSession.Settings.TextureOnly ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RenderPreviewEnter_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
@@ -276,7 +276,11 @@ public sealed partial class MainWindow
         for (var element = focused; element is not null; element = VisualTreeHelper.GetParent(element))
         {
             if (element != RenderSettingsPane) continue;
-            if (focused is TextBox) SyncRenderSettings();
+            if (focused is TextBox)
+            {
+                SyncRenderSettings();
+                SyncPreviewProportions();
+            }
             // Enter in the settings pane must not invoke the global model reload shortcut.
             args.Handled = true;
             return;

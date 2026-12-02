@@ -4,6 +4,13 @@
 
 This log records user-facing changes. Changes not yet in a release are listed under Unreleased. See GitHub Releases for downloads and full commit messages. Dates use UTC+08:00.
 
+## [0.5.1-rc.2] - 2026-12-02
+
+- **双端模型比例：** 高度不变，宽度 X、厚度 Z 可独立调整（50–150%）。默认 112% / 105%，可切回 100% / 100% 对照原始网格。白模、贴图、线框和三视图均实时更新。 / Both viewers now adjust width and depth independently at a fixed height, with Default (112% / 105%) and Original (100% / 100%) proportions.
+- **六向取景：** 在「视角与辅助」中切到前、后、左、右、上或下方，并自动居中。三视图同步，仍可拖动旋转；方向箭头和两个反转开关也移到这里。 / Six centered, orbitable perspective views apply to all comparison panes. Axis arrows and both orbit inversion switches moved into View & guides.
+- **渲染设置仅在本次运行保留：** 切换模型、客户端或收起侧栏不会重置；刷新或重启后恢复默认。主题、语言、路径等其他偏好照常记住，见 [设置记忆指南](docs/guide/settings-persistence.md)。 / Render settings stay in memory until you refresh or restart; other app preferences are still saved.
+- **WebUI 箭头修复：** 横向和纵向三视图的三个子视口现在都响应方向箭头开关，切换显示模式或加载贴图后不会自行重新显示。 / The axis-arrows toggle now works in every comparison pane and stays in sync when changing modes or loading textures.
+
 ## [0.5.0-rc.1] - 2026-12-02
 
 - **WebUI 预览不再闪空：** 展开或收起渲染设置时，画布在调整尺寸的同一帧重绘模型，单视图和横、纵三视图都保留原有侧栏动画。 / The WebUI redraws the model in the same frame as each canvas resize, preventing blank frames during the drawer animation in single and comparison views.

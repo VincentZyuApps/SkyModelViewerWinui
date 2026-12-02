@@ -12,7 +12,7 @@ import { bindLoadingView, loadingChunk, yieldToPaint, type LoadingProgress } fro
 import { MaterialResolver, type MeshEntry, type ObjectEntry, type ResolvedTexture } from './material'
 import { OperationGate, type OperationKind, type OperationToken } from './operation'
 import { textureFromFile } from './texture'
-import { comparisonViewports } from './viewport'
+import { comparisonViewports, previewFitAspect } from './viewport'
 import { createNeteaseAssets, detectClient } from './client/netease'
 import { asDirectory, type ClientKind, type DirectoryHandleLike, type FileHandleLike } from './client/types'
 import { LAST_CLIENT_KEY, ROOT_KEYS, isClientKind, pickAutoLoad, type SavedRoots } from './client/saved-roots'
@@ -25,6 +25,8 @@ import { initAbout } from './about'
 import { bindRenderSettings } from './render-settings'
 import { createTexturePreview } from './render-preview'
 import { loadBacklightMask, type BacklightMask } from './cloth-regions'
+import { applyMeshProportions, previewFitDistance, previewFitRadius, previewViewDirection, proportionPresets, type PreviewProportions } from './preview-view'
+import { bindPreviewView } from './preview-view-controls'
 
 void initializeLogger()
 
@@ -106,21 +108,38 @@ app.innerHTML = `
             <button data-mode="white" data-i18n="shared.white"></button><button data-mode="color" data-i18n="shared.color"></button><button data-mode="wire" data-i18n="shared.wire"></button>
             <button data-mode="triple-x" class="active" data-i18n="shared.compareH"></button><button data-mode="triple-y" data-i18n="shared.compareV"></button>
           </div>
-          <div class="camera-actions">
-            <label class="toggle"><input id="show-arrows" type="checkbox"><span></span><b data-i18n="shared.arrows"></b></label>
-            <label class="toggle"><input id="invert-h" type="checkbox"><span></span><b data-i18n="shared.invertH"></b></label>
-            <label class="toggle"><input id="invert-v" type="checkbox"><span></span><b data-i18n="shared.invertV"></b></label>
-          </div>
           <div class="render-actions">
             <button id="render" class="primary" aria-keyshortcuts="Enter" disabled></button>
             <button id="clear" class="theme clear-preview" data-i18n-attrs="title:shared.clearTip" disabled></button>
           </div>
-                  </div>
+        </div>
       </div>
       <div class="preview-workspace">
         <div id="stage" data-layout="triple-x"><div id="compare-labels"><span data-i18n="shared.white"></span><span data-i18n="shared.color"></span><span data-i18n="shared.wire"></span></div><div id="stage-loading" hidden><div class="loading-content"><strong data-loading-title></strong><span data-loading-stage aria-live="polite"></span><progress max="100"></progress></div></div><div id="stage-hint" data-i18n="shared.mouseHint"></div><p id="empty" data-i18n="shared.chooseModel"></p></div>
         <div id="render-settings" role="region" aria-labelledby="render-settings-title" inert>
           <div class="render-settings-header"><strong id="render-settings-title" data-i18n="render.title"></strong><button class="theme" type="button" data-render-close data-i18n="render.collapse"></button></div>
+          <details class="render-settings-group">
+            <summary data-i18n="render.proportions"></summary>
+            <div class="render-settings-group-body">
+              <p class="render-settings-hint" data-i18n="render.proportionHint"></p>
+              <div class="render-presets-grid">
+                <button class="theme" type="button" data-proportion-preset="default" data-i18n="render.proportionDefault"></button>
+                <button class="theme" type="button" data-proportion-preset="original" data-i18n="render.proportionOriginal"></button>
+              </div>
+              <div data-preview-proportions></div>
+            </div>
+          </details>
+          <details class="render-settings-group">
+            <summary id="preview-directions-label" data-i18n="render.viewAndGuides"></summary>
+            <div class="render-settings-group-body">
+              <div class="render-presets-grid" data-preview-directions role="group" aria-labelledby="preview-directions-label"></div>
+              <div class="render-camera-switches">
+                <label class="toggle"><b data-i18n="shared.arrows"></b><input id="show-arrows" type="checkbox" role="switch"><span aria-hidden="true"></span></label>
+                <label class="toggle"><b data-i18n="shared.invertH"></b><input id="invert-h" type="checkbox" role="switch"><span aria-hidden="true"></span></label>
+                <label class="toggle"><b data-i18n="shared.invertV"></b><input id="invert-v" type="checkbox" role="switch"><span aria-hidden="true"></span></label>
+              </div>
+            </div>
+          </details>
           <div class="render-presets">
             <strong id="render-presets-label" data-i18n="render.presets"></strong>
             <div class="render-presets-grid" data-render-presets role="group" aria-labelledby="render-presets-label"></div>
@@ -237,7 +256,7 @@ renderer.domElement.addEventListener('contextmenu', (event) => event.preventDefa
 renderer.domElement.addEventListener('webglcontextlost', (event) => log.error('webgl', 'context_lost', 'WebGL context lost', { statusMessage: (event as WebGLContextEvent).statusMessage }))
 renderer.domElement.addEventListener('webglcontextrestored', () => log.info('webgl', 'context_restored', 'WebGL context restored'))
 scene.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4)); const light = new THREE.DirectionalLight(0xffffff, 2.2); light.position.set(3, 5, 4); scene.add(light)
-const directionArrows = new THREE.Group(); directionArrows.visible = true
+const directionArrows = new THREE.Group(); directionArrows.visible = false
 const axisArrowLength = 2
 directionArrows.add(new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), axisArrowLength, 0xe34a4a), new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), axisArrowLength, 0x43a047), new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), axisArrowLength, 0x4385d8))
 for (const [axis, color] of [['X', 0xe34a4a], ['Y', 0x43a047], ['Z', 0x4385d8]] as const) {
@@ -264,7 +283,10 @@ let meshIconPaths: Set<string> | undefined
 let iconIndexError: unknown
 let modelIconRequest = 0
 let entries: MeshEntry[] = []; let shownEntries: MeshEntry[] = []; let materialResolver: MaterialResolver | undefined; let selectedEntry: MeshEntry | undefined; let renderedEntry: MeshEntry | undefined; let coloredEntry: MeshEntry | undefined; let current: THREE.Mesh | undefined; let currentData: MeshData | undefined; let currentTexture: THREE.Texture | undefined; let colorAbort: AbortController | undefined; let colorRequest = 0; let renderRequest = 0; let mode: ViewMode = window.innerWidth < 1100 ? 'triple-y' : 'triple-x'
-let comparisonScenes: THREE.Scene[] = []
+type ComparisonPreview = { scene: THREE.Scene; mesh: THREE.Mesh; arrows: THREE.Group }
+let comparisonScenes: ComparisonPreview[] = []
+let proportions = proportionPresets.default
+let fittedRadius = 0, fittedDistance = 0, fittedAspect = 0
 let currentBacklightMask: BacklightMask | undefined
 let pendingTextureFrame: { request: number; path: string; started: number; renderStarted: boolean } | undefined
 const operationGate = new OperationGate()
@@ -567,7 +589,7 @@ updateCopyInfoButton()
 type ThemeMode = 'system' | 'light' | 'dark'
 let themeMode = (localStorage.getItem('sky-model-viewer-theme') as ThemeMode | null) ?? 'system'
 const systemTheme = matchMedia('(prefers-color-scheme: dark)')
-function applyTheme() { const dark = themeMode === 'dark' || (themeMode === 'system' && systemTheme.matches); const background = new THREE.Color(dark ? 0x202124 : 0xf7f8fa); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; themeButton.textContent = themeMode === 'system' ? `🖥️ ${t('shared.systemTheme')}` : themeMode === 'light' ? `☀️ ${t('shared.lightTheme')}` : `🌙 ${t('shared.darkTheme')}`; scene.background = background; comparisonScenes.forEach((item) => { item.background = background }) }
+function applyTheme() { const dark = themeMode === 'dark' || (themeMode === 'system' && systemTheme.matches); const background = new THREE.Color(dark ? 0x202124 : 0xf7f8fa); document.documentElement.dataset.theme = dark ? 'dark' : 'light'; themeButton.textContent = themeMode === 'system' ? `🖥️ ${t('shared.systemTheme')}` : themeMode === 'light' ? `☀️ ${t('shared.lightTheme')}` : `🌙 ${t('shared.darkTheme')}`; scene.background = background; comparisonScenes.forEach((item) => { item.scene.background = background }) }
 themeButton.addEventListener('click', () => { themeMode = themeMode === 'system' ? 'light' : themeMode === 'light' ? 'dark' : 'system'; localStorage.setItem('sky-model-viewer-theme', themeMode); applyTheme() })
 systemTheme.addEventListener('change', () => { if (themeMode === 'system') applyTheme() }); applyTheme()
 type FontMode = 'design' | 'system'
@@ -576,11 +598,10 @@ function applyFont() { document.documentElement.dataset.font = fontMode; fontBut
 fontButton.addEventListener('click', () => { fontMode = fontMode === 'design' ? 'system' : 'design'; localStorage.setItem('sky-model-viewer-font', fontMode); applyFont() })
 applyFont()
 showArrows.checked = true
-showArrows.addEventListener('change', () => { directionArrows.visible = showArrows.checked && current !== undefined })
-invertHorizontal.checked = localStorage.getItem('sky-model-viewer-invert-h') === 'true'
-invertVertical.checked = localStorage.getItem('sky-model-viewer-invert-v') === 'true'
-invertHorizontal.addEventListener('change', () => localStorage.setItem('sky-model-viewer-invert-h', String(invertHorizontal.checked)))
-invertVertical.addEventListener('change', () => localStorage.setItem('sky-model-viewer-invert-v', String(invertVertical.checked)))
+showArrows.addEventListener('change', syncArrowVisibility)
+invertHorizontal.checked = invertVertical.checked = false
+const previewView = bindPreviewView(document.querySelector<HTMLElement>('#render-settings')!, setProportions,
+  (direction) => framePreview(previewViewDirection(direction)))
 autoLoad.checked = localStorage.getItem('sky-model-viewer-auto-load') !== 'false'
 autoLoad.addEventListener('change', () => localStorage.setItem('sky-model-viewer-auto-load', String(autoLoad.checked)))
 autoRender.checked = localStorage.getItem('sky-model-viewer-auto-render') !== 'false'
@@ -703,6 +724,36 @@ function completeOperation(token: OperationToken, message: Message, severity: Ex
 updateBusyUi()
 const clearLabel = document.createElement('span'); clearLabel.dataset.i18n = 'shared.clear'; clearLabel.textContent = t('shared.clear')
 clearButton.append(createIcon(Eraser, { width: 16, height: 16, 'aria-hidden': 'true' }), clearLabel)
+function comparisonLayout() { return mode === 'triple-x' || mode === 'triple-y' ? mode : undefined }
+
+function fitCameraToViewport(aspect: number) {
+  if (!fittedRadius || (fittedDistance && aspect === fittedAspect)) return
+  const distance = previewFitDistance(fittedRadius, camera.fov, aspect)
+  // Layout changes keep the current pan, orbit and relative zoom. Only a view button resets them.
+  if (fittedDistance) camera.position.sub(controls.target).multiplyScalar(distance / fittedDistance).add(controls.target)
+  fittedDistance = distance
+  fittedAspect = aspect
+  camera.near = Math.max(0.0001, fittedRadius * 0.001)
+  camera.far = Math.max(100, distance * 20)
+  camera.updateProjectionMatrix()
+}
+
+function framePreview(direction: THREE.Vector3) {
+  const sphere = current?.geometry.boundingSphere
+  if (!sphere) return
+  // Apply and flush any pending pan/orbit inertia before replacing the camera pose.
+  const damping = controls.enableDamping
+  controls.enableDamping = false
+  controls.update()
+  fittedRadius = previewFitRadius(sphere.radius, proportions)
+  fittedDistance = 0
+  fitCameraToViewport(previewFitAspect(stage.clientWidth, stage.clientHeight, comparisonLayout()))
+  controls.target.copy(sphere.center)
+  camera.position.copy(sphere.center).addScaledVector(direction, fittedDistance)
+  controls.update()
+  controls.enableDamping = damping
+}
+
 function frame() {
   const width = stage.clientWidth
   const height = stage.clientHeight
@@ -717,6 +768,8 @@ function frame() {
     camera.aspect = width / height
     camera.updateProjectionMatrix()
   }
+  const layout = comparisonLayout()
+  fitCameraToViewport(previewFitAspect(width, height, layout))
   controls.update()
   const textureFrame = pendingTextureFrame
   if (textureFrame && !textureFrame.renderStarted) {
@@ -731,29 +784,27 @@ function frame() {
       textureCount: renderer.info.memory.textures,
     })
   }
-  if (mode === 'triple-x' || mode === 'triple-y') {
+  if (layout) {
     const originalAspect = camera.aspect
-    const originalZoom = camera.zoom
     renderer.setScissorTest(true)
-    const viewports = comparisonViewports(width, height, mode)
+    const viewports = comparisonViewports(width, height, layout)
     comparisonScenes.forEach((item, index) => {
       const viewport = viewports[index]!
+      if (!viewport.width || !viewport.height) return
       camera.aspect = viewport.width / viewport.height
-      camera.zoom = mode === 'triple-x' ? originalZoom : originalZoom * 1.55
       camera.updateProjectionMatrix()
       renderer.setViewport(viewport.x, viewport.y, viewport.width, viewport.height)
       renderer.setScissor(viewport.x, viewport.y, viewport.width, viewport.height)
-      renderer.render(item, camera)
+      renderer.render(item.scene, camera)
     })
     camera.aspect = originalAspect
-    camera.zoom = originalZoom
     camera.updateProjectionMatrix()
     renderer.setScissorTest(false)
   }
 
   renderer.setViewport(0, 0, width, height)
   renderer.setScissor(0, 0, width, height)
-  if (mode !== 'triple-x' && mode !== 'triple-y') renderer.render(scene, camera)
+  if (!layout) renderer.render(scene, camera)
   if (textureFrame && pendingTextureFrame === textureFrame) {
     pendingTextureFrame = undefined
     log.info('webgl', 'texture_first_frame_complete', 'First frame with the new color texture completed', {
@@ -1204,7 +1255,9 @@ function clearRenderedScene() {
   currentTexture = undefined
   renderedEntry = undefined
   coloredEntry = undefined
-  directionArrows.visible = false
+  fittedRadius = fittedDistance = 0
+  syncArrowVisibility()
+  previewView.setHasModel(false)
   renderSettings.setApplicable(false)
 }
 
@@ -1213,14 +1266,52 @@ function show(data: MeshData, entry: MeshEntry) {
   const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3)); geometry.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2)); geometry.setIndex(new THREE.BufferAttribute(data.indices, 1)); geometry.computeVertexNormals(); geometry.computeBoundingSphere()
   geometry.computeBoundingBox(); texturePreview.setBounds(geometry.boundingBox!, geometry.boundingSphere!.radius)
   current = new THREE.Mesh(geometry, materialForMode()); scene.add(current)
-  const sphere = geometry.boundingSphere!; const coordinateScale = Math.max(sphere.radius * 0.4, 0.01); directionArrows.scale.setScalar(coordinateScale); directionArrows.visible = showArrows.checked; controls.target.copy(sphere.center); camera.position.copy(sphere.center).addScalar(sphere.radius * 1.7); camera.near = Math.max(0.001, sphere.radius / 1000); camera.far = Math.max(100, sphere.radius * 20); camera.updateProjectionMatrix(); controls.update(); updateComparisonScenes()
+  directionArrows.scale.setScalar(Math.max(geometry.boundingSphere!.radius * 0.4, 0.01))
+  setProportions(proportions)
+  framePreview(new THREE.Vector3(1, 1, 1).normalize())
+  updateComparisonScenes()
+  previewView.setHasModel(true)
 }
 function materialForMode(style: 'white' | 'color' | 'wire' = mode === 'triple-x' || mode === 'triple-y' ? 'white' : mode) {
   if (style === 'color' && currentTexture) return texturePreview.material(currentTexture, currentBacklightMask)
   return new THREE.MeshStandardMaterial({ color: style === 'white' ? 0xe6e9ef : 0xffffff, roughness: 0.72, metalness: 0.03, wireframe: style === 'wire', side: THREE.DoubleSide })
 }
-function disposeComparisonScenes() { comparisonScenes.forEach((item) => item.children.forEach((child) => { if (child instanceof THREE.Mesh) (child.material as THREE.Material).dispose() })); comparisonScenes = [] }
-function updateComparisonScenes() { disposeComparisonScenes(); if (!current || !currentData) return; for (const style of ['white', 'color', 'wire'] as const) { const item = new THREE.Scene(); item.background = scene.background; item.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4)); const lamp = new THREE.DirectionalLight(0xffffff, 2.2); lamp.position.set(3, 5, 4); item.add(lamp, new THREE.Mesh(current.geometry, materialForMode(style)), directionArrows.clone()); comparisonScenes.push(item) } }
+function syncArrowVisibility() {
+  const visible = showArrows.checked && current !== undefined
+  directionArrows.visible = visible
+  for (const { arrows } of comparisonScenes) arrows.visible = visible
+}
+
+function setProportions(value: PreviewProportions) {
+  proportions = value
+  texturePreview.setProportions(value.width, value.depth)
+  if (!current) return
+  const center = current.geometry.boundingSphere!.center
+  applyMeshProportions(current, center, value)
+  for (const { mesh } of comparisonScenes) applyMeshProportions(mesh, center, value)
+}
+
+function disposeComparisonScenes() {
+  for (const { mesh } of comparisonScenes) (mesh.material as THREE.Material).dispose()
+  comparisonScenes = []
+}
+function updateComparisonScenes() {
+  disposeComparisonScenes()
+  if (!current) return
+  for (const style of ['white', 'color', 'wire'] as const) {
+    const item = new THREE.Scene()
+    item.background = scene.background
+    const lamp = new THREE.DirectionalLight(0xffffff, 2.2)
+    lamp.position.set(3, 5, 4)
+    const mesh = new THREE.Mesh(current.geometry, materialForMode(style))
+    mesh.position.copy(current.position)
+    mesh.scale.copy(current.scale)
+    const arrows = directionArrows.clone()
+    item.add(new THREE.HemisphereLight(0xffffff, 0x6e7b8e, 2.4), lamp, mesh, arrows)
+    comparisonScenes.push({ scene: item, mesh, arrows })
+  }
+  syncArrowVisibility()
+}
 function updateMaterial() {
   renderSettings.setApplicable(Boolean(currentTexture && mode !== 'white' && mode !== 'wire'), Boolean(currentBacklightMask))
   if (!current) return

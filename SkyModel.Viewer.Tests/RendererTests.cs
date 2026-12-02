@@ -8,33 +8,61 @@ namespace SkyModel.Viewer.Tests;
 public sealed class RendererTests
 {
     [Fact]
-    public void RenderSettingsDefaultForOldYamlAndRoundTrip()
+    public void AppPreferencesRoundTripWithoutReadingOrWritingLegacyRenderSettings()
     {
-        var convention = CamelCaseNamingConvention.Instance;
-        var reader = new DeserializerBuilder().WithNamingConvention(convention).Build();
-        var writer = new SerializerBuilder().WithNamingConvention(convention).Build();
-        var legacy = reader.Deserialize<ViewerSettings>("themeVersion: 1");
-        Assert.Equal(PreviewRenderSettings.Default, legacy.RenderPreview);
-        Assert.Equal(0.72, legacy.RenderPreview.Ambient);
-        Assert.Equal(0.28, legacy.RenderPreview.KeyLight);
-        Assert.Equal(0.10, legacy.RenderPreview.Exposure);
-        Assert.Equal(40, legacy.RenderPreview.Warmth);
+        var saved = SettingsStore.Deserialize("""
+            theme: Dark
+            locale: en-US
+            designFont: false
+            steamInstallPath: C:\Games\Sky
+            neteaseInstallPath: D:\Games\Sky
+            lastClient: netease
+            meshPageSize: 20
+            onlyShowIcons: true
+            autoLoadSavedPath: false
+            autoRenderOnSelection: false
+            windowWidth: 1200
+            windowHeight: 800
+            invertHorizontalOrbit: true
+            invertVerticalOrbit: true
+            renderPreview: {textureOnly: true, ambient: 0.4, exposure: 0.5}
+            customRenderPreview: {exposure: 0.4}
+            """);
+        var yaml = SettingsStore.Serialize(saved);
+        Assert.DoesNotContain("renderPreview", yaml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("invertHorizontalOrbit", yaml);
+        Assert.DoesNotContain("invertVerticalOrbit", yaml);
+        var restored = SettingsStore.Deserialize(yaml);
+        Assert.Equal(AppTheme.Dark, restored.Theme);
+        Assert.Equal("en-US", restored.Locale);
+        Assert.False(restored.DesignFont);
+        Assert.Equal(@"C:\Games\Sky", restored.SteamInstallPath);
+        Assert.Equal(@"D:\Games\Sky", restored.NeteaseInstallPath);
+        Assert.Equal("netease", restored.LastClient);
+        Assert.Equal(20, restored.MeshPageSize);
+        Assert.True(restored.OnlyShowIcons);
+        Assert.False(restored.AutoLoadSavedPath);
+        Assert.False(restored.AutoRenderOnSelection);
+        Assert.Equal((1200, 800), (restored.WindowWidth, restored.WindowHeight));
+    }
 
-        legacy = reader.Deserialize<ViewerSettings>("renderPreview: {textureOnly: true, ambient: 0.4, keyLight: 0.6, exposure: 0.5, warmth: -25}");
-        Assert.False(legacy.RenderPreview.UsesCloth);
-        Assert.Equal(100, legacy.RenderPreview.ClothStrength);
-        Assert.Equal(0, legacy.RenderPreview.AmbientWarmth);
-        Assert.Equal(0, legacy.RenderPreview.KeyWarmth);
-        Assert.Equal(40.3, legacy.RenderPreview.KeyAzimuth);
-        Assert.Equal(46, legacy.RenderPreview.KeyElevation);
-        Assert.Null(legacy.CustomRenderPreview);
-        legacy.CustomRenderPreview = PreviewRenderSettings.RestoreCustom(legacy.RenderPreview, null);
-        Assert.Equal(legacy.RenderPreview with { TextureOnly = false }, legacy.CustomRenderPreview);
-
-        legacy.RenderPreview = PreviewRenderSettings.Presets["default"];
-        var restored = reader.Deserialize<ViewerSettings>(writer.Serialize(legacy));
-        Assert.Equal(legacy.RenderPreview, restored.RenderPreview);
-        Assert.Equal(legacy.CustomRenderPreview, PreviewRenderSettings.RestoreCustom(restored.RenderPreview, restored.CustomRenderPreview));
+    [Fact]
+    public void ANewRenderSessionStartsWithDefaultLightingAndNoCustomPreset()
+    {
+        var session = new PreviewRenderSession();
+        Assert.False(session.SelectPreset("custom"));
+        var defaults = session.Settings;
+        Assert.Equal(PreviewRenderSettings.Default, defaults);
+        Assert.Equal((0.72, 0.28, 0.10, 40.0), (defaults.Ambient, defaults.KeyLight, defaults.Exposure, defaults.Warmth));
+        Assert.False(defaults.TextureOnly);
+        Assert.True(session.Apply(defaults with { Warmth = -25 }, manual: true));
+        Assert.True(session.Apply(session.Settings with { TextureOnly = true }));
+        Assert.True(session.SelectPreset("nightWarm"));
+        Assert.True(session.SelectPreset("custom"));
+        Assert.Equal(defaults with { Warmth = -25 }, session.Settings);
+        var fresh = new PreviewRenderSession();
+        Assert.Equal(defaults, fresh.Settings);
+        Assert.Null(fresh.Custom);
     }
 
     [Theory]
@@ -57,7 +85,6 @@ public sealed class RendererTests
         Assert.Equal(new[] { "default", "dayCool", "dayWarm", "nightCool", "nightWarm" }, PreviewRenderSettings.Presets.Keys);
         var defaults = PreviewRenderSettings.Default;
         Assert.Equal("default", defaults.FindPreset());
-        Assert.Null(PreviewRenderSettings.RestoreCustom(defaults, null));
         Assert.Equal(Vector3.Normalize(new(0.45f, 0.72f, 0.53f)), defaults.ToKeyDirection());
         var warm = defaults with { AmbientWarmth = -20, KeyWarmth = 75 };
         Assert.Null(warm.FindPreset());
@@ -76,7 +103,11 @@ public sealed class RendererTests
             Warmth = 10, AmbientWarmth = ambientWarmth, KeyWarmth = keyWarmth, KeyElevation = elevation };
         Assert.Equal(old, old.Normalize());
         Assert.Null(old.FindPreset());
-        Assert.Equal(old.AsLighting(), PreviewRenderSettings.RestoreCustom(old, null));
+        var session = new PreviewRenderSession();
+        Assert.True(session.Apply(old, manual: true));
+        Assert.True(session.SelectPreset("default"));
+        Assert.True(session.SelectPreset("custom"));
+        Assert.Equal(old.AsLighting(), session.Settings);
     }
 
     [Fact]
@@ -119,13 +150,12 @@ public sealed class RendererTests
         }
         var manual = cloth with { ClothStrength = 50, Exposure = -0.3 };
         var raw = manual with { TextureOnly = true };
-        var saved = new ViewerSettings { RenderPreview = raw, CustomRenderPreview = PreviewRenderSettings.RestoreCustom(raw, null) };
-        var convention = CamelCaseNamingConvention.Instance;
-        var yaml = new SerializerBuilder().WithNamingConvention(convention).Build().Serialize(saved);
-        var restored = new DeserializerBuilder().WithNamingConvention(convention).Build().Deserialize<ViewerSettings>(yaml);
-        Assert.Equal(raw, restored.RenderPreview);
-        Assert.Equal(manual, restored.RenderPreview.AsLighting());
-        Assert.Equal(manual, PreviewRenderSettings.RestoreCustom(PreviewRenderSettings.Default, restored.CustomRenderPreview));
+        var session = new PreviewRenderSession();
+        Assert.True(session.Apply(manual, manual: true));
+        Assert.True(session.Apply(raw));
+        Assert.True(session.SelectPreset("default"));
+        Assert.True(session.SelectPreset("custom"));
+        Assert.Equal(manual, session.Settings);
     }
 
     [Theory]
@@ -143,29 +173,19 @@ public sealed class RendererTests
     [InlineData("mode: backlight, transmission: 0", 0)]
     [InlineData("mode: backlight, transmission: 35", 35)]
     [InlineData("mode: backlight, transmission: 72", 72)]
-    public void MigratesActiveAndCustomClothWithoutChangingTheirLook(string legacy, double expected)
+    public void NormalizesLegacyClothValuesWithoutChangingTransmission(string legacy, double expected)
     {
         var reader = new DeserializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance).Build();
-        var writer = new SerializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance).Build();
         foreach (var keys in new[] { "mode: classic, clothPreview: true", "clothPreview: true, mode: classic" })
-            Assert.False(reader.Deserialize<ViewerSettings>("renderPreview: {" + keys + "}").RenderPreview.Normalize().UsesCloth);
-        var saved = reader.Deserialize<ViewerSettings>(
-            $"renderPreview: {{{legacy}, clothStrength: 68, exposure: -0.2, textureOnly: true}}\n" +
-            $"customRenderPreview: {{{legacy}, clothStrength: 40, exposure: 0.1, textureOnly: true}}");
-        var active = saved.RenderPreview.Normalize();
+            Assert.False(reader.Deserialize<PreviewRenderSettings>("{" + keys + "}").Normalize().UsesCloth);
+        var active = reader.Deserialize<PreviewRenderSettings>($"{{{legacy}, clothStrength: 68, exposure: -0.2, textureOnly: true}}").Normalize();
         Assert.True(active.UsesCloth);
         Assert.Equal(expected, active.Transmission);
         Assert.Equal(68, active.ClothStrength);
         Assert.Equal(-0.2, active.Exposure);
         Assert.True(active.TextureOnly);
         Assert.True(active.IsFieldVisible("transmission"));
-        var custom = PreviewRenderSettings.RestoreCustom(active, saved.CustomRenderPreview);
-        Assert.Equal(active.AsLighting() with { ClothStrength = 40, Exposure = 0.1 }, custom);
-        var yaml = writer.Serialize(new ViewerSettings { RenderPreview = active, CustomRenderPreview = custom });
-        Assert.DoesNotContain("clothPreview:", yaml);
-        var restored = reader.Deserialize<ViewerSettings>(yaml);
-        Assert.Equal(active, restored.RenderPreview.Normalize());
-        Assert.Equal(custom, PreviewRenderSettings.RestoreCustom(restored.RenderPreview, restored.CustomRenderPreview));
+        Assert.Equal(active, active.Normalize());
     }
 
     [Fact]

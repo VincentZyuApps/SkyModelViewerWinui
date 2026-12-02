@@ -6,7 +6,6 @@ type Preset = BuiltInPreset | 'custom'
 type LightingMode = 'classic' | 'fabric'
 export type RenderSettings = Record<Parameter, number> & { textureOnly: boolean; mode: LightingMode; scene?: keyof typeof catalog.scenes }
 type RenderPreferences = { settings: RenderSettings; custom: RenderSettings | null }
-const storageKey = 'sky-model-viewer-render-settings-v1'
 const controls = Object.entries(catalog.controls) as [Parameter, { min: number; max: number; step: number }][]
 const builtInPresets = Object.keys(catalog.presets) as BuiltInPreset[]
 const advanced = new Set<Parameter>(['ambientWarmth', 'keyWarmth', 'keyAzimuth', 'keyElevation'])
@@ -48,11 +47,8 @@ export function findBuiltInPreset(settings: RenderSettings): BuiltInPreset | und
   }
 }
 
-export function restoreRenderPreferences(value: unknown): RenderPreferences {
-  const settings = normalizeRenderSettings(value)
-  const saved = asObject(asObject(value).custom)
-  const custom = Object.keys(saved).length > 0 ? normalizeRenderSettings(saved) : !findBuiltInPreset(settings) ? settings : null
-  return { settings, custom: custom && { ...custom, textureOnly: false } }
+export function createRenderPreferences(): RenderPreferences {
+  return { settings: normalizeRenderSettings(null), custom: null }
 }
 
 export function selectRenderPreset(state: RenderPreferences, name: Preset): RenderPreferences {
@@ -97,16 +93,7 @@ export function bindRenderSettings(onChange: (settings: RenderSettings) => void)
     if (key === 'clothStrength' || key === 'transmission') row.querySelectorAll('input').forEach(input => input.setAttribute('aria-describedby', clothHint.id))
     return { key, row, range: row.querySelector<HTMLInputElement>('[type=range]')!, number: row.querySelector<HTMLInputElement>('[type=number]')! }
   })
-  let state = restoreRenderPreferences(null)
-  try { state = restoreRenderPreferences(JSON.parse(localStorage.getItem(storageKey) ?? 'null')) } catch { /* optional storage */ }
-  let timer: number | undefined
-  const save = () => {
-    if (timer === undefined) return
-    window.clearTimeout(timer)
-    timer = undefined
-    try { localStorage.setItem(storageKey, JSON.stringify({ ...state.settings, custom: state.custom })) } catch { /* optional storage */ }
-  }
-  window.addEventListener('pagehide', save)
+  let state = createRenderPreferences()
 
   function sync() {
     const { settings } = state
@@ -138,8 +125,6 @@ export function bindRenderSettings(onChange: (settings: RenderSettings) => void)
     state = next
     onChange(state.settings)
     syncPresets()
-    window.clearTimeout(timer)
-    timer = window.setTimeout(save, 300)
   }
 
   for (const { key, range, number } of fields) {

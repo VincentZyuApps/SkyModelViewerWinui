@@ -25,6 +25,7 @@ cbuffer SceneConstants : register(b0)
     float4 ClothViewAndAmount;
     float4 ClothRegion; // slot (-1 if unavailable), max UV0.v, flip mask V, transmission
     float4 sceneAmbient, sceneKey, sceneEdge, sceneDirection;
+    float4 InverseModelScale;
 };
 
 Texture2D<float4> DiffuseTexture : register(t0);
@@ -36,7 +37,7 @@ PixelInput VSMain(VertexInput input)
 {
     PixelInput output;
     output.Position = mul(WorldViewProjection, float4(input.Position, 1.0f));
-    output.Normal = input.Normal;
+    output.Normal = input.Normal * InverseModelScale.xyz;
     output.Uv = input.Uv;
     output.FieldPosition = (input.Position - ClothField.xyz) * ClothField.w;
     return output;

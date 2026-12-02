@@ -434,12 +434,10 @@
                                       VerticalAlignment="Top" local:ViewerLocale.Key="render.title" />
                         <Grid x:Name="PreviewCommands" Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="8" RowSpacing="5" SizeChanged="PreviewCommands_SizeChanged">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
@@ -456,52 +454,8 @@
                                 </StackPanel>
                             </Border>
 
-                            <StackPanel x:Name="CameraGroup" Grid.Column="1"
-                                        Orientation="Horizontal"
-                                        Spacing="8"
-                                        VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal"
-                                            Spacing="6"
-                                            local:ViewerLocale.Tip="shared.arrows">
-                                    <TextBlock local:ViewerLocale.Key="shared.arrows" VerticalAlignment="Center" />
-                                    <ToggleSwitch x:Name="ShowArrowsSwitch"
-                                                  Width="44"
-                                                  MinWidth="0"
-                                                  MinHeight="0"
-                                                  OnContent=""
-                                                  OffContent=""
-                                                  IsOn="True"
-                                                  VerticalAlignment="Center"
-                                                  Toggled="ShowArrowsSwitch_Toggled" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal"
-                                            Spacing="6"
-                                            local:ViewerLocale.Tip="shared.invertH">
-                                    <TextBlock local:ViewerLocale.Key="shared.invertH" VerticalAlignment="Center" />
-                                    <ToggleSwitch x:Name="InvertHorizontalOrbitSwitch"
-                                                  Width="44"
-                                                  MinWidth="0"
-                                                  MinHeight="0"
-                                                  OnContent=""
-                                                  OffContent=""
-                                                  VerticalAlignment="Center"
-                                                  Toggled="InvertHorizontalOrbitSwitch_Toggled" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal"
-                                            Spacing="6"
-                                            local:ViewerLocale.Tip="shared.invertV">
-                                    <TextBlock local:ViewerLocale.Key="shared.invertV" VerticalAlignment="Center" />
-                                    <ToggleSwitch x:Name="InvertVerticalOrbitSwitch"
-                                                  Width="44"
-                                                  MinWidth="0"
-                                                  MinHeight="0"
-                                                  OnContent=""
-                                                  OffContent=""
-                                                  VerticalAlignment="Center"
-                                                  Toggled="InvertVerticalOrbitSwitch_Toggled" />
-                                </StackPanel>
-                            </StackPanel>
-                            <StackPanel x:Name="RenderGroup" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <StackPanel x:Name="RenderGroup" Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <Button x:Name="RenderButton"
                                         Height="32"
                                         Padding="10,0"
@@ -635,6 +589,54 @@
                                         <TextBlock local:ViewerLocale.Key="render.title" FontWeight="SemiBold" VerticalAlignment="Center" />
                                         <Button x:Name="RenderSettingsClose" Grid.Column="1" local:ViewerLocale.Key="render.collapse" />
                                     </Grid>
+                                    <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0">
+                                        <Expander.Header><TextBlock local:ViewerLocale.Key="render.proportions" /></Expander.Header>
+                                        <StackPanel Spacing="10" Padding="8,0,8,8">
+                                            <TextBlock local:ViewerLocale.Key="render.proportionHint" FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                                            <Grid ColumnSpacing="6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <ToggleButton x:Name="DefaultProportionsButton" HorizontalAlignment="Stretch" MinHeight="30" Padding="6,3"
+                                                              ContentTemplate="{StaticResource RenderPresetContent}" local:ViewerLocale.Key="render.proportionDefault" />
+                                                <ToggleButton x:Name="OriginalProportionsButton" Grid.Column="1" HorizontalAlignment="Stretch" MinHeight="30" Padding="6,3"
+                                                              ContentTemplate="{StaticResource RenderPresetContent}" local:ViewerLocale.Key="render.proportionOriginal" />
+                                            </Grid>
+                                            <StackPanel x:Name="PreviewProportionFields" Spacing="10" />
+                                        </StackPanel>
+                                    </Expander>
+                                    <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0">
+                                        <Expander.Header><TextBlock local:ViewerLocale.Key="render.viewAndGuides" /></Expander.Header>
+                                        <StackPanel Spacing="8" Padding="8,0,8,8">
+                                            <Grid x:Name="PreviewDirections" ColumnSpacing="6" RowSpacing="6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                            </Grid>
+                                            <Grid ColumnSpacing="8" RowSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <TextBlock x:Name="ShowArrowsLabel" local:ViewerLocale.Key="shared.arrows" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                <ToggleSwitch x:Name="ShowArrowsSwitch" Grid.Column="1" Width="44" MinWidth="0" MinHeight="0"
+                                                              OnContent="" OffContent="" IsOn="True" Toggled="ShowArrowsSwitch_Toggled" />
+                                                <TextBlock x:Name="InvertHorizontalOrbitLabel" Grid.Row="1" local:ViewerLocale.Key="shared.invertH" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                <ToggleSwitch x:Name="InvertHorizontalOrbitSwitch" Grid.Row="1" Grid.Column="1" Width="44" MinWidth="0" MinHeight="0"
+                                                              OnContent="" OffContent="" />
+                                                <TextBlock x:Name="InvertVerticalOrbitLabel" Grid.Row="2" local:ViewerLocale.Key="shared.invertV" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                <ToggleSwitch x:Name="InvertVerticalOrbitSwitch" Grid.Row="2" Grid.Column="1" Width="44" MinWidth="0" MinHeight="0"
+                                                              OnContent="" OffContent="" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Expander>
                                     <StackPanel Spacing="6">
                                         <TextBlock x:Name="RenderPresetLabel" local:ViewerLocale.Key="render.presets" FontWeight="SemiBold" />
                                         <Grid x:Name="RenderPresetsGrid" ColumnSpacing="6" RowSpacing="6">

@@ -90,9 +90,6 @@ internal sealed record PreviewRenderSettings
         return classic == Default ? "default" : null;
     }
 
-    internal static PreviewRenderSettings? RestoreCustom(PreviewRenderSettings active, PreviewRenderSettings? saved) =>
-        saved?.Normalize().AsLighting() ?? (active.FindPreset() is null ? active.AsLighting() : null);
-
     internal Vector4 ToShaderLighting() => new((float)Ambient, (float)KeyLight, (float)Exposure, (float)(Warmth * Lighting.OverallWarmthScale));
 
     // Negative selects classic lighting; zero still uses the experimental two-tone light field.
@@ -142,5 +139,27 @@ internal sealed record PreviewRenderSettings
             ?? throw new InvalidOperationException("The shared render lighting catalog is missing.");
         return JsonSerializer.Deserialize<Catalog>(stream, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase })
             ?? throw new InvalidOperationException("The shared render lighting catalog is empty.");
+    }
+}
+
+// A new window starts a new render session; none of this state belongs in ViewerSettings.
+internal sealed class PreviewRenderSession
+{
+    internal PreviewRenderSettings Settings { get; private set; } = PreviewRenderSettings.Default;
+    internal PreviewRenderSettings? Custom { get; private set; }
+
+    internal bool Apply(PreviewRenderSettings settings, bool manual = false)
+    {
+        var normalized = settings.Normalize();
+        if (Settings == normalized) return false;
+        Settings = normalized;
+        if (manual) Custom = normalized.AsLighting();
+        return true;
+    }
+
+    internal bool SelectPreset(string id)
+    {
+        var preset = id == "custom" ? Custom : PreviewRenderSettings.Presets[id];
+        return preset is not null && Apply(preset.AsLighting());
     }
 }

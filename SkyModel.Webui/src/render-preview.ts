@@ -13,6 +13,7 @@ export function createTexturePreview() {
   const clothAmount = { value: -1 } // 0 is experimental light A, not classic lighting.
   const transmission = { value: 0 }
   const clothField = { value: new Vector4(0, 0, 0, 1) }
+  const inverseScale = { value: new Vector3(1, 1, 1) }
   const sceneAmbient = { value: new Vector4() }, sceneKey = { value: new Vector3() }
   const sceneEdge = { value: new Vector4() }, sceneDirection = { value: new Vector3() }
   function apply(settings: RenderSettings) {
@@ -40,6 +41,7 @@ export function createTexturePreview() {
   apply(normalizeRenderSettings(null))
   return {
     apply,
+    setProportions(width: number, depth: number) { inverseScale.value.set(100 / width, 1, 100 / depth) },
     setBounds({ min, max }: Box3, radius: number) {
       const halfWidth = (max.x - min.x) * 0.5
       const scale = halfWidth > 1e-6 ? halfWidth : Math.max(radius, 1e-4)
@@ -47,16 +49,17 @@ export function createTexturePreview() {
     },
     material: (texture: Texture, mask?: BacklightMask) => new ShaderMaterial({
       side: DoubleSide,
-      uniforms: { diffuseTexture: { value: texture }, sceneAmbient, sceneKey, sceneEdge, sceneDirection, lighting, lightTints, keyDirection, textureOnly, clothAmount, clothField, transmission,
+      uniforms: { diffuseTexture: { value: texture }, sceneAmbient, sceneKey, sceneEdge, sceneDirection, lighting, lightTints, keyDirection, textureOnly, clothAmount, clothField, transmission, inverseScale,
         regionTexture: { value: mask?.texture ?? null }, regionSlot: { value: new Vector2(mask?.profile.channel ?? -1, mask?.profile.maxUvV ?? 0) } },
       vertexShader: `
         uniform vec4 clothField;
+        uniform vec3 inverseScale;
         varying vec3 fieldPos;
         varying vec2 previewUv;
         varying vec3 previewNormal;
         void main() {
           previewUv = uv;
-          previewNormal = normal;
+          previewNormal = normal * inverseScale;
           fieldPos = (position - clothField.xyz) * clothField.w;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
@@ -82,7 +85,7 @@ export function createTexturePreview() {
         void main() {
           vec3 color = texture2D(diffuseTexture, previewUv).rgb;
           if (!textureOnly && clothAmount >= 0.0) {
-            // Row 2 is the camera's backward axis in world (= mesh) space, also used by WinUI.
+            // Row 2 is the camera's backward axis in world space, also used by WinUI.
             vec3 viewDir = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
             float amount = 0.0;
             if (transmission > 0.0 && regionSlot.x >= 0.0)
