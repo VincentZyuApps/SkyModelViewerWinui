@@ -8,6 +8,8 @@ import {
   type IconImage,
   type OutfitEntry,
 } from './atlas'
+import { loadDefinitions } from '../client/definitions'
+import { decodeKtxInWorker } from '../asset-tasks'
 import { parseLuacRegions } from './luac'
 import { yieldToPaint, type ReportLoading } from '../loading'
 
@@ -53,9 +55,12 @@ async function readFile(assets: DirectoryHandleLike, path: string): Promise<File
 
 export async function loadIconLibrary(source: IconSource, progress?: ReportLoading): Promise<IconLibrary> {
   progress?.({ stage: 'ReadOutfits' })
-  const defsFile = await readFile(source.assets, 'initial/Data/Resources/OutfitDefs.json')
-  if (!defsFile) throw new Error('客户端中未找到 OutfitDefs.json')
-  const entries = parseOutfitRows(JSON.parse(await defsFile.text()))
+  const entries = parseOutfitRows(await loadDefinitions(source.kind, 'OutfitDefs',
+    async name => {
+      const file = await readFile(source.assets, 'initial/Data/Resources/' + name)
+      if (!file && name === 'OutfitDefs.json') throw new Error('客户端中未找到 OutfitDefs.json')
+      return file
+    }))
 
   progress?.({ stage: 'ParseAtlas' })
   if (progress) await yieldToPaint()
@@ -70,14 +75,35 @@ export async function loadIconLibrary(source: IconSource, progress?: ReportLoadi
       const loading = (async () => {
         const file = await readFile(source.assets, `initial/Data/Images/Bin/BC/${name}.ktx`)
         if (!file) throw new Error(`缺少图标 atlas：${name}`)
-        return parseBc4Ktx(await file.arrayBuffer())
+        const bytes = await file.arrayBuffer()
+        const format = bytes.byteLength >= 32 ? new DataView(bytes).getUint32(28, true) : 0
+        if (name === 'UIPackedAtlasNeteaseYunMusic1' && (format === 0x8e8c || format === 0x8e8d)) {
+          // This monochrome atlas stores coverage in RGB, not its opaque alpha channel.
+          const { width, height, rgba } = await decodeKtxInWorker(bytes)
+          const alpha = new Uint8Array(width * height)
+          for (let i = 0; i < alpha.length; i++) alpha[i] = rgba[i * 4]
+          return { width, height, alpha }
+        }
+        return parseBc4Ktx(bytes)
       })()
       atlasCache.set(name, loading)
       return loading
     }
 
-    const luacFile = await readFile(source.assets, 'initial/Data/Resources/UIPackedAtlas.lua.luac')
-    const regions = luacFile ? parseLuacRegions(await luacFile.arrayBuffer()) : new Map<string, AtlasRegion>()
+    const regions = new Map<string, AtlasRegion>()
+    for (const table of ['UIPackedAtlas', 'UIPackedAtlasNetease']) {
+      const file = await readFile(source.assets, `initial/Data/Resources/${table}.lua.luac`)
+      if (!file) continue
+      try {
+        for (const [key, region] of parseLuacRegions(await file.arrayBuffer())) regions.set(key, region)
+      } catch { /* A missing or invalid bank must not hide the other bank. */ }
+    }
+    // Some outfit rows use UIOutfit… instead of UiOutfit… . Keep original public keys.
+    const folded = new Map([...regions].map(([key, region]) => [key.toLowerCase(), region]))
+    for (const { icon } of entries) {
+      const match = folded.get(icon.toLowerCase())
+      if (match && !regions.has(icon)) regions.set(icon, match)
+    }
     const usableRegions = regions.size ? regions : null
     const renderable = usableRegions ? entries.filter((entry) => usableRegions.has(entry.icon)).length : 0
 

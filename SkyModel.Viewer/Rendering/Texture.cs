@@ -34,10 +34,10 @@ internal sealed record TextureData(
         return await LoadAsync(bytes, Path.GetExtension(path));
     }
 
-    public static async Task<TextureData> LoadAsync(byte[] bytes, string extension, bool asData = false)
+    public static async Task<TextureData> LoadAsync(byte[] bytes, string extension, bool asData = false, bool defaultFlip = true)
     {
         var texture = extension.Equals(".ktx", StringComparison.OrdinalIgnoreCase)
-            ? await Task.Run(() => KtxTextureReader.Read(bytes)) : await DecodeBitmapAsync(bytes, asData);
+            ? await Task.Run(() => KtxTextureReader.Read(bytes, defaultFlip)) : await DecodeBitmapAsync(bytes, asData);
         return asData ? texture with { IsSrgb = false } : texture;
     }
 
@@ -81,7 +81,7 @@ internal static class KtxTextureReader
         0xAB, 0x4B, 0x54, 0x58, 0x20, 0x31, 0x31, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A,
     ];
 
-    public static TextureData Read(ReadOnlySpan<byte> bytes)
+    public static TextureData Read(ReadOnlySpan<byte> bytes, bool defaultFlip = true)
     {
         if (bytes.Length < 68 || !bytes[..Identifier.Length].SequenceEqual(Identifier))
         {
@@ -193,7 +193,7 @@ internal static class KtxTextureReader
             height,
             encoding,
             isSrgb,
-            orientation is null || orientation.Contains("T=d", StringComparison.OrdinalIgnoreCase),
+            orientation is null ? defaultFlip : orientation.Contains("T=d", StringComparison.OrdinalIgnoreCase),
             address?.Contains("Rep", StringComparison.OrdinalIgnoreCase) ?? true,
             filter?.Contains("Lin", StringComparison.OrdinalIgnoreCase) ?? true,
             mips);

@@ -838,7 +838,7 @@ public sealed partial class MainWindow : Window
                     report(new(LoadingStage.ProcessTexture));
                     textureData = await TextureData.LoadAsync(
                         textureBytes,
-                        System.IO.Path.GetExtension(loaded.Texture.RelativePath));
+                        System.IO.Path.GetExtension(loaded.Texture.RelativePath), defaultFlip: loaded.Texture.DefaultDiffuseFlip(source.Kind));
                 }
                 catch (Exception ex)
                 {

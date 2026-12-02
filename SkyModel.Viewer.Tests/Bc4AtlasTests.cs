@@ -6,6 +6,20 @@ namespace SkyModel.Viewer.Tests;
 public sealed class Bc4AtlasTests
 {
     [Fact]
+    public void YunMusicBc7ReadsGrayscaleCoverageNotOpaqueAlpha()
+    {
+        var ktx = TextureTests.CreateKtx(0x8E8C, null, 16);
+        // Mode 6: RGB endpoints 0, alpha endpoints 127, both endpoint p-bits 0.
+        var block = ktx.AsSpan(ktx.Length - 16);
+        block.Clear();
+        block[0] = 0x40;
+        for (int bit = 49; bit < 63; bit++) block[bit / 8] |= (byte)(1 << (bit % 8));
+        Assert.Throws<InvalidDataException>(() => Bc4Atlas.ParseKtx(ktx));
+        var atlas = Bc4Atlas.ParseKtx(ktx, allowBc7Mask: true);
+        Assert.All(atlas.Alpha, a => Assert.Equal(0, a));
+    }
+
+    [Fact]
     public void DecodesSingleBlock()
     {
         var data = new byte[]

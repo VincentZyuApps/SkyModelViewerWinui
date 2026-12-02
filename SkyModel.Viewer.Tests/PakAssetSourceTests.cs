@@ -51,6 +51,38 @@ public sealed class PakAssetSourceTests
     }
 
     [Fact]
+    public async Task CombinesSparseNeteaseDefinitionsAndResolvesRegionalMaterialAndIcon()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            CreatePak(Path.Combine(root, "initial.pak"), new Dictionary<string, string>
+            {
+                ["Data/Resources/OutfitDefs.json"] = """[{"name":"shared","mesh":"Shared","icon":"UiTestIconB","diffuseTex":"Common"}]""",
+                ["Data/Resources/OutfitDefs_Netease.json"] = """[{"name":"shared","diffuseTex":"Regional"},{"name":"CharSkyKid_Wing_CapeMC","mesh":"Wing_CapeMC","icon":"UITestIconA","diffuseTex":"CharRampS21Deer"}]""",
+                ["Data/Images/Bin/BC/CharRampS21Deer.ktx"] = "present",
+            });
+            CreatePak(Path.Combine(root, "meshes.pak"), new Dictionary<string, string>());
+            using (var pak = ZipFile.Open(Path.Combine(root, "initial.pak"), ZipArchiveMode.Update))
+                pak.CreateEntryFromFile(Path.Combine(AppContext.BaseDirectory, "Fixtures", "minimal.luac"), "Data/Resources/UIPackedAtlasNetease.lua.luac");
+            using var source = new PakSkyAssetSource(root, root);
+            using var resolver = new SkyModel.Core.Resources.SkyMaterialResolver(source);
+            Assert.Equal("Regional", resolver.ResolveMaterial("Shared_CompOcc.mesh")?.DiffuseTex);
+            var cape = resolver.ResolveTexture("initial/Data/Meshes/Bin/Wing_CapeMC_CompOcc.mesh");
+            Assert.EndsWith("/CharRampS21Deer.ktx", cape.RelativePath);
+            Assert.False(cape.DefaultDiffuseFlip(source.Kind));
+            Assert.True(cape.DefaultDiffuseFlip(SkyClientKind.Steam));
+            var icons = await SkyModel.Core.Icons.SkyIconLibrary.LoadAsync(source);
+            Assert.Equal(2, icons.Entries.Count);
+            Assert.True(new SkyModel.Core.Icons.SkyMeshIconIndex(icons).Supports("Wing_CapeMC_CompOcc.mesh"));
+            Assert.True(icons.Supports("UiTestIconB"));
+            Assert.False(KtxTextureReader.Read(TextureTests.CreateKtx(0x8E8D, null, 16), false).FlipV);
+            Assert.True(KtxTextureReader.Read(TextureTests.CreateKtx(0x8E8D, "KTXorientation\0S=r,T=d\0", 16), false).FlipV);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void RequiresInitialAndMeshesPak()
     {
         var root = CreateTempDirectory();

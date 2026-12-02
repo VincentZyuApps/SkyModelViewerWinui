@@ -10,7 +10,12 @@ public sealed record ResolvedTexture(
     MaterialInfo? Material,
     string ImageSource,
     string? RelativePath,
-    string? Error);
+    string? Error)
+{
+    // Preserve explicit KTXorientation; this fallback only applies to the two verified CN materials.
+    public bool DefaultDiffuseFlip(Clients.SkyClientKind kind) => !(kind == Clients.SkyClientKind.Netease
+        && Material is { DiffuseTex: "CharRampS21Deer", Name: "CharSkyKid_Wing_CapeMC" or "CharSkyKid_Prop_MCAxolotl" });
+}
 
 /// <summary>
 /// Resolves material and colour-texture references for a client-agnostic
@@ -24,9 +29,7 @@ public sealed class SkyMaterialResolver : IDisposable
     private sealed class ResourceBundle
     {
         public List<JsonElement> Outfits { get; } = [];
-        public List<JsonElement> NeteaseOutfits { get; } = [];
         public List<JsonElement> Placeables { get; } = [];
-        public List<JsonElement> NeteasePlaceables { get; } = [];
         public Dictionary<string, string> Images { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> Shaders { get; } = new(StringComparer.Ordinal);
     }
@@ -62,8 +65,7 @@ public sealed class SkyMaterialResolver : IDisposable
         var meshName = Path.GetFileNameWithoutExtension(meshRelativePath);
         var resources = _resources.Value;
 
-        var outfit = LookupOutfit(resources.Outfits, meshName)
-            ?? LookupOutfit(resources.NeteaseOutfits, meshName);
+        var outfit = LookupOutfit(resources.Outfits, meshName);
         if (outfit is not null)
         {
             var value = outfit.Value;
@@ -81,8 +83,7 @@ public sealed class SkyMaterialResolver : IDisposable
             };
         }
 
-        var placeable = LookupPlaceable(resources.Placeables, meshName)
-            ?? LookupPlaceable(resources.NeteasePlaceables, meshName);
+        var placeable = LookupPlaceable(resources.Placeables, meshName);
         if (placeable is not null)
         {
             var value = placeable.Value;
@@ -179,13 +180,8 @@ public sealed class SkyMaterialResolver : IDisposable
     private ResourceBundle LoadResources()
     {
         var bundle = new ResourceBundle();
-        ReadJsonArray("initial/Data/Resources/OutfitDefs.json", bundle.Outfits);
-        ReadJsonArray("initial/Data/Resources/PlaceableDefs.json", bundle.Placeables);
-        if (_source.Kind == Clients.SkyClientKind.Netease)
-        {
-            ReadJsonArray("initial/Data/Resources/OutfitDefs_Netease.json", bundle.NeteaseOutfits);
-            ReadJsonArray("initial/Data/Resources/PlaceableDefs_Netease.json", bundle.NeteasePlaceables);
-        }
+        bundle.Outfits.AddRange(SkyDefinitions.Load(_source, "OutfitDefs"));
+        bundle.Placeables.AddRange(SkyDefinitions.Load(_source, "PlaceableDefs"));
 
         var images = TryReadText("initial/Data/Resources/ImageDefs.lua");
         if (images is not null)
@@ -206,33 +202,6 @@ public sealed class SkyMaterialResolver : IDisposable
         }
 
         return bundle;
-    }
-
-    private void ReadJsonArray(string relativePath, List<JsonElement> target)
-    {
-        var text = TryReadText(relativePath);
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return;
-        }
-
-        try
-        {
-            using var document = JsonDocument.Parse(text);
-            if (document.RootElement.ValueKind != JsonValueKind.Array)
-            {
-                return;
-            }
-
-            foreach (var row in document.RootElement.EnumerateArray())
-            {
-                target.Add(row.Clone());
-            }
-        }
-        catch (JsonException)
-        {
-            // Ignore malformed client resource files.
-        }
     }
 
     private string? TryReadText(string relativePath)
@@ -489,7 +458,7 @@ public sealed class SkyMaterialResolver : IDisposable
         foreach (var entry in rows)
         {
             var entryMesh = GetString(entry, "mesh");
-            if (string.IsNullOrWhiteSpace(entryMesh))
+            if (string.IsNullOrWhiteSpace(entryMesh) || string.IsNullOrWhiteSpace(GetString(entry, "diffuseTex")))
             {
                 continue;
             }
@@ -522,7 +491,7 @@ public sealed class SkyMaterialResolver : IDisposable
         foreach (var entry in rows)
         {
             var entryMesh = GetString(entry, "mesh");
-            if (string.IsNullOrWhiteSpace(entryMesh))
+            if (string.IsNullOrWhiteSpace(entryMesh) || string.IsNullOrWhiteSpace(GetString(entry, "diffuse1Tex")))
             {
                 continue;
             }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using SkyModel.Core.Assets;
 using SkyModel.Core.Clients;
+using SkyModel.Core.Resources;
 
 namespace SkyModel.Core.Icons;
 
@@ -107,16 +108,9 @@ public sealed class SkyIconLibrary
             throw new InvalidOperationException("客户端中未找到 OutfitDefs.json");
         }
 
-        var text = source.ReadAllText(OutfitDefsPath);
-        using var document = JsonDocument.Parse(text);
-        if (document.RootElement.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
         var entries = new List<SkyOutfitEntry>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var row in document.RootElement.EnumerateArray())
+        foreach (var row in SkyDefinitions.Load(source, "OutfitDefs"))
         {
             var name = GetString(row, "name").Trim();
             var icon = GetString(row, "icon").Trim();
@@ -140,9 +134,17 @@ public sealed class SkyIconLibrary
     {
         if (source.Kind == SkyClientKind.Netease)
         {
-            return source.TryGetFile(NeteaseAtlasLuacPath, out _)
-                ? LuacAtlasParser.Parse(source.ReadAllBytes(NeteaseAtlasLuacPath))
-                : new Dictionary<string, SkyAtlasRegion>(StringComparer.Ordinal);
+            var regions = new Dictionary<string, SkyAtlasRegion>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in new[] { NeteaseAtlasLuacPath, "initial/Data/Resources/UIPackedAtlasNetease.lua.luac" })
+            {
+                if (!source.TryGetFile(path, out _)) continue;
+                try
+                {
+                    foreach (var (icon, region) in LuacAtlasParser.Parse(source.ReadAllBytes(path))) regions[icon] = region;
+                }
+                catch (InvalidDataException) { /* A bad bank does not invalidate the other one. */ }
+            }
+            return regions;
         }
 
         return source.TryGetFile(SteamAtlasLuaPath, out _)
@@ -164,7 +166,7 @@ public sealed class SkyIconLibrary
                 {
                     var path = "initial/Data/Images/Bin/BC/" + name + ".ktx";
                     var bytes = _source.ReadAllBytes(path);
-                    return Bc4Atlas.ParseKtx(bytes);
+                    return Bc4Atlas.ParseKtx(bytes, allowBc7Mask: Kind == SkyClientKind.Netease && name == "UIPackedAtlasNeteaseYunMusic1");
                 },
                 cancellationToken);
             _atlasCache[name] = task;

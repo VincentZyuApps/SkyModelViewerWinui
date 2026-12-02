@@ -4,7 +4,14 @@
 
 This log records user-facing changes. Changes not yet in a release are listed under Unreleased. See GitHub Releases for downloads and full commit messages. Dates use UTC+08:00.
 
-## 🧵 未发布 / Unreleased
+## [0.5.0-beta.4] - 2026-12-02
+
+- **国服装扮不再因漏读补充表而只有白模或问号。** 两端按装扮键合并通用定义与国服字段，并从通用、网易两套本地图集取图标；不依赖在线下载。 / Both viewers now resolve regional materials and icons from the local NetEase client, preserving inherited fields on shared items.
+- 补上云音乐耳机和摆件使用的 BC7 图集：读取 RGB 中的灰度轮廓，而不是几乎全白的 alpha。 / The Cloud Music BC7 atlas now renders its grayscale coverage instead of an opaque tile.
+- **美西螈斗篷与背饰：** 在国服打开「只显示有图标」，分别搜索 `Wing_CapeMC`、`Prop_MCAxolotl`。两件物品在缺少 KTX 方向标记时使用经过截图核对的取色方向；其他使用同一图集的衣服不受影响。 / Both axolotl wearables now use verified diffuse UVs without changing the entire atlas.
+- [国服装扮与放置物逐项清单、Steam 对照和离线复现方法 / Regional inventory and reproducible audit](docs/dev/20261202/20261202.netease-extra.md)。清单区分本地文件命中与已确认外观；原本没有衣柜图标的 NPC 不补造图标。
+
+## [0.5.0-beta.3] - 2026-12-02
 
 - WinUI「设计字体」现在也覆盖搜索框、分页、滚动后出现的列表项、渲染设置和弹出菜单；切回系统字体立即生效，图标仍用原来的字形。 / The WinUI design-font toggle now covers inputs, pagination, virtualized items, render settings and flyouts. Switching back to the system font is immediate and preserves icon glyphs.
 - 两端增加白天冷色、白天暖色、夜晚冷色、夜晚暖色四种场景光；默认和自定义各占一行。旧布料设置按原效果恢复。 / Both viewers add four day/night, cool/warm presets while preserving saved legacy cloth lighting.

@@ -16,7 +16,7 @@ function withTimeout<T>(promise: Promise<T>, milliseconds: number, message: stri
   })
 }
 
-function textureFromRgba(image: DecodedKtx) {
+function textureFromRgba(image: DecodedKtx, defaultFlip: boolean) {
   // Upload decoded bytes directly: a 2D canvas can premultiply/round RGB underneath alpha.
   const texture = new THREE.DataTexture(image.rgba, image.width, image.height)
   texture.name = 'Sky decoded KTX texture'
@@ -24,12 +24,12 @@ function textureFromRgba(image: DecodedKtx) {
   texture.wrapS = texture.wrapT = (image.address === undefined || /rep/i.test(image.address)) ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping
   texture.magFilter = texture.minFilter = (image.filter === undefined || /lin/i.test(image.filter)) ? THREE.LinearFilter : THREE.NearestFilter
   texture.generateMipmaps = false
-  texture.flipY = image.orientation === undefined || /T=d/i.test(image.orientation)
+  texture.flipY = image.orientation === undefined ? defaultFlip : /T=d/i.test(image.orientation)
   texture.needsUpdate = true
   return texture
 }
 
-export async function textureFromFile(file: File, onProgress?: ReportLoading, signal?: AbortSignal): Promise<THREE.Texture> {
+export async function textureFromFile(file: File, onProgress?: ReportLoading, signal?: AbortSignal, defaultFlip = true): Promise<THREE.Texture> {
   const started = performance.now()
   log.debug('texture', 'load_begin', 'Loading texture file', { file: file.name, bytes: file.size, type: file.type || undefined })
   onProgress?.({ stage: 'ReadTexture' })
@@ -42,7 +42,7 @@ export async function textureFromFile(file: File, onProgress?: ReportLoading, si
   onProgress?.({ stage: 'ProcessTexture' })
   const image = await decodeKtxInWorker(buffer, signal)
   if (signal?.aborted) throw new DOMException('纹理解码已取消', 'AbortError')
-  const texture = textureFromRgba(image)
+  const texture = textureFromRgba(image, defaultFlip)
   log.info('texture', 'load_complete', 'Texture decoded for direct upload', { file: file.name, width: image.width, height: image.height, internalFormat: image.internalFormat.toString(16), srgb: image.srgb, flipV: texture.flipY, milliseconds: performance.now() - started })
   return texture
 }

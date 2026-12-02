@@ -1,5 +1,6 @@
 import type { ObjectMaterial } from './object'
-import type { DirectoryHandleLike, FileHandleLike } from './client/types'
+import { defaultDiffuseFlip, loadDefinitions } from './client/definitions'
+import type { ClientKind, DirectoryHandleLike, FileHandleLike } from './client/types'
 import { ObjectScanner } from './scanner'
 
 export type MeshEntry = { path: string; handle: FileHandleLike }
@@ -12,7 +13,7 @@ type MaterialInfo = {
   maskTex?: string
   packageName?: string
 }
-export type ResolvedTexture = MaterialInfo & { imageSource: string; file: File; relativePath: string }
+export type ResolvedTexture = MaterialInfo & { imageSource: string; file: File; relativePath: string; defaultFlip: boolean }
 export type ResolveProgress = { current: number; total: number; path: string }
 
 async function getFileHandleAt(directory: DirectoryHandleLike, parts: string[]): Promise<FileHandleLike | undefined> {
@@ -56,19 +57,20 @@ export class MaterialResolver {
   private scanner?: ObjectScanner
   private readonly objectCache = new Map<string, MaterialInfo | null>()
 
-  constructor(assets: DirectoryHandleLike, objects: ObjectEntry[]) { this.assets = assets; this.objects = objects }
+  private readonly kind: ClientKind
+  constructor(assets: DirectoryHandleLike, objects: ObjectEntry[], kind: ClientKind = 'steam') { this.assets = assets; this.objects = objects; this.kind = kind }
 
   dispose() { this.scanner?.dispose(); this.scanner = undefined; this.objectCache.clear() }
 
   private async loadResources() {
     this.resources ??= (async () => {
       const base = ['initial', 'Data', 'Resources']
-      const [outfitFile, placeableFile, imageFile, shaderFile] = await Promise.all([
-        getFileAt(this.assets, [...base, 'OutfitDefs.json']), getFileAt(this.assets, [...base, 'PlaceableDefs.json']),
+      const read = (name: string) => getFileAt(this.assets, [...base, name])
+      const [outfits, placeables, imageFile, shaderFile] = await Promise.all([
+        loadDefinitions(this.kind, 'OutfitDefs', read), loadDefinitions(this.kind, 'PlaceableDefs', read),
         getFileAt(this.assets, [...base, 'ImageDefs.lua']), getFileAt(this.assets, [...base, 'ShaderDefs.lua']),
       ])
-      const rows = async (file?: File) => file ? JSON.parse(await file.text()) as Array<Record<string, unknown>> : []
-      return { outfits: await rows(outfitFile), placeables: await rows(placeableFile), images: parseImageDefs(imageFile ? await imageFile.text() : ''), shaders: parseShaderDefs(shaderFile ? await shaderFile.text() : '') }
+      return { outfits, placeables, images: parseImageDefs(imageFile ? await imageFile.text() : ''), shaders: parseShaderDefs(shaderFile ? await shaderFile.text() : '') }
     })()
     return this.resources
   }
@@ -106,7 +108,13 @@ export class MaterialResolver {
     const resources = await this.loadResources(); abortIfNeeded(options.signal)
     const full = stem(entry), base = baseMeshName(entry)
     const find = (rows: Array<Record<string, unknown>>, source: MaterialInfo['source'], diffuseField: string): MaterialInfo | undefined => {
-      const row = rows.find((item) => matchesMesh(item.mesh, full, base))
+      // Choose the most specific matching mesh. Keep base-table order for genuinely shared meshes.
+      let row: Record<string, unknown> | undefined, best = -1
+      for (const item of rows) {
+        if (!item[diffuseField] || typeof item.mesh !== 'string' || !matchesMesh(item.mesh, full, base)) continue
+        const score = item.mesh.length
+        if (score > best) { row = item; best = score }
+      }
       const diffuseTex = typeof row?.[diffuseField] === 'string' ? row[diffuseField] : ''
       return diffuseTex ? { source, materialName: String(row?.name ?? ''), shader: String(row?.shader ?? ''), diffuseTex,
         maskTex: typeof row?.maskTex === 'string' ? row.maskTex : undefined } : undefined
@@ -119,7 +127,7 @@ export class MaterialResolver {
     material ??= await this.objectMaterial(entry, resources.shaders, options.signal, options.onProgress)
     if (!material?.diffuseTex) throw new Error('贴图模式：未找到关联材质')
     const image = await this.findImage(entry, material.diffuseTex, material.packageName, options)
-    if (image) return { ...material, ...image }
+    if (image) return { ...material, ...image, defaultFlip: defaultDiffuseFlip(this.kind, material.materialName, material.diffuseTex) }
     throw new Error(`贴图模式：找不到贴图文件 (${material.diffuseTex} -> ${resources.images.get(material.diffuseTex.toLowerCase()) ?? material.diffuseTex})`)
   }
 

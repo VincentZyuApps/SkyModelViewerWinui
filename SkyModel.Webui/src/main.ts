@@ -860,7 +860,7 @@ async function indexRoot(root: FileSystemDirectoryHandle, source: 'choose' | 're
     nextEntries.sort((a, b) => a.path.localeCompare(b.path))
     nextObjects.sort((a, b) => a.path.localeCompare(b.path))
     const nextClientInfo = await loadClientInfo(root).catch(() => undefined)
-    const nextResolver = new MaterialResolver(assetsDir, nextObjects)
+    const nextResolver = new MaterialResolver(assetsDir, nextObjects, kind)
 
     // The old client stays usable until the next index is ready to install.
     iconPanel?.invalidate()
@@ -1253,7 +1253,7 @@ async function applyColor(entry: MeshEntry, parentOperation?: OperationToken) {
     log.info('material', 'resolved', 'Material texture resolved', { path: entry.path, source: resolved.source, materialName: resolved.materialName, shader: resolved.shader, diffuseTex: resolved.diffuseTex, imageSource: resolved.imageSource, texturePath: resolved.relativePath, textureBytes: resolved.file.size })
     const texture = await textureFromFile(resolved.file, progress => {
       if (request === colorRequest && renderedEntry === entry) reportOperation(operation, progress)
-    }, abort.signal)
+    }, abort.signal, resolved.defaultFlip)
     const mask = await loadBacklightMask(resolver, entry, resolved, abort.signal)
     if (abort.signal.aborted || request !== colorRequest || renderedEntry !== entry) { mask?.texture.dispose(); texture.dispose(); return false }
     log.debug('material', 'texture_ready', 'Color texture is ready for material binding', { request, path: entry.path, texturePath: resolved.relativePath, textureType: texture.constructor.name })

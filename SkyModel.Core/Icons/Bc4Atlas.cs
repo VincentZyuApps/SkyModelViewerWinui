@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using BCnEncoder.Decoder;
+using BCnEncoder.Shared;
 
 namespace SkyModel.Core.Icons;
 
@@ -11,7 +13,7 @@ public static class Bc4Atlas
 
     private static readonly float[] WarmTint = [255, 246, 216];
 
-    public static SkyAtlasImage ParseKtx(byte[] data)
+    public static SkyAtlasImage ParseKtx(byte[] data, bool allowBc7Mask = false)
     {
         if (data.Length < 68 || !data.AsSpan(0, KtxMagic.Length).SequenceEqual(KtxMagic))
         {
@@ -24,7 +26,8 @@ public static class Bc4Atlas
         }
 
         var internalFormat = ReadUInt32(data, 28);
-        if (internalFormat != 0x8dbb)
+        var bc7 = allowBc7Mask && internalFormat is 0x8e8c or 0x8e8d;
+        if (internalFormat != 0x8dbb && !bc7)
         {
             throw new InvalidDataException($"不支持的图标 atlas 格式 0x{internalFormat:x}");
         }
@@ -51,6 +54,15 @@ public static class Bc4Atlas
         if (imageSize < 0 || imageOffset + imageSize > data.Length)
         {
             throw new InvalidDataException("KTX mip 数据越界");
+        }
+
+        if (bc7)
+        {
+            // YunMusic stores its monochrome coverage in RGB; its alpha is opaque.
+            var expectedBytes = checked(((width + 3) / 4) * ((height + 3) / 4) * 16);
+            if (imageSize != expectedBytes) throw new InvalidDataException("BC7 atlas mip size mismatch");
+            var rgba = new BcDecoder().DecodeRaw(data.AsSpan(imageOffset, imageSize).ToArray(), width, height, CompressionFormat.Bc7);
+            return new SkyAtlasImage(width, height, Array.ConvertAll(rgba, p => p.r));
         }
 
         return new SkyAtlasImage(
