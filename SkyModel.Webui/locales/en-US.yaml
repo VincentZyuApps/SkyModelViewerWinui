@@ -131,7 +131,10 @@ render:
   collapse: Collapse
   presets: Lighting presets
   preset_default: Default
-  preset_cloth: Cloth (experimental)
+  preset_dayCool: Day · Cool
+  preset_dayWarm: Day · Warm
+  preset_nightCool: Night · Cool
+  preset_nightWarm: Night · Warm
   preset_custom: Custom
   textureOnly: Raw texture (no lighting)
   rawHint: Showing the original texture colors. Turn this off to restore your settings, or choose a preset to switch back to lighting.

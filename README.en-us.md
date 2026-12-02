@@ -50,9 +50,9 @@ In WinUI, click **Choose Sky folder**. In the **Find Sky.exe** dialog, press `Al
 
 ## 🎛️ Preview cloth in either viewer
 
-Load a textured model, switch to **Texture**, then open **Render settings**. The first row offers **Default** for light levels, warmth and direction, and **Cloth (experimental)** for softness, backlight transmission and exposure. **Custom** on the second row recalls your last manual adjustment. Toggle **Raw texture (no lighting)** to compare without losing these settings.
+Load a textured model, switch to **Texture**, and open **Render settings**. **Default** has its own row for light levels, warmth and direction. The next two rows offer **Day · Cool / Day · Warm** and **Night · Cool / Night · Warm**. All four scene lights support softness, transmission and exposure. **Custom** on the last row recalls your last manual settings. Toggling **Raw texture (no lighting)** preserves them.
 
-To see light come through a sleeve without brightening the entire outfit, choose **Cloth (experimental)**. Leave **Cloth softness at 100%** and **Exposure at 0 EV**, then drag **Backlight transmission** from its starting value of **35%** to **0%** and back to compare. Even at 100%, the background won't show through. Set both softness and transmission to 0% to see just the warm key light and cool fill.
+To compare light passing through a sleeve, choose **Night · Cool** and move **Backlight transmission** from **35%** to **0%** and back. Only models with verified thin-fabric regions respond to transmission; the fabric stays opaque.
 
 Verified regions include the sleeves and hems of **Ivory Overalls**, the trim and sash of **Rainbow Dark**, and the shirt of **Rainbow Light**. On other models or when the mask is missing, only transmission has no effect; softness and exposure still work. This changes only the preview, not your local assets, and does not reproduce the game's scene lighting.
 

@@ -78,6 +78,7 @@ internal sealed unsafe class PreviewRenderer : IDisposable
         public Vector4 ClothField;
         public Vector4 ClothViewAndAmount;
         public Vector4 ClothRegion;
+        public Vector4 SceneAmbient, SceneKey, SceneEdge, SceneDirection;
     }
 
     private static readonly FeatureLevel[] FeatureLevels =
@@ -516,8 +517,12 @@ internal sealed unsafe class PreviewRenderer : IDisposable
             PreviewMode.White => SrgbToLinear(new Vector4(0.90f, 0.91f, 0.94f, 1f)),
             _ => Vector4.One,
         };
+        var light = _renderSettings.ActiveScene;
+        static Vector4 Pack(float[]? v, float w = 0) => v is null ? default : new(v[0], v[1], v[2], w);
         var constants = new SceneConstants
         {
+            SceneAmbient = Pack(light?.Ambient, 1), SceneKey = Pack(light?.Key),
+            SceneEdge = Pack(light?.Edge, light?.Bounce ?? 0), SceneDirection = Pack(light?.Direction),
             WorldViewProjection = CreateViewProjection(viewport.Width, viewport.Height),
             BaseColor = baseColor,
             LightDirectionAndTexture = textureEnabled ? new Vector4(-_renderSettings.ToKeyDirection(), 1f) : new Vector4(-0.45f, -0.72f, -0.53f, 0f),

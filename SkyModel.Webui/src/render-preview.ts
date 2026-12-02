@@ -13,7 +13,16 @@ export function createTexturePreview() {
   const clothAmount = { value: -1 } // 0 is experimental light A, not classic lighting.
   const transmission = { value: 0 }
   const clothField = { value: new Vector4(0, 0, 0, 1) }
+  const sceneAmbient = { value: new Vector4() }, sceneKey = { value: new Vector3() }
+  const sceneEdge = { value: new Vector4() }, sceneDirection = { value: new Vector3() }
   function apply(settings: RenderSettings) {
+    const scene = settings.mode === 'fabric' && settings.scene ? catalog.scenes[settings.scene] : undefined
+    sceneAmbient.value.w = scene ? 1 : 0
+    if (scene) {
+      sceneAmbient.value.set(...scene.ambient as [number, number, number], 1)
+      sceneKey.value.fromArray(scene.key); sceneDirection.value.fromArray(scene.direction)
+      sceneEdge.value.set(...scene.edge as [number, number, number], scene.bounce)
+    }
     lighting.value.set(settings.ambient, settings.keyLight, settings.exposure, settings.warmth * catalog.overallWarmthScale)
     lightTints.value.set(settings.ambientWarmth * catalog.lightWarmthScale, settings.keyWarmth * catalog.lightWarmthScale)
     if (settings.keyAzimuth === catalog.presets.default.keyAzimuth && settings.keyElevation === catalog.presets.default.keyElevation) {
@@ -38,7 +47,7 @@ export function createTexturePreview() {
     },
     material: (texture: Texture, mask?: BacklightMask) => new ShaderMaterial({
       side: DoubleSide,
-      uniforms: { diffuseTexture: { value: texture }, lighting, lightTints, keyDirection, textureOnly, clothAmount, clothField, transmission,
+      uniforms: { diffuseTexture: { value: texture }, sceneAmbient, sceneKey, sceneEdge, sceneDirection, lighting, lightTints, keyDirection, textureOnly, clothAmount, clothField, transmission,
         regionTexture: { value: mask?.texture ?? null }, regionSlot: { value: new Vector2(mask?.profile.channel ?? -1, mask?.profile.maxUvV ?? 0) } },
       vertexShader: `
         uniform vec4 clothField;
@@ -57,6 +66,8 @@ export function createTexturePreview() {
         uniform sampler2D diffuseTexture;
         uniform sampler2D regionTexture;
         uniform vec2 regionSlot;
+        uniform vec4 sceneAmbient, sceneEdge;
+        uniform vec3 sceneKey, sceneDirection;
         uniform float transmission;
         uniform vec4 lighting;
         uniform vec2 lightTints;
@@ -76,7 +87,7 @@ export function createTexturePreview() {
             float amount = 0.0;
             if (transmission > 0.0 && regionSlot.x >= 0.0)
               amount = transmission * clothRegionWeight(texture2D(regionTexture, previewUv).rgb, regionSlot.x, previewUv.y, regionSlot.y);
-            color = shadeCloth(color, previewNormal, viewDir, fieldPos, clothAmount, lighting.z, amount);
+            color = sceneAmbient.w > 0.5 ? shadeScene(color, previewNormal, viewDir, fieldPos, clothAmount, lighting.z, amount) : shadeCloth(color, previewNormal, viewDir, fieldPos, clothAmount, lighting.z, amount);
           } else if (!textureOnly) {
             float diffuse = clamp(dot(normalize(previewNormal), keyDirection), 0.0, 1.0);
             vec3 illumination = lighting.x * tint(lightTints.x) + (diffuse * lighting.y) * tint(lightTints.y);

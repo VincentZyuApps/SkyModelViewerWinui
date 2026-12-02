@@ -86,7 +86,7 @@ public sealed partial class MainWindow
     private void AddRenderPreset(string id)
     {
         var index = _renderPresetButtons.Count;
-        if (id == "custom" && index % 2 != 0) index++; // Always start Custom on its own row.
+        if (index > 0) index++; // Default spans both cells of the first row.
         var column = index % 2;
         var row = index / 2;
         if (column == 0) RenderPresetsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -95,7 +95,7 @@ public sealed partial class MainWindow
         button.ContentTemplate = (DataTemplate)RootGrid.Resources["RenderPresetContent"];
         Grid.SetRow(button, row);
         Grid.SetColumn(button, column);
-        if (id == "custom") Grid.SetColumnSpan(button, 2);
+        if (id is "default" or "custom") Grid.SetColumnSpan(button, 2);
         RenderPresetsGrid.Children.Add(button);
         _renderPresetButtons.Add(id, button);
         button.Click += (_, _) => ApplyRenderPreset(id);

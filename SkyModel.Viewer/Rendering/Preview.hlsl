@@ -24,6 +24,7 @@ cbuffer SceneConstants : register(b0)
     float4 ClothField;
     float4 ClothViewAndAmount;
     float4 ClothRegion; // slot (-1 if unavailable), max UV0.v, flip mask V, transmission
+    float4 sceneAmbient, sceneKey, sceneEdge, sceneDirection;
 };
 
 Texture2D<float4> DiffuseTexture : register(t0);
@@ -86,7 +87,7 @@ float4 PSMain(PixelInput input) : SV_TARGET
                 amount = ClothRegion.w * clothRegionWeight(RegionTexture.SampleLevel(RegionSampler, maskUv, 0).rgb,
                     ClothRegion.x, input.Uv.y, ClothRegion.y);
             }
-            lit = shadeCloth(baseColor, input.Normal, ClothViewAndAmount.xyz, input.FieldPosition, ClothViewAndAmount.w, PreviewLighting.z, amount);
+            lit = sceneAmbient.w > 0.5f ? shadeScene(baseColor, input.Normal, ClothViewAndAmount.xyz, input.FieldPosition, ClothViewAndAmount.w, PreviewLighting.z, amount) : shadeCloth(baseColor, input.Normal, ClothViewAndAmount.xyz, input.FieldPosition, ClothViewAndAmount.w, PreviewLighting.z, amount);
         }
         else
         {

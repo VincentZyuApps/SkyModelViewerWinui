@@ -13,6 +13,18 @@ describe('render settings', () => {
       .toEqual({ ...defaults, textureOnly: true, keyLight: 1, exposure: -2, warmth: 100, keyAzimuth: -32.2, keyElevation: 90 })
   })
 
+  it.each(['dayCool', 'dayWarm', 'nightCool', 'nightWarm'] as const)('round-trips %s and applies its own light rig', id => {
+    const state = selectRenderPreset(restoreRenderPreferences({ textureOnly: true }), id)
+    expect(findBuiltInPreset(restoreRenderPreferences(state.settings).settings)).toBe(id)
+    const preview = createTexturePreview(), texture = new DataTexture(), material = preview.material(texture)
+    preview.apply(state.settings)
+    expect(material.uniforms.sceneAmbient!.value.toArray()).toEqual([...catalog.scenes[id].ambient, 1])
+    expect(material.uniforms.sceneEdge!.value.toArray()).toEqual([...catalog.scenes[id].edge, catalog.scenes[id].bounce])
+    preview.apply(normalizeRenderSettings({ mode: 'fabric' })) // legacy material keeps its original shader
+    expect(material.uniforms.sceneAmbient!.value.w).toBe(0)
+    material.dispose(); texture.dispose()
+  })
+
   it('migrates old manual settings without losing the raw texture flag or original values', () => {
     const legacy = restoreRenderPreferences({ textureOnly: true, warmth: -25 })
     expect(legacy.settings).toMatchObject({ textureOnly: true, warmth: -25, keyElevation: 46, mode: 'classic', clothStrength: 100 })
@@ -42,7 +54,7 @@ describe('render settings', () => {
     const old = restoreRenderPreferences({ mode: 'classic', ...values, textureOnly: true })
     expect(old.settings).toMatchObject({ ...values, textureOnly: true, mode: 'classic' })
     expect(findBuiltInPreset(old.settings)).toBeUndefined()
-    expect(selectRenderPreset(selectRenderPreset(old, 'cloth'), 'custom').settings).toEqual({ ...old.settings, textureOnly: false })
+    expect(selectRenderPreset(selectRenderPreset(old, 'nightCool'), 'custom').settings).toEqual({ ...old.settings, textureOnly: false })
   })
 
   it('updates existing texture materials in place across viewports without replacing the texture', () => {
@@ -69,10 +81,10 @@ describe('render settings', () => {
   })
 
   it('only exposes controls used by the active lighting and recalls custom cloth settings after a raw/preset change', () => {
-    expect(Object.keys(catalog.presets)).toEqual(['default', 'cloth'])
-    const cloth = selectRenderPreset(restoreRenderPreferences(null), 'cloth')
+    expect(Object.keys(catalog.presets)).toEqual(['default', 'dayCool', 'dayWarm', 'nightCool', 'nightWarm'])
+    const cloth = selectRenderPreset(restoreRenderPreferences(null), 'nightCool')
     expect(cloth.settings).toMatchObject({ mode: 'fabric', clothStrength: 100, transmission: 35, exposure: 0 })
-    expect(findBuiltInPreset({ ...cloth.settings, warmth: -25 })).toBe('cloth') // hidden in cloth mode
+    expect(findBuiltInPreset({ ...cloth.settings, warmth: -25 })).toBe('nightCool') // hidden in cloth mode
     const classic = selectRenderPreset(cloth, 'default')
     expect(findBuiltInPreset({ ...classic.settings, clothStrength: 42, transmission: 87 })).toBe('default')
     for (const key of Object.keys(catalog.controls) as (keyof typeof catalog.controls)[]) {
@@ -93,7 +105,7 @@ describe('render settings', () => {
   it('shares the normalized mesh light field and A/B blend across single and comparison views', () => {
     const preview = createTexturePreview(), texture = new DataTexture()
     const materials = [preview.material(texture), preview.material(texture)]
-    const cloth = selectRenderPreset(restoreRenderPreferences(null), 'cloth').settings
+    const cloth = selectRenderPreset(restoreRenderPreferences(null), 'nightCool').settings
     for (const material of materials) expect(material.uniforms.clothAmount!.value).toBe(-1)
     preview.setBounds(new Box3(new Vector3(-4, 0, 2), new Vector3(0, 8, 2)), 8)
     for (const strength of [0, 50, 100]) {
@@ -135,8 +147,8 @@ describe('render settings', () => {
   })
 
   it('keeps the same transmission slider at zero, through raw, reset and reload and back to 35%', () => {
-    const preset = selectRenderPreset(restoreRenderPreferences(null), 'cloth')
-    expect(findBuiltInPreset(preset.settings)).toBe('cloth')
+    const preset = selectRenderPreset(restoreRenderPreferences(null), 'nightCool')
+    expect(findBuiltInPreset(preset.settings)).toBe('nightCool')
     const manual = editRenderParameter(preset, 'transmission', -1)
     expect(manual.settings.transmission).toBe(0)
     expect(visibleRenderParameter(manual.settings, 'transmission')).toBe(true)
@@ -144,8 +156,8 @@ describe('render settings', () => {
     const raw = restoreRenderPreferences(JSON.parse(JSON.stringify({ ...manual.settings, textureOnly: true, custom: manual.custom })))
     const restored = selectRenderPreset(selectRenderPreset(raw, 'default'), 'custom')
     expect(restored.settings).toEqual(manual.settings)
-    expect(findBuiltInPreset(editRenderParameter(restored, 'transmission', 35).settings)).toBe('cloth')
-    expect(selectRenderPreset(restored, 'cloth').settings.transmission).toBe(35)
+    expect(findBuiltInPreset(editRenderParameter(restored, 'transmission', 35).settings)).toBe('nightCool')
+    expect(selectRenderPreset(restored, 'nightCool').settings.transmission).toBe(35)
     expect(editRenderParameter(preset, 'transmission', 120).settings.transmission).toBe(100)
   })
 
@@ -154,7 +166,7 @@ describe('render settings', () => {
     const region = { texture: mask, profile: { outfit: '', maskTex: '', diffuseTex: '', channel: 2, maxUvV: 1 } }
     const supported = preview.material(texture, region), unsupported = preview.material(texture)
     const state = restoreRenderPreferences(null)
-    const cloth = selectRenderPreset(state, 'cloth').settings
+    const cloth = selectRenderPreset(state, 'nightCool').settings
     for (const [settings, expected] of [[cloth, 0.35], [{ ...cloth, textureOnly: true }, 0], [normalizeRenderSettings({ mode: 'cloth' }), 0],
       [{ ...state.settings, transmission: 35 }, 0]] as const) {
       preview.apply(settings)

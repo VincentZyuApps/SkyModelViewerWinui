@@ -55,3 +55,20 @@ vec3 shadeCloth(vec3 albedo, vec3 objectNormal, vec3 viewDir, vec3 fieldPos, flo
     lit *= exp2(exposure);
     return lit / (1.0 + 0.25 * clothLuma(lit));
 }
+
+// Camera-relative light rigs shared by WebGL and Direct3D.
+vec3 shadeScene(vec3 a, vec3 normal, vec3 viewDir, vec3 position, float softness, float exposure, float through) {
+    vec3 v = normalize(viewDir);
+    vec3 right = normalize(cross(abs(v.y) < 0.999 ? vec3(0,1,0) : vec3(0,0,1), v));
+    vec3 worldN = normalize(normal);
+    if (dot(worldN,v) < 0.0) worldN = -worldN;
+    vec3 n = vec3(dot(worldN,right), dot(worldN,cross(v,right)), dot(worldN,v));
+    vec3 d = normalize(sceneDirection.xyz);
+    float wrap = clamp((dot(n,d)+0.23)/1.23,0.0,1.0);
+    float rim = pow(1.0-clamp(n.z,0.0,1.0),2.0) * clamp(dot(n.xy,normalize(d.xy))+0.12,0.0,1.0);
+    vec3 lit = a * ((0.82+0.18*n.y)*sceneAmbient.rgb + wrap*sceneKey.rgb);
+    lit += softness * (0.04+0.40*sqrt(a))*rim*sceneEdge.rgb;
+    lit += sceneEdge.w * (0.7*a+0.2*sqrt(a))*clamp(0.30-0.65*n.x+0.24*n.y,0.0,1.0)*vec3(0.93,0.48,0.16);
+    if (through > 0.0) lit = clothBacklight(lit,a,worldN,v,position,through);
+    return lit * exp2(exposure);
+}

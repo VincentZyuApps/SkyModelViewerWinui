@@ -131,7 +131,10 @@ render:
   collapse: 收起
   presets: 光照预设
   preset_default: 默认
-  preset_cloth: 服装质感（实验）
+  preset_dayCool: 白天冷色
+  preset_dayWarm: 白天暖色
+  preset_nightCool: 夜晚冷色
+  preset_nightWarm: 夜晚暖色
   preset_custom: 自定义
   textureOnly: 原始贴图（无光照）
   rawHint: 当前只显示贴图原色。关闭后恢复原参数，也可点预设直接切回光照预览。

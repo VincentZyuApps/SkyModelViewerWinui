@@ -37,10 +37,24 @@ public sealed class RendererTests
         Assert.Equal(legacy.CustomRenderPreview, PreviewRenderSettings.RestoreCustom(restored.RenderPreview, restored.CustomRenderPreview));
     }
 
+    [Theory]
+    [InlineData("dayCool")]
+    [InlineData("dayWarm")]
+    [InlineData("nightCool")]
+    [InlineData("nightWarm")]
+    public void ScenePresetsRoundTripIndependently(string id)
+    {
+        var state = PreviewRenderSettings.Presets[id].Normalize();
+        Assert.Equal(id, state.FindPreset());
+        Assert.NotNull(state.ActiveScene);
+        Assert.Null((state with { Exposure = 1 }).FindPreset());
+        Assert.Null((state with { Scene = "unknown" }).Normalize().ActiveScene);
+    }
+
     [Fact]
     public void PresetsUseSharedLightTintsAndNormalizedDirections()
     {
-        Assert.Equal(new[] { "default", "cloth" }, PreviewRenderSettings.Presets.Keys);
+        Assert.Equal(new[] { "default", "dayCool", "dayWarm", "nightCool", "nightWarm" }, PreviewRenderSettings.Presets.Keys);
         var defaults = PreviewRenderSettings.Default;
         Assert.Equal("default", defaults.FindPreset());
         Assert.Null(PreviewRenderSettings.RestoreCustom(defaults, null));
@@ -82,9 +96,9 @@ public sealed class RendererTests
     [InlineData(double.NaN, 1)]
     public void ClothAmountBlendsTwoToneAndFabricInsteadOfSwitchingBackToClassic(double strength, float amount)
     {
-        var cloth = (PreviewRenderSettings.Presets["cloth"] with { ClothStrength = strength }).Normalize();
+        var cloth = (PreviewRenderSettings.Presets["nightCool"] with { ClothStrength = strength }).Normalize();
         Assert.Equal(amount, cloth.ToShaderClothAmount());
-        Assert.Equal(amount == 1 ? "cloth" : null, cloth.FindPreset());
+        Assert.Equal(amount == 1 ? "nightCool" : null, cloth.FindPreset());
         var classic = PreviewRenderSettings.Default with { ClothStrength = strength, Transmission = 87 };
         Assert.Equal(-1f, classic.ToShaderClothAmount());
         Assert.Equal("default", classic.FindPreset());
@@ -93,11 +107,11 @@ public sealed class RendererTests
     [Fact]
     public void ClothExposesOnlyItsOwnControlsAndSurvivesARawTextureRoundTrip()
     {
-        var cloth = PreviewRenderSettings.Presets["cloth"];
+        var cloth = PreviewRenderSettings.Presets["nightCool"];
         Assert.True(cloth.UsesCloth);
         Assert.Equal(100, cloth.ClothStrength);
         Assert.Equal(0, cloth.Exposure);
-        Assert.Equal("cloth", (cloth with { Warmth = -25 }).FindPreset());
+        Assert.Equal("nightCool", (cloth with { Warmth = -25 }).FindPreset());
         foreach (var field in new[] { "ambient", "keyLight", "warmth", "ambientWarmth", "keyWarmth", "keyAzimuth", "keyElevation", "exposure", "clothStrength", "transmission" })
         {
             Assert.Equal(field is "clothStrength" or "transmission" or "exposure", cloth.IsFieldVisible(field));
@@ -157,8 +171,8 @@ public sealed class RendererTests
     [Fact]
     public void MergedClothKeepsTransmissionEditableAtZeroAndBypassesItInRawAndClassic()
     {
-        var preset = PreviewRenderSettings.Presets["cloth"];
-        Assert.Equal("cloth", preset.FindPreset());
+        var preset = PreviewRenderSettings.Presets["nightCool"];
+        Assert.Equal("nightCool", preset.FindPreset());
         Assert.Equal(35, preset.Transmission);
         Assert.Equal(100, preset.ClothStrength);
         Assert.Equal(0, preset.Exposure);

@@ -845,6 +845,7 @@ section {
 .render-presets { display: grid; gap: 6px; margin-top: 12px; }
 .render-presets-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .render-presets-grid button { white-space: normal; overflow-wrap: anywhere; }
+.render-presets-grid [data-render-preset="default"],
 .render-presets-grid [data-render-preset="custom"] { grid-column: 1 / -1; }
 .render-presets-grid button[aria-pressed="true"] { background: var(--selected); border-color: var(--selected-border); }
 .render-texture-only { display: flex; justify-content: space-between; margin-top: 12px; color: var(--text); white-space: normal; }

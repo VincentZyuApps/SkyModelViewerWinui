@@ -6,11 +6,14 @@ namespace SkyModel.Viewer;
 
 internal sealed record RenderControl(double Min, double Max, double Step);
 
+internal sealed record SceneLight(float[] Ambient, float[] Key, float[] Edge, float[] Direction, float Bounce);
+
 internal sealed record PreviewRenderSettings
 {
     private sealed record Catalog(
         Dictionary<string, RenderControl> Controls,
         Dictionary<string, Dictionary<string, double>> Presets,
+        Dictionary<string, SceneLight> Scenes,
         double OverallWarmthScale,
         double LightWarmthScale);
 
@@ -22,6 +25,9 @@ internal sealed record PreviewRenderSettings
     // Read beta.1's bool independently of YAML key order. Normalize drops it before saving.
     [YamlMember(Alias = "clothPreview", DefaultValuesHandling = DefaultValuesHandling.OmitDefaults)]
     public bool LegacyClothPreview { get; init; }
+    [YamlMember(DefaultValuesHandling = DefaultValuesHandling.OmitNull)]
+    public string? Scene { get; init; }
+    internal SceneLight? ActiveScene => UsesCloth && Scene is not null ? Lighting.Scenes.GetValueOrDefault(Scene) : null;
     internal bool UsesCloth => StoredMode == "fabric";
     public double ClothStrength { get; init; } = DefaultValue("clothStrength");
     public double Transmission { get; init; } = DefaultValue("transmission");
@@ -47,6 +53,7 @@ internal sealed record PreviewRenderSettings
         return this with
         {
             StoredMode = source == "classic" ? null : "fabric",
+            Scene = source == "fabric" && Scene is not null && Lighting.Scenes.ContainsKey(Scene) ? Scene : null,
             LegacyClothPreview = false,
             ClothStrength = NormalizeValue("clothStrength", ClothStrength),
             // The old cloth shader ignored any saved transmission. Keep that appearance on upgrade.
@@ -75,9 +82,9 @@ internal sealed record PreviewRenderSettings
     {
         if (UsesCloth)
         {
-            var preset = Presets["cloth"];
+            if (Scene is null || !Presets.TryGetValue(Scene, out var preset)) return null;
             return Exposure == preset.Exposure && ClothStrength == preset.ClothStrength
-                && Transmission == preset.Transmission ? "cloth" : null;
+                && Transmission == preset.Transmission ? Scene : null;
         }
         var classic = AsLighting() with { ClothStrength = Default.ClothStrength, Transmission = Default.Transmission };
         return classic == Default ? "default" : null;
@@ -122,7 +129,7 @@ internal sealed record PreviewRenderSettings
         double Get(string key) => values.GetValueOrDefault(key, DefaultValue(key));
         return new PreviewRenderSettings
         {
-            StoredMode = id == "cloth" ? "fabric" : null, ClothStrength = Get("clothStrength"), Transmission = Get("transmission"),
+            StoredMode = id == "default" ? null : "fabric", Scene = id == "default" ? null : id, ClothStrength = Get("clothStrength"), Transmission = Get("transmission"),
             Ambient = Get("ambient"), KeyLight = Get("keyLight"), Exposure = Get("exposure"), Warmth = Get("warmth"),
             AmbientWarmth = Get("ambientWarmth"), KeyWarmth = Get("keyWarmth"),
             KeyAzimuth = Get("keyAzimuth"), KeyElevation = Get("keyElevation"),

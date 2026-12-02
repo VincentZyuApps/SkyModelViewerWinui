@@ -16,9 +16,16 @@
       "ambient": 0.72, "keyLight": 0.28, "exposure": 0.10, "warmth": 40, "clothStrength": 100, "transmission": 0,
       "ambientWarmth": 0, "keyWarmth": 0, "keyAzimuth": 40.3, "keyElevation": 46
     },
-    "cloth": {
-      "exposure": 0, "clothStrength": 100, "transmission": 35
-    }
+    "dayCool": { "exposure": 0, "clothStrength": 100, "transmission": 0 },
+    "dayWarm": { "exposure": 0, "clothStrength": 100, "transmission": 0 },
+    "nightCool": { "exposure": 0, "clothStrength": 100, "transmission": 35 },
+    "nightWarm": { "exposure": 0, "clothStrength": 100, "transmission": 0 }
+  },
+  "scenes": {
+    "dayCool": { "ambient": [0.64,0.83,1.06], "key": [0.58,0.82,1.14], "edge": [0.23,0.50,0.85], "direction": [-0.7,0.8,0.5], "bounce": 0 },
+    "dayWarm": { "ambient": [0.49,0.22,0.19], "key": [0.90,0.56,0.32], "edge": [0.42,0.21,0.11], "direction": [0.86,0.4,-0.27], "bounce": 0 },
+    "nightCool": { "ambient": [0.15,0.24,0.37], "key": [0.25,0.47,0.83], "edge": [0.25,0.63,1.10], "direction": [0.67,0.23,-0.35], "bounce": 1 },
+    "nightWarm": { "ambient": [0.23,0.14,0.13], "key": [0.86,0.39,0.14], "edge": [0.95,0.42,0.12], "direction": [-0.76,0.22,-0.23], "bounce": 0 }
   },
   "overallWarmthScale": 0.0012,
   "lightWarmthScale": 0.003

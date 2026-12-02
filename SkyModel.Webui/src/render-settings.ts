@@ -4,7 +4,7 @@ type Parameter = keyof typeof catalog.controls
 type BuiltInPreset = keyof typeof catalog.presets
 type Preset = BuiltInPreset | 'custom'
 type LightingMode = 'classic' | 'fabric'
-export type RenderSettings = Record<Parameter, number> & { textureOnly: boolean; mode: LightingMode }
+export type RenderSettings = Record<Parameter, number> & { textureOnly: boolean; mode: LightingMode; scene?: keyof typeof catalog.scenes }
 type RenderPreferences = { settings: RenderSettings; custom: RenderSettings | null }
 const storageKey = 'sky-model-viewer-render-settings-v1'
 const controls = Object.entries(catalog.controls) as [Parameter, { min: number; max: number; step: number }][]
@@ -17,6 +17,7 @@ export function normalizeRenderSettings(value: unknown): RenderSettings {
     ? input.mode : input.clothPreview === true ? 'cloth' : 'classic'
   const mode = source === 'classic' ? 'classic' : 'fabric'
   const result: RenderSettings = { ...catalog.presets.default, textureOnly: input.textureOnly === true, mode }
+  if (mode === 'fabric' && typeof input.scene === 'string' && Object.hasOwn(catalog.scenes, input.scene)) result.scene = input.scene as keyof typeof catalog.scenes
   for (const [key, { min, max, step }] of controls) {
     const candidate = input[key]
     if (typeof candidate !== 'number' || !Number.isFinite(candidate)) continue
@@ -33,7 +34,7 @@ function asObject(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
-const presetSettings = new Map(builtInPresets.map(id => [id, normalizeRenderSettings({ ...catalog.presets[id], mode: id === 'cloth' ? 'fabric' : 'classic' })]))
+const presetSettings = new Map(builtInPresets.map(id => [id, normalizeRenderSettings({ ...catalog.presets[id], mode: id === 'default' ? 'classic' : 'fabric', scene: id })]))
 
 export function visibleRenderParameter(settings: RenderSettings, key: Parameter) {
   if (key === 'exposure') return true
@@ -43,7 +44,7 @@ export function visibleRenderParameter(settings: RenderSettings, key: Parameter)
 
 export function findBuiltInPreset(settings: RenderSettings): BuiltInPreset | undefined {
   for (const [id, preset] of presetSettings) {
-    if (settings.mode === preset.mode && controls.every(([key]) => !visibleRenderParameter(settings, key) || settings[key] === preset[key])) return id
+    if (settings.scene === preset.scene && settings.mode === preset.mode && controls.every(([key]) => !visibleRenderParameter(settings, key) || settings[key] === preset[key])) return id
   }
 }
 
