@@ -4,12 +4,13 @@
 
 This log records user-facing changes. Changes not yet in a release are listed under Unreleased. See GitHub Releases for downloads and full commit messages. Dates use UTC+08:00.
 
-## [0.5.1-rc.2] - 2026-12-02
+## [0.5.1-rc.2] - 2026-12-03
 
-- **双端模型比例：** 高度不变，宽度 X、厚度 Z 可独立调整（50–150%）。默认 112% / 105%，可切回 100% / 100% 对照原始网格。白模、贴图、线框和三视图均实时更新。 / Both viewers now adjust width and depth independently at a fixed height, with Default (112% / 105%) and Original (100% / 100%) proportions.
+- **双端模型比例：** 高度不变，宽度 X、厚度 Z 可独立调整（50–150%）。默认 WebUI 122% / 105%、WinUI 112% / 105%；WebUI 略加宽以更接近 WinUI 默认视角下的外观。两端均可切回 100% / 100% 对照原始网格。白模、贴图、线框和三视图均实时更新。 / Both viewers now adjust width and depth independently at a fixed height. WebUI defaults to 122% / 105% for a closer visual match to WinUI (112% / 105%) under their default cameras. Both can reset to the original 100% / 100%.
 - **六向取景：** 在「视角与辅助」中切到前、后、左、右、上或下方，并自动居中。三视图同步，仍可拖动旋转；方向箭头和两个反转开关也移到这里。 / Six centered, orbitable perspective views apply to all comparison panes. Axis arrows and both orbit inversion switches moved into View & guides.
 - **渲染设置仅在本次运行保留：** 切换模型、客户端或收起侧栏不会重置；刷新或重启后恢复默认。主题、语言、路径等其他偏好照常记住，见 [设置记忆指南](docs/guide/settings-persistence.md)。 / Render settings stay in memory until you refresh or restart; other app preferences are still saved.
 - **WebUI 箭头修复：** 横向和纵向三视图的三个子视口现在都响应方向箭头开关，切换显示模式或加载贴图后不会自行重新显示。 / The axis-arrows toggle now works in every comparison pane and stays in sync when changing modes or loading textures.
+- **WebUI 侧栏滚动条：** 改为随深浅主题变化的细滚动条，轨道透明。展开「高级光照」或调整窗口高度时，滚动条出现或消失都不会挤动滑条和输入框。 / The render drawer now uses a thin, theme-matched scrollbar with a transparent track, and its controls keep the same width as the scrollbar appears or disappears.
 
 ## [0.5.0-rc.1] - 2026-12-02
 

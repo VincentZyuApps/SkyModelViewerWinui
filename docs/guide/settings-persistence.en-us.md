@@ -21,7 +21,7 @@ The WebUI keeps these preferences in your browser's site data. A local developme
 | --- | --- |
 | Lighting preset, exposure, warmth, fabric softness, and backlighting | Default lighting; Custom is unavailable until you make a manual adjustment |
 | Raw texture (no lighting) | Off |
-| Model proportions | Width (X) **112%**, depth (Z) **105%**; height (Y) is unchanged |
+| Model proportions | Width (X): **122%** in WebUI, **112%** in WinUI. Depth (Z) is **105%** and height (Y) is unchanged in both. |
 | Axis arrows | On (visible when a model is loaded) |
 | Horizontal and vertical orbit inversion | Both off |
 | Render settings pane and its expandable sections | Collapsed |

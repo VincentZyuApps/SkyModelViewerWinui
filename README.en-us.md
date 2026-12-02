@@ -50,7 +50,7 @@ In WinUI, click **Choose Sky folder**. In the **Find Sky.exe** dialog, press `Al
 
 ## 🎛️ Preview cloth in either viewer
 
-Open **Render settings → Model proportions** to adjust width (X) and depth (Z) without changing height. **Default proportions** are 112% / 105%; **Original proportions** are 100% / 100%. In **View & guides**, you can frame the model from the front, back, left, right, top, or bottom, toggle axis arrows, and invert orbit controls.
+Open **Render settings → Model proportions** to adjust width (X) and depth (Z) without changing height. **Default proportions** are 122% / 105% in WebUI and 112% / 105% in WinUI; **Original proportions** are 100% / 100% in both. In **View & guides**, you can frame the model from the front, back, left, right, top, or bottom, toggle axis arrows, and invert orbit controls.
 
 Load a textured model and switch to **Texture**. In the lighting presets, **Default** has its own row for light levels, warmth and direction. The next two rows offer **Day · Cool / Day · Warm** and **Night · Cool / Night · Warm**. All four scene lights support softness, transmission and exposure. **Custom** on the last row recalls your manual lighting adjustments from this session. Toggling **Raw texture (no lighting)** preserves them.
 

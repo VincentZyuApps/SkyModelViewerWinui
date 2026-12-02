@@ -3,7 +3,11 @@ import catalog from './preview-view.json'
 
 export type PreviewProportions = { width: number; depth: number }
 export type PreviewView = keyof typeof catalog.views
-export const proportionPresets = catalog.presets
+export const proportionPresets = {
+  ...catalog.presets,
+  // Calibrate the width for WebUI's default camera without changing WinUI's preset.
+  default: { ...catalog.presets.default, width: 122 },
+}
 export const previewViews = Object.keys(catalog.views) as PreviewView[]
 export const proportionLimits = { min: catalog.minPercent, max: catalog.maxPercent }
 

@@ -6,6 +6,7 @@
   --muted: #606775;
   --border: #dfe2e7;
   --input: #fff;
+  --scroll-thumb: #a6adb8;
   --hover: #edf3fa;
   --selected: #dceeff;
   --selected-border: #99c9f4;
@@ -31,6 +32,7 @@
   --muted: #b5bbc7;
   --border: #474a52;
   --input: #303238;
+  --scroll-thumb: #626975;
   --hover: #353b45;
   --selected: #1f466c;
   --selected-border: #397fb7;
@@ -826,7 +828,11 @@ section {
   max-width: 100%;
   min-height: 0;
   padding: 14px;
-  overflow: auto;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+  /* Keep controls the same width before and after the drawer overflows. */
+  scrollbar-gutter: stable;
   border-left: 1px solid var(--border);
   background: var(--surface);
   z-index: 5;

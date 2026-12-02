@@ -4,8 +4,11 @@ import { applyMeshProportions, clampProportion, previewFitDistance, previewFitRa
 import { comparisonViewports, previewFitAspect, type ComparisonLayout } from '../src/viewport'
 
 describe('preview view', () => {
+  it('uses the WebUI width calibration without changing the original preset', () => {
+    expect(proportionPresets).toEqual({ default: { width: 122, depth: 105 }, original: { width: 100, depth: 100 } })
+  })
+
   it('scales width and depth independently around the model center', () => {
-    expect(proportionPresets).toEqual({ default: { width: 112, depth: 105 }, original: { width: 100, depth: 100 } })
     const mesh = new Object3D(), center = new Vector3(3, -4, 6)
     applyMeshProportions(mesh, center, { width: 150, depth: 50 })
     expect(mesh.localToWorld(center.clone()).toArray()).toEqual(center.toArray())
