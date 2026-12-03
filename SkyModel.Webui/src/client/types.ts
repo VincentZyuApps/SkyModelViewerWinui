@@ -1,8 +1,10 @@
 export type ClientKind = 'steam' | 'netease'
+export type PakLocation = { pak: string; entry: string }
 
 export interface FileHandleLike {
   readonly kind: 'file'
   readonly name: string
+  readonly pakLocation?: PakLocation
   getFile(): Promise<File>
 }
 

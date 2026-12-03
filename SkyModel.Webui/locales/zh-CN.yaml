@@ -1,4 +1,17 @@
 shared:
+  modelInfoCopied: '已复制模型信息'
+  copyModelInfoFailed: '复制模型信息失败：{error}'
+  clipboardDenied: '剪贴板访问被拒绝'
+  previewCleared: '已清空模型选择与预览'
+  loadedModelDetail: '已加载 {name} · {detail}'
+  textureFallbackReason: '贴图模式回退白模：{reason}'
+  textureFallback: '白模回退'
+  textureNotRequested: '未请求贴图'
+  textureNoMaterial: '未找到关联材质'
+  textureFileMissing: '找不到贴图文件（{error}）'
+  textureReadFailed: '贴图读取失败：{error}'
+  textureDecodeFailed: '贴图解码失败：{error}'
+  modelGeometrySummary: '{vertices} 顶点 · {faces} 三角面 · {uvs} UV · {detail}'
   indexFailed: '索引失败：{error}'
   resources: "资源与模型"
   models: "模型"

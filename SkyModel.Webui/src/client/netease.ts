@@ -1,15 +1,17 @@
 import { BlobReader, Uint8ArrayWriter, ZipReader, type Entry } from '@zip.js/zip.js'
 import { normalizeNeteasePath } from './paths'
 import { loadingChunk, type ReportLoading } from '../loading'
-import type { ClientKind, DirectoryHandleLike, FileHandleLike } from './types'
+import type { ClientKind, DirectoryHandleLike, FileHandleLike, PakLocation } from './types'
 
 class VirtualFile implements FileHandleLike {
   readonly kind = 'file' as const
   readonly name: string
+  readonly pakLocation: PakLocation
   private readonly loader: () => Promise<File>
 
-  constructor(name: string, loader: () => Promise<File>) {
+  constructor(name: string, pakLocation: PakLocation, loader: () => Promise<File>) {
     this.name = name
+    this.pakLocation = pakLocation
     this.loader = loader
   }
 
@@ -104,7 +106,7 @@ export async function createNeteaseAssets(root: FileSystemDirectoryHandle, progr
           const fileName = parts.at(-1)!
           const lastModified = entry.lastModDate?.getTime() ?? Date.now()
           let cached: File | undefined
-          directory.addFile(new VirtualFile(fileName, async () => {
+          directory.addFile(new VirtualFile(fileName, { pak: name, entry: entry.filename }, async () => {
             if (cached) return cached
             if (!('getData' in entry)) throw new Error('不支持读取 ' + path)
             const bytes = await entry.getData(new Uint8ArrayWriter())

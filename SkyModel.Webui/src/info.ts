@@ -1,3 +1,19 @@
+import type { ClientKind, PakLocation } from './client/types'
+
+export function assetDisplayPath(root: string, kind: ClientKind, relativePath: string, location?: PakLocation) {
+  if (location) return `${root}/pak/${location.pak}!${location.entry}`
+  return kind === 'steam' ? `${root}/data/assets/${relativePath}` : relativePath
+}
+
+// Mirrors SkyInstallScanner.InferCategory; undefined is the display fallback for Other.
+export function meshCategory(path: string) {
+  const lowerPath = path.toLowerCase()
+  const name = lowerPath.split('/').at(-1) ?? ''
+  if (/^(body_|hair_|cape_|char)/.test(name) || lowerPath.includes('/data/meshes/bin/')) return 'Character'
+  if (lowerPath.includes('/levels/')) return 'Level'
+  if (/^(prop_|furn_|bonfire)/.test(name)) return 'Prop'
+}
+
 export type FileInfo = {
   name: string
   sizeBytes: number
@@ -22,6 +38,7 @@ export type MaterialInfo = {
   diffuseTexture: string
   imageSource: string
   textureRelativePath: string
+  texturePakLocation?: PakLocation
   textureFile: FileInfo
 }
 
@@ -35,6 +52,8 @@ export type RendererInfo = {
 
 export type ModelInfoInput = {
   rootName: string
+  clientKind: ClientKind
+  entryPakLocation?: PakLocation
   entryPath: string
   file?: FileInfo
   geometry?: GeometryInfo
@@ -54,11 +73,11 @@ export function buildModelInfo(input: ModelInfoInput) {
     application: { name: 'Sky Model Viewer', frontend: 'WebUI', renderer: 'Three.js / WebGL' },
     model: {
       name: filename.replace(/\.mesh$/i, ''),
-      category: parts[0] || '未知',
+      category: meshCategory(input.entryPath) ?? 'Other',
       directory: parts.slice(1, -1).join('/') || '资源包根目录',
       paths: {
         relative: input.entryPath,
-        browser: `${input.rootName}/data/assets/${input.entryPath}`,
+        browser: assetDisplayPath(input.rootName, input.clientKind, input.entryPath, input.entryPakLocation),
         absolute: null,
         absolutePathUnavailableReason: absolutePathNote,
       },
@@ -75,7 +94,7 @@ export function buildModelInfo(input: ModelInfoInput) {
       texture: input.material ? {
         reference: input.material.diffuseTexture,
         relativePath: input.material.textureRelativePath,
-        browserPath: `${input.rootName}/data/assets/${input.material.textureRelativePath}`,
+        browserPath: assetDisplayPath(input.rootName, input.clientKind, input.material.textureRelativePath, input.material.texturePakLocation),
         absolutePath: null,
         absolutePathUnavailableReason: absolutePathNote,
         file: input.material.textureFile,

@@ -2,16 +2,17 @@ import './style.css'
 import '@free-fonts/lxgw-wenkai/lxgw-wenkai.css'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { Check, ChevronRight, Copy, CornerDownLeft, Eraser, X, createElement as createIcon } from 'lucide'
+import { Check, ChevronRight, Copy, CornerDownLeft, Eraser, TriangleAlert, X, createElement as createIcon } from 'lucide'
 import { initializeLogger, log } from './logger'
-import { buildModelInfo, type FileInfo, type GeometryInfo, type MaterialInfo, type RendererInfo } from './info'
+import { assetDisplayPath, buildModelInfo, meshCategory, type FileInfo, type GeometryInfo, type MaterialInfo, type RendererInfo } from './info'
 import { shortcutAction, stepIndex, stepMode, type ViewMode } from './keys'
 import { meshDiagnostics, type MeshData } from './mesh'
 import { parseMeshInWorker } from './asset-tasks'
 import { bindLoadingView, loadingChunk, yieldToPaint, type LoadingProgress } from './loading'
 import { MaterialResolver, type MeshEntry, type ObjectEntry, type ResolvedTexture } from './material'
 import { OperationGate, type OperationKind, type OperationToken } from './operation'
-import { textureFromFile } from './texture'
+import { textureWithDescription } from './texture'
+import { errorText, modelLoadFeedback, TextureLoadError, textureSummary, type TextureOutcome } from './model-feedback'
 import { comparisonViewports, previewFitAspect } from './viewport'
 import { createNeteaseAssets, detectClient } from './client/netease'
 import { asDirectory, type ClientKind, type DirectoryHandleLike, type FileHandleLike } from './client/types'
@@ -166,6 +167,7 @@ app.innerHTML = `
         <dl id="details" data-i18n-attrs="aria-label:shared.modelInfo"></dl>
         <div id="details-loading" hidden><span class="spinner" aria-hidden="true"></span><span data-i18n="shared.detailsLoading"></span></div>
       </details>
+      <div id="model-action-status" role="status"></div>
     </section>
   </main>
   <div id="icon-panel" class="icon-panel" hidden>
@@ -226,6 +228,7 @@ const selectionLoading = document.querySelector<HTMLElement>('#selection-loading
 const selectionLoadingStage = document.querySelector<HTMLElement>('#selection-loading-stage')!
 const modelInfo = document.querySelector<HTMLDetailsElement>('#model-info')!
 const detailSummary = document.querySelector<HTMLElement>('#detail-summary')!
+const actionStatus = document.querySelector<HTMLElement>('#model-action-status')!
 const details = document.querySelector<HTMLDListElement>('#details')!
 const detailInfoHeader = document.querySelector<HTMLElement>('#detail-info-header')!
 const detailLoadingHeader = document.querySelector<HTMLElement>('#detail-loading-header')!
@@ -297,6 +300,9 @@ let currentGeometryInfo: GeometryInfo | undefined
 let currentMaterialInfo: MaterialInfo | undefined
 let currentMaterialStatus = msg('shared.waitRender')
 let detailSummaryText = msg('shared.selectedWaiting')
+let textureOutcome: TextureOutcome = { kind: 'notRequested' }
+let actionMessage: Message = ''
+function setActionStatus(message: Message) { actionMessage = message; actionStatus.textContent = formatMessage(message) }
 let modelTransitionStage: Message | undefined
 type DetailKey = 'package' | 'directory' | 'format' | 'size' | 'modified' | 'relativePath' | 'browserPath' | 'version' | 'animated' | 'vertices' | 'faces' | 'uvs' | 'materialStatus' | 'materialSource' | 'shader' | 'texture' | 'texturePath'
 const detailLabels: Record<DetailKey, string> = {
@@ -451,7 +457,11 @@ function formatBytes(bytes: number) {
 function renderDetails() {
   const loading = modelTransitionStage !== undefined
   modelInfo.hidden = !loading && detailValues.size === 0
-  detailSummary.textContent = formatMessage(detailSummaryText)
+  const geometry = currentGeometryInfo
+  const detail = textureSummary(usesTexture(mode) ? textureOutcome : { kind: 'notRequested' })
+  detailSummary.textContent = formatMessage(geometry ? msg('shared.modelGeometrySummary', {
+    vertices: geometry.vertices.toLocaleString(), faces: geometry.faces.toLocaleString(), uvs: geometry.uvCount.toLocaleString(), detail,
+  }) : detailSummaryText)
   copyInfoButton.disabled = selectedEntry === undefined || loading
   detailInfoHeader.hidden = loading
   detailLoadingHeader.hidden = !loading
@@ -503,16 +513,19 @@ function setDetails(values: Partial<Record<DetailKey, Message>>, replace = false
   renderDetails()
 }
 
-function showSelectedDetails(entry: MeshEntry) {
+function showSelectedDetails(entry: MeshEntry, inspectFile = true) {
   const parts = entry.path.split('/')
-  const packageName = parts[0] || msg('shared.unknown')
+  const packageName = entry.handle.pakLocation?.pak ?? (parts[0] || msg('shared.unknown'))
   const directory = parts.slice(1, -1).join('/') || msg('web.rootDirectory')
-  const rootName = activeRootName()
+  const category = meshCategory(entry.path)
+  setMeta(category ? `${category} · ${entry.path}` : entry.path)
+  textureOutcome = { kind: 'notRequested' }
   selectedFileInfo = undefined; currentGeometryInfo = undefined; currentMaterialInfo = undefined; currentMaterialStatus = msg('shared.waitRender'); detailSummaryText = msg('shared.selectedWaiting')
   setDetails({
     package: packageName, directory, format: '.mesh', relativePath: entry.path, materialStatus: currentMaterialStatus,
-    browserPath: `${rootName}/data/assets/${entry.path}`,
+    browserPath: assetDisplayPath(activeRootName(), clientKind!, entry.path, entry.handle.pakLocation),
   }, true)
+  if (!inspectFile) return
   void entry.handle.getFile().then((file) => {
     if (selectedEntry !== entry) return
     selectedFileInfo = describeFile(file)
@@ -522,7 +535,6 @@ function showSelectedDetails(entry: MeshEntry) {
 
 function showMeshDetails(diagnostics: ReturnType<typeof meshDiagnostics>) {
   currentGeometryInfo = diagnostics
-  detailSummaryText = msg('shared.detailsSummary', { vertices: diagnostics.vertices.toLocaleString(), faces: diagnostics.faces.toLocaleString(), detail: `${diagnostics.uvCount.toLocaleString()} UV` })
   setDetails({
     version: diagnostics.version, animated: msg(diagnostics.animated ? 'web.hasAnimation' : 'web.noAnimation'),
     vertices: diagnostics.vertices.toLocaleString(), faces: diagnostics.faces.toLocaleString(), uvs: diagnostics.uvCount.toLocaleString(),
@@ -533,12 +545,12 @@ function showMaterialDetails(resolved: ResolvedTexture) {
   currentMaterialStatus = msg('shared.textureLoaded')
   currentMaterialInfo = {
     status: formatMessage(currentMaterialStatus), source: resolved.source, materialName: resolved.materialName, shader: resolved.shader,
-    diffuseTexture: resolved.diffuseTex, imageSource: resolved.imageSource, textureRelativePath: resolved.relativePath,
+    diffuseTexture: resolved.diffuseTex, imageSource: resolved.imageSource, textureRelativePath: resolved.relativePath, texturePakLocation: resolved.pakLocation,
     textureFile: describeFile(resolved.file),
   }
   setDetails({
     materialStatus: currentMaterialStatus, materialSource: resolved.source, shader: resolved.shader || msg('web.undeclared'), texture: resolved.diffuseTex,
-    texturePath: resolved.relativePath,
+    texturePath: assetDisplayPath(activeRootName(), clientKind!, resolved.relativePath, resolved.pakLocation),
   })
 }
 
@@ -558,32 +570,39 @@ function rendererInfo(): RendererInfo {
   }
 }
 
-function updateCopyInfoButton(copied = false) {
-  copyInfoButton.replaceChildren(
-    createIcon(copied ? Check : Copy, { width: 15, height: 15, 'aria-hidden': 'true' }),
-    t(copied ? 'shared.jsonDone' : 'shared.copyInfo'),
-  )
+function updateCopyInfoButton() {
+  copyInfoButton.replaceChildren(createIcon(Copy, { width: 15, height: 15, 'aria-hidden': 'true' }), t('shared.copyInfo'))
 }
 
 async function writeClipboard(value: string) {
   if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(value); return }
   const textarea = document.createElement('textarea'); textarea.value = value; textarea.style.position = 'fixed'; textarea.style.opacity = '0'; document.body.append(textarea); textarea.select()
-  try { if (!document.execCommand('copy')) throw new Error('浏览器拒绝复制操作') } finally { textarea.remove() }
+  try { if (!document.execCommand('copy')) throw new Error(t('shared.clipboardDenied')) } finally { textarea.remove() }
 }
 
 infoChevron.append(createIcon(ChevronRight, { width: 15, height: 15 }))
 copyInfoButton.addEventListener('click', async (event) => {
   event.preventDefault()
   event.stopPropagation()
-  if (!selectedEntry) return
+  const entry = selectedEntry
+  if (!entry || !clientKind) return
   try {
+    const materialStatus = formatMessage(currentMaterialStatus)
     const json = JSON.stringify(buildModelInfo({
-      rootName: activeRootName(), entryPath: selectedEntry.path, file: selectedFileInfo,
-      geometry: currentGeometryInfo, material: currentMaterialInfo, materialStatus: formatMessage(currentMaterialStatus), renderer: rendererInfo(),
+      rootName: activeRootName(), clientKind, entryPath: entry.path, entryPakLocation: entry.handle.pakLocation, file: selectedFileInfo,
+      geometry: currentGeometryInfo, material: currentMaterialInfo && { ...currentMaterialInfo, status: materialStatus },
+      materialStatus, renderer: rendererInfo(),
     }), null, 2)
-    await writeClipboard(json); updateCopyInfoButton(true); window.setTimeout(() => updateCopyInfoButton(false), 1600)
-    log.info('model', 'info_copied', 'Model information JSON copied', { path: selectedEntry.path })
-  } catch (error) { log.error('model', 'copy_failed', 'Model information copy failed', { path: selectedEntry.path }, error) }
+    await writeClipboard(json)
+    if (selectedEntry === entry) setActionStatus(msg('shared.modelInfoCopied'))
+    log.info('model', 'info_copied', 'Model information JSON copied', { path: entry.path })
+  } catch (error) {
+    if (selectedEntry === entry) {
+      setActionStatus('')
+      showNotification(msg('shared.copyModelInfoFailed', { error: errorText(error) }), 'error', true)
+    }
+    log.error('model', 'copy_failed', 'Model information copy failed', { path: entry.path }, error)
+  }
 })
 updateCopyInfoButton()
 type ThemeMode = 'system' | 'light' | 'dark'
@@ -619,23 +638,33 @@ function createSpinner() {
 function hideNotification() {
   if (notificationTimer !== undefined) window.clearTimeout(notificationTimer)
   notificationTimer = undefined
+  modelNotice = false
   notification.classList.remove('is-visible')
   const version = ++notificationVersion
   window.setTimeout(() => { if (version === notificationVersion) notification.hidden = true }, 180)
 }
 
 let notificationVersion = 0
+let modelNotice = false
+function hideModelNotice() { if (modelNotice) hideNotification() }
 let refreshNotification: (() => void) | undefined
-function showNotification(message: Message, severity: NotificationSeverity) {
+function showNotification(message: Message, severity: NotificationSeverity, withTitle = false) {
   if (notificationTimer !== undefined) window.clearTimeout(notificationTimer)
   notificationTimer = undefined
   notificationVersion++
+  modelNotice = withTitle
   notification.className = `notification ${severity}`
   notification.replaceChildren()
   notification.setAttribute('role', severity === 'error' ? 'alert' : 'status')
   if (severity === 'progress') notification.append(createSpinner())
-  else notification.append(createIcon(severity === 'success' ? Check : X, { width: 16, height: 16, 'aria-hidden': 'true' }))
-  const text = document.createElement('span'); refreshNotification = () => { text.textContent = formatMessage(message) }; refreshNotification(); notification.append(text)
+  else notification.append(createIcon(severity === 'success' ? Check : withTitle && severity === 'warning' ? TriangleAlert : X, { width: 16, height: 16, 'aria-hidden': 'true' }))
+  const text = document.createElement('span')
+  const title = document.createElement('strong')
+  const body = document.createElement('span')
+  if (withTitle && severity !== 'progress') text.append(title)
+  text.append(body)
+  refreshNotification = () => { title.textContent = t('native.' + severity); body.textContent = formatMessage(message) }
+  refreshNotification(); notification.append(text)
   if (severity === 'warning' || severity === 'error') {
     const close = document.createElement('button'); close.type = 'button'; close.className = 'notification-close'; close.dataset.i18nAttrs = 'aria-label:shared.close'; close.setAttribute('aria-label', t('shared.close'))
     close.append(createIcon(X, { width: 15, height: 15, 'aria-hidden': 'true' }))
@@ -717,8 +746,8 @@ function endOperation(token: OperationToken) {
   return true
 }
 
-function completeOperation(token: OperationToken, message: Message, severity: Exclude<NotificationSeverity, 'progress'>) {
-  if (endOperation(token)) showNotification(message, severity)
+function completeOperation(token: OperationToken, message: Message, severity: Exclude<NotificationSeverity, 'progress'>, withTitle = false) {
+  if (endOperation(token)) showNotification(message, severity, withTitle)
 }
 
 updateBusyUi()
@@ -1173,12 +1202,22 @@ async function buildMeshIconSet(assetsDir: DirectoryHandleLike, kind: ClientKind
 function select(entry: MeshEntry, selected?: HTMLButtonElement) {
   if (operationGate.current) return
   const changed = selectedEntry !== entry
-  document.querySelector('.mesh.selected')?.classList.remove('selected'); selected?.classList.add('selected'); selectedEntry = entry; title.textContent = entry.path.split('/').pop()!.replace(/\.mesh$/i, ''); setMeta(msg('shared.selectedWaiting')); showSelectedDetails(entry); updateBusyUi(); void updateModelIcon(entry)
+  document.querySelector('.mesh.selected')?.classList.remove('selected')
+  selected?.classList.add('selected')
+  selectedEntry = entry
+  title.textContent = entry.path.split('/').at(-1)!.replace(/\.mesh$/i, '')
+  if (changed) {
+    setActionStatus('')
+    hideModelNotice()
+    showSelectedDetails(entry, !autoRender.checked)
+  }
+  updateBusyUi()
+  void updateModelIcon(entry)
   if (changed && autoRender.checked) renderSelection()
 }
 function renderSelection() { if (selectedEntry && !operationGate.current) void load(selectedEntry) }
 renderButton.addEventListener('click', renderSelection)
-clearButton.addEventListener('click', () => clearSelection())
+clearButton.addEventListener('click', () => clearSelection(false, true))
 document.addEventListener('keydown', (event) => {
   const target = event.target as HTMLElement | null
   if (target?.closest('#render-settings, input, textarea, select, [contenteditable="true"]')) return
@@ -1201,12 +1240,16 @@ document.addEventListener('keydown', (event) => {
 async function load(entry: MeshEntry) {
   const request = ++renderRequest, started = performance.now(); colorAbort?.abort(); colorAbort = undefined; colorRequest++
   const operation = beginOperation('render', { stage: 'ReadMesh' })
+  hideModelNotice()
+  setActionStatus('')
+  showSelectedDetails(entry, false)
   beginModelTransition(msg('shared.stageReadMesh'))
   log.info('mesh', 'load_begin', 'Starting model load', { request, path: entry.path })
   try {
     await yieldToPaint()
     const file = await entry.handle.getFile()
     log.debug('mesh', 'file_read_begin', 'Reading model file', { request, path: entry.path, bytes: file.size })
+    if (request !== renderRequest) return
     selectedFileInfo = describeFile(file)
     const buffer = await file.arrayBuffer()
     reportOperation(operation, { stage: 'ParseMesh' })
@@ -1219,22 +1262,23 @@ async function load(entry: MeshEntry) {
     showMeshDetails(diagnostics)
     setDetails({ size: formatBytes(file.size), modified: new Date(file.lastModified).toLocaleString('zh-CN') })
     log.info('mesh', 'parse_complete', 'Mesh parsed', { path: entry.path, bytes: file.size, milliseconds: performance.now() - started, ...diagnostics })
-    setMeta(msg('shared.detailsSummary', { vertices: diagnostics.vertices.toLocaleString(), faces: diagnostics.faces.toLocaleString(), detail: `${diagnostics.uvCount.toLocaleString()} UV` }))
     empty.hidden = true
-    let colorLoaded = true
-    if (mode === 'color' || mode === 'triple-x' || mode === 'triple-y') {
-      colorLoaded = await applyColor(entry, operation)
-    }
+    if (!usesTexture(mode)) { currentMaterialStatus = msg('shared.textureNotRequested'); setDetails({ materialStatus: currentMaterialStatus }) }
+    const outcome = usesTexture(mode) ? await applyColor(entry, operation) : textureOutcome
     if (request !== renderRequest) return
     endModelTransition()
-    const message = colorLoaded ? msg('shared.loaded', { name: entry.path.split('/').pop()!.replace(/\.mesh$/i, '') }) : msg('shared.textureMissing')
-    completeOperation(operation, message, colorLoaded ? 'success' : 'warning')
+    completeModelOperation(operation, entry, outcome)
   } catch (error) {
     if (request !== renderRequest || error instanceof DOMException && error.name === 'AbortError') return
-    const message = error instanceof Error ? error.message : String(error)
-    setMeta(msg('shared.loadFailed', { error: message }))
+    const message = errorText(error)
+    const failure = msg('shared.loadFailed', { error: message })
+    clearRenderedScene()
+    empty.hidden = false
+    detailSummaryText = failure
+    currentMaterialStatus = failure
+    setDetails({ materialStatus: failure })
     log.error('mesh', 'render_failed', 'Mesh rendering failed', { path: entry.path }, error)
-    completeOperation(operation, msg('shared.loadFailed', { error: message }), 'error')
+    completeOperation(operation, failure, 'error', true)
   } finally {
     if (request === renderRequest && modelTransitionStage) endModelTransition()
     endOperation(operation)
@@ -1325,58 +1369,95 @@ function updateMaterial() {
 }
 function setMode(nextMode: ViewMode) {
   if (operationGate.current) return
-  mode = nextMode; document.querySelector('.modes .active')?.classList.remove('active'); document.querySelector<HTMLButtonElement>(`[data-mode="${mode}"]`)?.classList.add('active'); stage.dataset.layout = mode; updateMaterial(); if ((mode === 'color' || mode === 'triple-x' || mode === 'triple-y') && renderedEntry) void applyColor(renderedEntry); else { colorAbort?.abort(); colorAbort = undefined }
+  const hadTexture = usesTexture(mode)
+  mode = nextMode
+  document.querySelector('.modes .active')?.classList.remove('active')
+  document.querySelector<HTMLButtonElement>(`[data-mode="${mode}"]`)?.classList.add('active')
+  stage.dataset.layout = mode; updateMaterial(); renderDetails()
+  if (usesTexture(mode) && renderedEntry && renderedEntry === selectedEntry && !hadTexture) {
+    if (textureOutcome.kind === 'ready' || textureOutcome.kind === 'fallback') {
+      const feedback = modelLoadFeedback(title.textContent!, textureOutcome)
+      if (feedback) showNotification(feedback.message, feedback.severity, true)
+    } else void applyColor(renderedEntry)
+  } else if (!usesTexture(mode)) {
+    if (modelNotice && notification.classList.contains('warning')) hideNotification()
+    colorAbort?.abort(); colorAbort = undefined
+  }
 }
 modeButtons.forEach((button) => button.addEventListener('click', () => setMode(button.dataset.mode as ViewMode)))
 
-async function applyColor(entry: MeshEntry, parentOperation?: OperationToken) {
+function usesTexture(view: ViewMode) { return view !== 'white' && view !== 'wire' }
+
+function completeModelOperation(operation: OperationToken, entry: MeshEntry, outcome: TextureOutcome) {
+  const name = entry.path.split('/').at(-1)!.replace(/\.mesh$/i, '')
+  const feedback = modelLoadFeedback(name, outcome)
+  if (feedback) completeOperation(operation, feedback.message, feedback.severity, true)
+}
+
+async function applyColor(entry: MeshEntry, parentOperation?: OperationToken): Promise<TextureOutcome> {
   const resolver = materialResolver
-  if (!current || !currentData || !resolver || renderedEntry !== entry) return false
-  if (coloredEntry === entry) return true
+  if (!current || !currentData || !resolver || renderedEntry !== entry || selectedEntry !== entry) return { kind: 'cancelled' }
+  if (coloredEntry === entry && textureOutcome.kind === 'ready') return textureOutcome
   const operation = parentOperation ?? beginOperation('color', { stage: 'FindMaterial' })
   const ownsOperation = parentOperation === undefined
-  colorAbort?.abort(); const abort = new AbortController(); colorAbort = abort
-  const request = ++colorRequest; currentMaterialStatus = msg('shared.readingTexture'); setMeta(currentMaterialStatus); setDetails({ materialStatus: currentMaterialStatus })
+  if (ownsOperation) hideModelNotice()
+  colorAbort?.abort()
+  const abort = new AbortController(); colorAbort = abort
+  const request = ++colorRequest
+  const outdated = () => request !== colorRequest || renderedEntry !== entry || selectedEntry !== entry || !operationGate.isCurrent(operation)
+  textureOutcome = { kind: 'reading' }
+  currentMaterialStatus = msg('shared.readingTexture')
+  setDetails({ materialStatus: currentMaterialStatus })
+  let decoding = false
   log.info('material', 'color_begin', 'Starting color material load', { request, path: entry.path })
   try {
     reportOperation(operation, { stage: 'FindMaterial' })
     const resolved = await resolver.resolveTexture(entry, {
       signal: abort.signal,
-      onProgress: ({ current, total }) => {
-        if (request === colorRequest) reportOperation(operation, { stage: 'ScanMaterial', done: current, total })
-      },
-      onReadTexture: () => { if (request === colorRequest) reportOperation(operation, { stage: 'ReadTexture' }) },
+      onProgress: ({ current, total }) => reportOperation(operation, { stage: 'ScanMaterial', done: current, total }),
+      onReadTexture: () => reportOperation(operation, { stage: 'ReadTexture' }),
     })
-    log.info('material', 'resolved', 'Material texture resolved', { path: entry.path, source: resolved.source, materialName: resolved.materialName, shader: resolved.shader, diffuseTex: resolved.diffuseTex, imageSource: resolved.imageSource, texturePath: resolved.relativePath, textureBytes: resolved.file.size })
-    const texture = await textureFromFile(resolved.file, progress => {
-      if (request === colorRequest && renderedEntry === entry) reportOperation(operation, progress)
+    if (outdated() || abort.signal.aborted) return { kind: 'cancelled' }
+    const { texture, description } = await textureWithDescription(resolved.file, progress => {
+      if (progress.stage === 'ProcessTexture') decoding = true
+      reportOperation(operation, progress)
     }, abort.signal, resolved.defaultFlip)
     const mask = await loadBacklightMask(resolver, entry, resolved, abort.signal)
-    if (abort.signal.aborted || request !== colorRequest || renderedEntry !== entry) { mask?.texture.dispose(); texture.dispose(); return false }
-    log.debug('material', 'texture_ready', 'Color texture is ready for material binding', { request, path: entry.path, texturePath: resolved.relativePath, textureType: texture.constructor.name })
+    if (outdated() || abort.signal.aborted) { mask?.texture.dispose(); texture.dispose(); return { kind: 'cancelled' } }
     reportOperation(operation, { stage: 'PreparePreview' })
     currentTexture?.dispose(); currentTexture = texture; coloredEntry = entry
     currentBacklightMask?.texture.dispose(); currentBacklightMask = mask
-    setMeta(msg('shared.readingTexture'))
     pendingTextureFrame = { request, path: entry.path, started: performance.now(), renderStarted: false }
     updateMaterial()
-    showMaterialDetails(resolved); setMeta(msg('shared.loaded', { name: `${resolved.shader || resolved.source} · ${resolved.diffuseTex}` }))
+    textureOutcome = { kind: 'ready', ...description }
+    showMaterialDetails(resolved)
     log.info('material', 'color_complete', 'Color material is ready for first-frame upload', { request, path: entry.path, texturePath: resolved.relativePath })
-    if (ownsOperation) completeOperation(operation, msg('shared.textureLoaded'), 'success')
-    return true
+    if (ownsOperation) completeModelOperation(operation, entry, textureOutcome)
+    return textureOutcome
   } catch (error) {
-    if (request !== colorRequest || error instanceof DOMException && error.name === 'AbortError') return false
-    const message = msg('shared.textureFailed', { error: error instanceof Error ? error.message : String(error) })
-    currentMaterialStatus = message; currentMaterialInfo = undefined; updateMaterial(); setMeta(message); setDetails({ materialStatus: message, materialSource: undefined, shader: undefined, texture: undefined, texturePath: undefined }); log.error('texture', 'color_failed', 'Color texture loading failed', { path: entry.path }, error)
-    if (ownsOperation) completeOperation(operation, message, 'warning')
-    return false
+    if (outdated() || abort.signal.aborted || error instanceof DOMException && error.name === 'AbortError') return { kind: 'cancelled' }
+    const failure = error instanceof TextureLoadError ? error : new TextureLoadError(decoding ? 'textureDecodeFailed' : 'textureReadFailed', errorText(error))
+    const reason = msg('shared.' + failure.key, { error: failure.detail })
+    textureOutcome = { kind: 'fallback', reason }
+    currentMaterialStatus = msg('shared.textureFallbackReason', { reason })
+    currentMaterialInfo = undefined
+    updateMaterial()
+    setDetails({ materialStatus: currentMaterialStatus, materialSource: undefined, shader: undefined, texture: undefined, texturePath: undefined })
+    log.error('texture', 'color_failed', 'Color texture loading failed', { path: entry.path, reason: failure.key }, error)
+    if (ownsOperation) completeModelOperation(operation, entry, textureOutcome)
+    return textureOutcome
   } finally {
+    if (!outdated() && textureOutcome.kind === 'reading') {
+      textureOutcome = { kind: 'notRequested' }
+      currentMaterialStatus = textureSummary(textureOutcome)
+      setDetails({ materialStatus: currentMaterialStatus })
+    }
     if (colorAbort === abort) colorAbort = undefined
     if (ownsOperation) endOperation(operation)
   }
 }
 
-function clearSelection(force = false) {
+function clearSelection(force = false, announce = false) {
   if (operationGate.current && !force) return
   renderRequest++
   colorRequest++
@@ -1399,7 +1480,9 @@ function clearSelection(force = false) {
   renderDetails()
   empty.hidden = false
   copyInfoButton.disabled = true
-  updateCopyInfoButton(false)
+  textureOutcome = { kind: 'notRequested' }
+  hideModelNotice()
+  setActionStatus(announce ? msg('shared.previewCleared') : '')
   updateBusyUi()
 }
 
@@ -1417,6 +1500,7 @@ function refreshLanguage() {
   updateCopyInfoButton()
   if (!selectedEntry) title.textContent = t('shared.noModel')
   setMeta(metaMessage)
+  setActionStatus(actionMessage)
   foreground?.view.refresh()
   iconLoading.refresh()
   if (modelTransitionStage) updateModelTransition(modelTransitionStage)

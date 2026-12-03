@@ -163,13 +163,13 @@ public sealed partial class MainWindow
         {
             ShowLoadErrorText(_selectedItem, error);
         }
-        else if (_payload is { } payload)
+        else if (_payload is { } payload && _selectedItem == _renderedItem)
         {
             ShowModelInfo(_selectedItem, payload);
         }
         else
         {
-            SelectionMeta.Text = $"{_selectedItem.Entry.Category} | {_selectedItem.Entry.RelativePath} | {T("shared.waitRender")}";
+            SelectionMeta.Text = SelectionDescription(_selectedItem);
             InfoSummaryText.Text = T("shared.selectedWaiting");
         }
         RefreshIconText();

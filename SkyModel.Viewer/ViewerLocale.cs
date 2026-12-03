@@ -51,7 +51,7 @@ public static class ViewerLocale
         return Placeholder.Replace(text, match =>
         {
             foreach (var (name, value) in values)
-                if (name == match.Groups[1].Value) return value?.ToString() ?? "";
+                if (name == match.Groups[1].Value) return value is Message message ? message.Format() : value?.ToString() ?? "";
             return match.Value;
         });
     }

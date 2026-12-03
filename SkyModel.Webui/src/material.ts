@@ -1,7 +1,8 @@
 import type { ObjectMaterial } from './object'
 import { defaultDiffuseFlip, loadDefinitions } from './client/definitions'
-import type { ClientKind, DirectoryHandleLike, FileHandleLike } from './client/types'
+import type { ClientKind, DirectoryHandleLike, FileHandleLike, PakLocation } from './client/types'
 import { ObjectScanner } from './scanner'
+import { TextureLoadError, errorText } from './model-feedback'
 
 export type MeshEntry = { path: string; handle: FileHandleLike }
 export type ObjectEntry = { path: string; handle: FileHandleLike }
@@ -13,7 +14,7 @@ type MaterialInfo = {
   maskTex?: string
   packageName?: string
 }
-export type ResolvedTexture = MaterialInfo & { imageSource: string; file: File; relativePath: string; defaultFlip: boolean }
+export type ResolvedTexture = MaterialInfo & { imageSource: string; file: File; relativePath: string; pakLocation?: PakLocation; defaultFlip: boolean }
 export type ResolveProgress = { current: number; total: number; path: string }
 
 async function getFileHandleAt(directory: DirectoryHandleLike, parts: string[]): Promise<FileHandleLike | undefined> {
@@ -125,15 +126,16 @@ export class MaterialResolver {
       if (key) material = { source: 'ImageDefs', materialName: key, shader: 'Mesh', diffuseTex: key }
     }
     material ??= await this.objectMaterial(entry, resources.shaders, options.signal, options.onProgress)
-    if (!material?.diffuseTex) throw new Error('贴图模式：未找到关联材质')
-    const image = await this.findImage(entry, material.diffuseTex, material.packageName, options)
+    if (!material?.diffuseTex) throw new TextureLoadError('textureNoMaterial')
+    const image = await this.findImage(entry, material.diffuseTex, material.packageName, { ...options, reportReadFailure: true })
     if (image) return { ...material, ...image, defaultFlip: defaultDiffuseFlip(this.kind, material.materialName, material.diffuseTex) }
-    throw new Error(`贴图模式：找不到贴图文件 (${material.diffuseTex} -> ${resources.images.get(material.diffuseTex.toLowerCase()) ?? material.diffuseTex})`)
+    throw new TextureLoadError('textureFileMissing', `${material.diffuseTex} → ${resources.images.get(material.diffuseTex.toLowerCase()) ?? material.diffuseTex}`)
   }
 
-  async findImage(entry: MeshEntry, name: string, packageName?: string, options: { signal?: AbortSignal; onReadTexture?: () => void } = {}) {
+  async findImage(entry: MeshEntry, name: string, packageName?: string, options: { signal?: AbortSignal; onReadTexture?: () => void; reportReadFailure?: boolean } = {}) {
     const resources = await this.loadResources()
     const imageSource = resources.images.get(name.toLowerCase()) ?? name
+    let readFailure: TextureLoadError | undefined
     const meshPackage = entry.path.split('/')[0]
     for (const packagePart of [...new Set([packageName, meshPackage, 'images', 'initial'].filter((value): value is string => Boolean(value)))]) {
       for (const candidate of new Set([...textureVariants(imageSource), ...textureVariants(name)])) {
@@ -146,11 +148,12 @@ export class MaterialResolver {
             options.onReadTexture?.()
             try {
               const file = await handle.getFile()
-              return { imageSource, file, relativePath: [...basePath, ...textureParts].join('/') }
-            } catch { /* Try the remaining candidate paths. */ }
+              return { imageSource, file, relativePath: [...basePath, ...textureParts].join('/'), pakLocation: handle.pakLocation }
+            } catch (error) { readFailure ??= new TextureLoadError('textureReadFailed', errorText(error)) }
           }
         }
       }
     }
+    if (readFailure && options.reportReadFailure) throw readFailure
   }
 }

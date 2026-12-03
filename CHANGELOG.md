@@ -4,6 +4,12 @@
 
 This log records user-facing changes. Changes not yet in a release are listed under Unreleased. See GitHub Releases for downloads and full commit messages. Dates use UTC+08:00.
 
+## [0.5.1] - 2026-12-04
+
+- **双端贴图通知：** 初次加载和切换贴图模式都显示模型名与贴图格式、尺寸；白模回退时说明是没有关联材质、找不到文件、读取失败还是解码失败。此版没有更改材质匹配规则，已知的房屋模型仍可能回退为白模。 / Both viewers report texture format and dimensions on success, or the specific fallback reason. Material matching is unchanged; some house meshes may still fall back to white.
+- **模型信息对齐：** 模型名下方固定显示分类和资源相对路径，摘要统一显示顶点、三角面、UV 和贴图状态；复制模型信息和清空预览有一致的反馈。 / Both viewers keep the category and relative path under the model name, summarize vertices, triangles, UVs and texture status, and give consistent feedback when copying or clearing.
+- **WebUI 国服路径：** 模型和贴图的详情及复制 JSON 显示实际来源包和原始包内条目，而不是国际服的目录前缀。 / NetEase model and texture paths in the details and copied JSON now point to their actual archive and original entry.
+
 ## [0.5.1-rc.2] - 2026-12-03
 
 - **双端模型比例：** 高度不变，宽度 X、厚度 Z 可独立调整（50–150%）。默认 WebUI 122% / 105%、WinUI 112% / 105%；WebUI 略加宽以更接近 WinUI 默认视角下的外观。两端均可切回 100% / 100% 对照原始网格。白模、贴图、线框和三视图均实时更新。 / Both viewers now adjust width and depth independently at a fixed height. WebUI defaults to 122% / 105% for a closer visual match to WinUI (112% / 105%) under their default cameras. Both can reset to the original 100% / 100%.

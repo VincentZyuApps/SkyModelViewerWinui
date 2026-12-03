@@ -1,5 +1,6 @@
 using System.Numerics;
 using SkyModel.Core.Models;
+using static SkyModel.Viewer.ViewerLocale;
 
 namespace SkyModel.Viewer;
 
@@ -21,7 +22,7 @@ internal sealed record ModelPayload(
     MaterialInfo? Material,
     string? TexturePath,
     TextureData? Texture,
-    string? TextureError,
+    Message? TextureError,
     int DroppedTriangles)
 {
     public int TriangleCount => Indices.Length / 3;
@@ -36,7 +37,7 @@ internal static class ModelPayloadFactory
         MaterialInfo? material,
         string? texturePath,
         TextureData? texture,
-        string? textureError)
+        Message? textureError)
     {
         var positions = mesh.Vertices
             .Select(vertex => new Vector3(-vertex.X * scale, vertex.Y * scale, -vertex.Z * scale))

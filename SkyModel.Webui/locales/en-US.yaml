@@ -1,4 +1,17 @@
 shared:
+  modelInfoCopied: 'Model information copied'
+  copyModelInfoFailed: 'Could not copy model information: {error}'
+  clipboardDenied: 'Clipboard access was denied'
+  previewCleared: 'Model selection and preview cleared'
+  loadedModelDetail: 'Loaded {name} · {detail}'
+  textureFallbackReason: 'Texture mode fell back to a white model: {reason}'
+  textureFallback: 'White model fallback'
+  textureNotRequested: 'Texture not requested'
+  textureNoMaterial: 'No associated material found'
+  textureFileMissing: 'Texture file not found ({error})'
+  textureReadFailed: 'Could not read the texture: {error}'
+  textureDecodeFailed: 'Could not decode the texture: {error}'
+  modelGeometrySummary: '{vertices} vertices · {faces} triangles · {uvs} UVs · {detail}'
   indexFailed: 'Could not index assets: {error}'
   resources: "Resources and models"
   models: "Models"

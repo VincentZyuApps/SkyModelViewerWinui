@@ -26,7 +26,7 @@ export function saveLocale(id: string) {
   try { localStorage.setItem(storageKey, selected) } catch { /* storage is optional */ }
 }
 
-type Variables = Record<string, string | number>
+type Variables = { [name: string]: Message | number }
 export type Message = string | { key: string; vars?: Variables }
 export const msg = (key: string, vars?: Variables): Message => ({ key, vars })
 export const formatMessage = (message: Message) => typeof message === 'string' ? message : t(message.key, message.vars)
@@ -34,7 +34,12 @@ export const formatMessage = (message: Message) => typeof message === 'string' ?
 export function t(key: string, vars?: Variables): string {
   const [section, name] = key.split('.', 2)
   const value = bundles[locale][section]?.[name] ?? bundles['zh-CN'][section]?.[name] ?? key
-  return vars ? value.replace(/\{(\w+)\}/g, (original, variable) => Object.hasOwn(vars, variable) ? String(vars[variable]) : original) : value
+  if (!vars) return value
+  return value.replace(/\{(\w+)\}/g, (original, variable) => {
+    if (!Object.hasOwn(vars, variable)) return original
+    const replacement = vars[variable]
+    return typeof replacement === 'number' ? String(replacement) : formatMessage(replacement)
+  })
 }
 
 export function applyLocale(root: ParentNode = document) {

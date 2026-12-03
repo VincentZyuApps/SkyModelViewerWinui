@@ -54,6 +54,8 @@ public sealed partial class MainWindow : Window
     private IReadOnlyList<MeshListItem> _pageItems = [];
     private MeshListItem? _selectedItem;
     private ModelPayload? _payload;
+    private MeshListItem? _renderedItem;
+    private int? _modelNotificationVersion;
     private PreviewRenderer? _renderer;
     private uint _pointerId;
     private PointerOperation _pointerOperation;
@@ -729,10 +731,11 @@ public sealed partial class MainWindow : Window
 
     private void SelectMesh(MeshListItem item, bool render)
     {
+        HideModelNotification();
         _selectedItem = item;
         SelectionTitle.Text = item.Name;
         _modelLoadError = null;
-        SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath} | {T("shared.waitRender")}";
+        SelectionMeta.Text = SelectionDescription(item);
         ShowSelectedModelInfo(item);
         RefreshInteractionState();
         _ = UpdateModelIconAsync(item);
@@ -752,9 +755,11 @@ public sealed partial class MainWindow : Window
     private void ClearSelectionAndPreview(bool announce)
     {
         _renderRequest++;
+        HideModelNotification();
         EndModelTransition();
         _selectedItem = null;
         _payload = null;
+        _renderedItem = null;
         UpdateRenderSettingsAvailability();
         _suppressSelectionChanged = true;
         MeshList.SelectedItem = null;
@@ -768,7 +773,7 @@ public sealed partial class MainWindow : Window
         PreviewHint.Visibility = Visibility.Visible;
         _renderer?.SetScene(null);
         RefreshInteractionState();
-        if (announce) SetStatus(Msg("native.previewCleared"));
+        if (announce) SetStatus(Msg("shared.previewCleared"));
     }
 
     private async Task LoadMeshAsync(MeshListItem item)
@@ -787,6 +792,7 @@ public sealed partial class MainWindow : Window
         try
         {
             _modelLoadError = null;
+            HideModelNotification();
             BeginModelTransition(Msg("shared.stageReadMesh"));
             SetStatus(Msg("shared.loadingNamed", ("name", item.Name)));
             await Task.Yield();
@@ -806,20 +812,24 @@ public sealed partial class MainWindow : Window
             if (request != _renderRequest) return;
 
             TextureData? textureData = null;
-            string? textureError = null;
+            Message? textureError = null;
             string? textureDisplayPath = null;
             if (loaded.Texture.RelativePath is null)
             {
-                textureError = loaded.Texture.Error ?? T("native.noMaterial");
+                var diffuse = loaded.Texture.Material?.DiffuseTex;
+                textureError = string.IsNullOrWhiteSpace(diffuse) ? Msg("shared.textureNoMaterial")
+                    : Msg("shared.textureFileMissing", ("error", $"{diffuse} → {loaded.Texture.ImageSource}"));
             }
             else
             {
                 textureDisplayPath = DisplayAssetPath(loaded.Texture.RelativePath);
+                var decoding = false;
                 try
                 {
                     report(new(LoadingStage.ReadTexture));
                     var textureBytes = await Task.Run(
                         () => source.ReadAllBytes(loaded.Texture.RelativePath));
+                    decoding = true;
                     report(new(LoadingStage.ProcessTexture));
                     textureData = await TextureData.LoadAsync(
                         textureBytes,
@@ -827,7 +837,7 @@ public sealed partial class MainWindow : Window
                 }
                 catch (Exception ex)
                 {
-                    textureError = T("shared.textureFailed", ("error", ex.Message));
+                    textureError = Msg(decoding ? "shared.textureDecodeFailed" : "shared.textureReadFailed", ("error", ex.Message));
                     AppLog.Write(
                         $"Texture load failed: path={loaded.Texture.RelativePath}; error={ex}");
                 }
@@ -844,8 +854,9 @@ public sealed partial class MainWindow : Window
             if (request != _renderRequest) return;
 
             _payload = payload;
+            _renderedItem = item;
             SelectionTitle.Text = loaded.Mesh.Name;
-            SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath}";
+            SelectionMeta.Text = SelectionDescription(item);
             PreviewHint.Visibility = Visibility.Collapsed;
             _renderer?.SetScene(_payload);
             UpdateRenderSettingsAvailability();
@@ -853,17 +864,16 @@ public sealed partial class MainWindow : Window
             EndModelTransition();
 
             var textureStatus = textureData is null
-                ? T("native.fallbackReason", ("error", textureError))
-                : $"{textureData.DisplayFormat} {textureData.Width}x{textureData.Height}";
+                ? T("shared.textureFallbackReason", ("reason", textureError))
+                : TextureDescription(textureData);
             AppLog.Write(
                 $"Model loaded: path={loaded.Mesh.SourcePath}; triangles={_payload.TriangleCount}; "
                 + $"texture={textureDisplayPath ?? "<none>"}; textureStatus={textureStatus}");
-            SetStatus(
-                Msg("shared.loaded", ("name", $"{loaded.Mesh.Name} · {textureStatus}")),
-                textureData is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
-            ShowTransientNotification(
-                Msg("shared.loaded", ("name", $"{loaded.Mesh.Name} · {textureStatus}")),
-                textureData is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
+            ShowModelLoadFeedback(_payload);
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled previews do not generate an error or a fallback notification.
         }
         catch (Exception ex)
         {
@@ -871,7 +881,7 @@ public sealed partial class MainWindow : Window
             AppLog.Write(ex.ToString());
             ShowModelLoadFailure(item, ex.Message);
             SetStatus(Msg("shared.loadFailed", ("error", ex.Message)), InfoBarSeverity.Error);
-            ShowTransientNotification(Msg("shared.loadFailed", ("error", ex.Message)), InfoBarSeverity.Error);
+            ShowModelNotification(Msg("shared.loadFailed", ("error", ex.Message)), InfoBarSeverity.Error);
         }
         finally
         {
@@ -891,6 +901,7 @@ public sealed partial class MainWindow : Window
     {
         _modelTransitionActive = true;
         _payload = null;
+        _renderedItem = null;
         UpdateRenderSettingsAvailability();
         _renderer?.SetScene(null);
         PreviewHint.Visibility = Visibility.Collapsed;
@@ -927,6 +938,7 @@ public sealed partial class MainWindow : Window
     private void ShowModelLoadFailure(MeshListItem item, string message)
     {
         _payload = null;
+        _renderedItem = null;
         UpdateRenderSettingsAvailability();
         _renderer?.SetScene(null);
         EndModelTransition();
@@ -942,9 +954,11 @@ public sealed partial class MainWindow : Window
 
     private void ShowLoadErrorText(MeshListItem item, string error)
     {
-        SelectionMeta.Text = $"{item.Entry.Category} | {item.Entry.RelativePath} | {T("shared.loadFailed", ("error", error))}";
-        InfoSummaryText.Text = PreviewHint.Text = InfoMaterialValue.Text = T("native.modelFailed");
+        SelectionMeta.Text = SelectionDescription(item);
+        InfoSummaryText.Text = PreviewHint.Text = T("native.modelFailed");
+        InfoMaterialValue.Text = T("shared.loadFailed", ("error", error));
         InfoTextureValue.Text = T("shared.notLoaded");
+        ToolTipService.SetToolTip(InfoTextureValue, null);
     }
 
     private void ShowEmptyModelInfo()
@@ -954,6 +968,7 @@ public sealed partial class MainWindow : Window
         InfoVertexValue.Text = "—";
         InfoTriangleValue.Text = "—";
         InfoTextureValue.Text = "—";
+        ToolTipService.SetToolTip(InfoTextureValue, null);
         SetPathValue(InfoRelativePathValue, "—");
         SetPathValue(InfoAbsolutePathValue, "—");
         SetPathValue(InfoTexturePathValue, "—");
@@ -989,22 +1004,51 @@ public sealed partial class MainWindow : Window
         CopyModelInfoButton.IsEnabled = true;
     }
 
+    private static string SelectionDescription(MeshListItem item) => item.Entry.Category == "Other"
+        ? item.Entry.RelativePath : $"{item.Entry.Category} · {item.Entry.RelativePath}";
+
+    private static bool UsesTexture(PreviewMode mode) => mode is not (PreviewMode.White or PreviewMode.Wire);
+
+    private static string TextureDescription(TextureData texture) => $"{texture.DisplayFormat} {texture.Width}×{texture.Height}";
+
+    private void ShowModelLoadFeedback(ModelPayload payload)
+    {
+        var textured = UsesTexture(_previewMode);
+        var severity = textured && payload.Texture is null ? InfoBarSeverity.Warning : InfoBarSeverity.Success;
+        var message = !textured ? Msg("shared.loaded", ("name", payload.Name)) : Msg("shared.loadedModelDetail", ("name", payload.Name),
+            ("detail", payload.Texture is { } texture ? (object)TextureDescription(texture)
+                : Msg("shared.textureFallbackReason", ("reason", payload.TextureError ?? Msg("shared.textureNoMaterial")))));
+        SetStatus(message, severity);
+        ShowModelNotification(message, severity);
+    }
+
+    private void ShowModelNotification(Message message, InfoBarSeverity severity) =>
+        _modelNotificationVersion = ShowOperationNotification(message, severity, persistent: false, autoDismiss: true);
+
+    private void HideModelNotification()
+    {
+        if (_notificationVersion == _modelNotificationVersion) HideOperationNotification();
+        _modelNotificationVersion = null;
+    }
+
     private void ShowModelInfo(MeshListItem item, ModelPayload payload)
     {
         var texture = payload.Texture;
-        var textureDisplay = texture is null
-            ? T("native.clayFallback")
-            : $"{texture.DisplayFormat} {texture.Width}×{texture.Height}";
-        InfoSummaryText.Text = T("shared.detailsSummary", ("vertices", payload.Vertices.Length.ToString("N0")), ("faces", payload.TriangleCount.ToString("N0")), ("detail", textureDisplay));
+        var textureDisplay = !UsesTexture(_previewMode) ? T("shared.textureNotRequested")
+            : texture is null ? T("shared.textureFallback") : TextureDescription(texture);
+        InfoSummaryText.Text = T("shared.modelGeometrySummary", ("vertices", payload.Vertices.Length.ToString("N0")),
+            ("faces", payload.TriangleCount.ToString("N0")), ("uvs", payload.UvCount.ToString("N0")), ("detail", textureDisplay));
         InfoCategoryValue.Text = item.Entry.Category;
         InfoVertexValue.Text = payload.Vertices.Length.ToString("N0");
         InfoTriangleValue.Text = payload.DroppedTriangles == 0
             ? payload.TriangleCount.ToString("N0")
             : T("native.dropped", ("count", payload.TriangleCount.ToString("N0")), ("dropped", payload.DroppedTriangles.ToString("N0")));
-        InfoTextureValue.Text = textureDisplay;
+        InfoTextureValue.Text = UsesTexture(_previewMode) && payload.TextureError is { } reason
+            ? T("shared.textureFallbackReason", ("reason", reason)) : textureDisplay;
+        ToolTipService.SetToolTip(InfoTextureValue, InfoTextureValue.Text);
         SetPathValue(InfoRelativePathValue, item.Entry.RelativePath);
         SetPathValue(InfoAbsolutePathValue, payload.SourcePath);
-        SetPathValue(InfoTexturePathValue, payload.TexturePath ?? payload.TextureError ?? T("native.notFound"));
+        SetPathValue(InfoTexturePathValue, payload.TexturePath ?? T("native.notFound"));
         InfoMaterialValue.Text = JoinAvailable(payload.Material?.Source, payload.Material?.Name);
         InfoShaderValue.Text = ValueOrFallback(payload.Material?.Shader);
         InfoSamplerValue.Text = texture is null
@@ -1038,17 +1082,19 @@ public sealed partial class MainWindow : Window
         if (_selectedItem is null) return;
         try
         {
-            var json = JsonSerializer.Serialize(BuildModelInfoExport(_selectedItem, _payload), ModelInfoJsonOptions);
+            var json = JsonSerializer.Serialize(BuildModelInfoExport(_selectedItem, _renderedItem == _selectedItem ? _payload : null), ModelInfoJsonOptions);
             var package = new DataPackage();
             package.SetText(json);
             Clipboard.SetContent(package);
             Clipboard.Flush();
-            SetStatus(Msg("shared.jsonDone"), InfoBarSeverity.Success);
+            SetStatus(Msg("shared.modelInfoCopied"), InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {
             AppLog.Write($"Copy model info failed: {ex}");
-            SetStatus(Msg("native.copyInfoFailed", ("error", ex.Message)), InfoBarSeverity.Error);
+            var message = Msg("shared.copyModelInfoFailed", ("error", ex.Message));
+            SetStatus(message, InfoBarSeverity.Error);
+            ShowModelNotification(message, InfoBarSeverity.Error);
         }
     }
 
@@ -1143,7 +1189,7 @@ public sealed partial class MainWindow : Window
             reference = payload.Material?.DiffuseTex,
             absolutePath = payload.TexturePath,
             loaded = texture is not null,
-            error = payload.TextureError,
+            error = payload.TextureError?.Format(),
             format = texture?.DisplayFormat,
             width = texture?.Width,
             height = texture?.Height,
@@ -1173,6 +1219,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        var hadTexture = UsesTexture(_previewMode);
         _previewMode = (PreviewMode)index;
         var buttons = new[]
         {
@@ -1195,6 +1242,17 @@ public sealed partial class MainWindow : Window
             : Visibility.Collapsed;
         _renderer?.SetMode(_previewMode);
         UpdateRenderSettingsAvailability();
+        if (_selectedItem is { } item && _modelLoadError is null && _payload is { } payload && _renderedItem == item)
+        {
+            ShowModelInfo(item, payload);
+            if (!hadTexture && UsesTexture(_previewMode)) ShowModelLoadFeedback(payload);
+            else if (hadTexture && !UsesTexture(_previewMode) && _notificationVersion == _modelNotificationVersion
+                && OperationNotificationBar.Severity == InfoBarSeverity.Warning)
+            {
+                HideModelNotification();
+                SetStatus(Msg("shared.loaded", ("name", payload.Name)), InfoBarSeverity.Success);
+            }
+        }
     }
 
     private void ApplyPreviewModeButtons()
@@ -1236,7 +1294,7 @@ public sealed partial class MainWindow : Window
             {
                 _renderer.SetScene(_payload);
                 UpdateRenderSettingsAvailability();
-                if (_selectedItem is not null) ShowModelInfo(_selectedItem, _payload);
+                if (_selectedItem is not null && _selectedItem == _renderedItem) ShowModelInfo(_selectedItem, _payload);
             }
         }
         catch (Exception ex)
